@@ -3,7 +3,7 @@
 ## Building from source
 
 Most people install a release (see the [README](../README.md#get-started)).
-To build spov yourself you need Go 1.26 or newer; the dashboard is built with
+To build spov yourself you need Go 1.27 or newer; the dashboard is built with
 Bun:
 
 ```sh

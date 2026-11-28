@@ -14,7 +14,8 @@ env:
   # An exact patch release, so a build does not depend on the day it
   # ran. The vulncheck job fails when this one has a reachable advisory;
   # bump it here, in release.yml and in deploy/Dockerfile.
-  GO_VERSION: "1.26.11"
+  # @decision(DL-197)
+  GO_VERSION: "1.27.4"
   GOVULNCHECK_VERSION: "v1.10.0"
   COVERAGE_MIN: "87"
   GOLANGCI_LINT_VERSION: "v2.15.0"
