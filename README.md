@@ -88,7 +88,10 @@ curl -fsSL https://github.com/jimutt/spov/releases/latest/download/install.sh | 
 
 spov goes to `~/.local/bin`. `spov update` updates it: it verifies the
 release's signature, replaces the binary and installs the OpenCode version the
-new release expects (running the script again works too). With Homebrew, `brew install jimutt/tap/spov` installs spov alone; install OpenCode 2
+new release expects (running the script again works too). spov checks for a new
+release once a day and says so in `spov fly` and `spov version`;
+`updates.check: false` turns that off
+([configuration.md](docs/configuration.md#update-notices-updatescheck)). With Homebrew, `brew install jimutt/tap/spov` installs spov alone; install OpenCode 2
 with its own installer (`curl -fsSL https://opencode.ai/v2/install | bash`).
 If brew says the cask is invalid, run `brew update` first.
 

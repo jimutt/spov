@@ -712,3 +712,29 @@ func TestSandboxEnvValuesAreTextAsWritten(t *testing.T) {
 		t.Errorf("SPOV_SANDBOX_ENV was not ignored: %+v", res.Sources)
 	}
 }
+
+// The update check is on unless the user turns it off, in their file or
+// the environment; a project file may not touch it.
+//
+// @decision(DL-198)
+func TestOnlyTheUserTurnsTheUpdateCheckOff(t *testing.T) {
+	env, wd := newFixture(t, "", "")
+	if res, err := Load(env, wd); err != nil || !res.Config.Updates.Check {
+		t.Fatalf("by default: %+v, %v", res.Config.Updates, err)
+	}
+	env, wd = newFixture(t, "updates:\n  check: false\n", "")
+	if res, err := Load(env, wd); err != nil || res.Config.Updates.Check {
+		t.Fatalf("the user file: %+v, %v", res.Config.Updates, err)
+	}
+	env, wd = newFixture(t, "", "")
+	env.Vars["SPOV_UPDATES_CHECK"] = "false"
+	if res, err := Load(env, wd); err != nil || res.Config.Updates.Check {
+		t.Fatalf("the environment: %+v, %v", res.Config.Updates, err)
+	}
+	env, wd = newFixture(t, "", "updates:\n  check: false\n")
+	_, err := Load(env, wd)
+	if err == nil || !strings.Contains(err.Error(), "a repository may not silence your update notices") ||
+		!strings.Contains(err.Error(), "SPOV_UPDATES_CHECK") {
+		t.Fatalf("a project file: %v", err)
+	}
+}

@@ -1,6 +1,7 @@
 package selfupdate
 
 import (
+	"context"
 	"crypto/sha512"
 	"encoding/base64"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTheVersionRule(t *testing.T) {
@@ -170,5 +172,66 @@ func TestEveryPlatformHasAnOpenCodeTarget(t *testing.T) {
 	}
 	if _, ok := OpenCodeTarget("windows", "amd64"); ok {
 		t.Error("a target for windows")
+	}
+}
+
+func TestTheCheckIsCachedAndAFailureCountsAsAnAnswer(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	if c := ReadChecked(dir); c.Fresh(now) {
+		t.Fatal("a cache never written is fresh")
+	}
+	got := Refresh(t.Context(), redirecting(t, http.StatusFound, "/jimutt/spov/releases/tag/v0.11.1"), dir, now, time.Second)
+	if got.Latest != "0.11.1" {
+		t.Fatalf("refreshed %+v", got)
+	}
+	c := ReadChecked(dir)
+	if c.Latest != "0.11.1" || !c.Fresh(now.Add(23*time.Hour)) || c.Fresh(now.Add(24*time.Hour)) {
+		t.Errorf("read back %+v", c)
+	}
+	if v, ok := c.Newer("0.11.0"); !ok || v != "0.11.1" {
+		t.Errorf("Newer(0.11.0) = %q, %v", v, ok)
+	}
+	for _, current := range []string{"0.11.1", "0.12.0"} {
+		if _, ok := c.Newer(current); ok {
+			t.Errorf("Newer(%s) said yes", current)
+		}
+	}
+	if !c.Fresh(now) || c.Fresh(now.Add(-time.Minute)) {
+		t.Error("a time in the future is not expired")
+	}
+
+	failed := Refresh(t.Context(), Releases{Base: "http://127.0.0.1:1/releases"}, dir, now, time.Second)
+	if failed.Latest != "0.11.1" || !ReadChecked(dir).Fresh(now) {
+		t.Errorf("a failed check was not kept: %+v", ReadChecked(dir))
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left %v", entries)
+	}
+	if err := os.WriteFile(filepath.Join(dir, CheckFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c := ReadChecked(dir); !c.At.IsZero() {
+		t.Errorf("a broken cache read as %+v", c)
+	}
+}
+
+func TestAFailedCheckKeepsTheKnownReleaseAndAGivenUpOneIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	Refresh(t.Context(), redirecting(t, http.StatusFound, "/jimutt/spov/releases/tag/v0.11.2"), dir, now, time.Second)
+
+	offline := Releases{Base: "http://127.0.0.1:1/releases"}
+	later := now.Add(25 * time.Hour)
+	if got := Refresh(t.Context(), offline, dir, later, time.Second); got.Latest != "0.11.2" || !got.At.Equal(later) {
+		t.Errorf("a failed check: %+v", got)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	evenLater := later.Add(25 * time.Hour)
+	Refresh(ctx, offline, dir, evenLater, time.Second)
+	if got := ReadChecked(dir); !got.At.Equal(later) {
+		t.Errorf("a check the caller gave up on was written: %+v", got)
 	}
 }

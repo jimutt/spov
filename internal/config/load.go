@@ -65,22 +65,25 @@ func LoadUser(env Env) (Result, error) {
 	return load(env, "", false)
 }
 
-// userOnly are the top-level sections a project file may not set,
-// because they decide where a credential is sent, and where each
-// belongs instead. server is named by url, the key that redirects
-// credentials; its trusted_proxies is read only by spov serve.
+// userOnly are the top-level sections a project file may not set, why,
+// and where each belongs instead. server is named by url, the key that
+// redirects credentials; its trusted_proxies is read only by spov serve.
 //
-// @decision(DL-026)
+// @decision(DL-026) @decision(DL-198)
 var userOnly = []userOnlyKey{
-	{"server", "server.url", "SPOV_SERVER or --server"},
-	{"platforms", "", ""},
+	{"server", "server.url", "SPOV_SERVER or --server", credentialsReason},
+	{"platforms", "", "", credentialsReason},
 	// @decision(DL-086)
-	{"snapshots", "", ""},
+	{"snapshots", "", "", credentialsReason},
 	// @decision(DL-093)
-	{"history", "", ""},
+	{"history", "", "", credentialsReason},
+	// @decision(DL-198)
+	{"updates", "", "SPOV_UPDATES_CHECK", "a repository may not silence your update notices"},
 }
 
-type userOnlyKey struct{ key, shown, instead string }
+const credentialsReason = "it decides where your credentials are sent"
+
+type userOnlyKey struct{ key, shown, instead, why string }
 
 func (u userOnlyKey) name() string {
 	if u.shown != "" {
@@ -178,8 +181,8 @@ func loadProject(k *koanf.Koanf, path, userPath string) (bool, error) {
 		if u.instead != "" {
 			where += ", or " + u.instead
 		}
-		return false, fmt.Errorf("config: %s sets %s, which a project file may not set because it decides where"+
-			" your credentials are sent; set it in %s", path, u.name(), where)
+		return false, fmt.Errorf("config: %s sets %s, which a project file may not set because %s; set it in %s",
+			path, u.name(), u.why, where)
 	}
 	// A template can attach credentials, so a file that comes with a
 	// repository may not choose one.

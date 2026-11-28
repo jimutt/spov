@@ -81,6 +81,20 @@ type Config struct {
 	//
 	// @decision(DL-011)
 	Metrics Metrics `koanf:"metrics"`
+	// Updates is the CLI's daily check for a newer release. Only the
+	// user file or the environment may set it.
+	//
+	// @decision(DL-198)
+	Updates Updates `koanf:"updates"`
+}
+
+// Updates configures the update check.
+//
+// @decision(DL-198)
+type Updates struct {
+	// Check asks once a day whether a newer release exists and says so
+	// in `spov fly` and `spov version`. False asks nothing.
+	Check bool `koanf:"check" json:"check" yaml:"check"`
 }
 
 // Metrics is what `spov serve` exports. Empty exports nothing.
