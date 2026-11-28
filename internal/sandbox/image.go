@@ -69,7 +69,8 @@ const imageBinaryPath = "/root/.opencode/bin/opencode"
 
 // openCodeRelease is how one OpenCode build is published on npm: the
 // scope of its platform packages, the binary's name inside them, and
-// npm's dist.integrity for each target the image installs.
+// npm's dist.integrity for each target the image installs and each
+// one `spov update` installs the local client for (DL-200).
 //
 // @decision(DL-032)
 type openCodeRelease struct {
@@ -88,26 +89,35 @@ var openCodeTargets = []struct{ Arch, Target string }{
 }
 
 // openCodeReleases are the builds whose integrity was recorded when the
-// pin moved to them. Print a value with
+// pin moved to them, for the image's two Linux targets and the two macOS
+// ones. Print a value with
 // `npm view <scope>/cli-<target>@<version> dist.integrity`.
 //
-// @decision(DL-032)
+// @decision(DL-032) @decision(DL-200)
 var openCodeReleases = map[string]openCodeRelease{
 	"2.4.2": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-MrvUZ8Utg/kKpsIIRu7NrShw20CLbibw482lprMHwJtTLLJfoRqrq9n12eV4LFe7iTtD35GkA/q4pn4/zIpWzw==",
 		"linux-arm64":        "sha512-OCK0FwedJUQyY2oafpnSau6Fmd9KkLvkq6f2h2Lh6DFiRSh6FIutbbBicQbgJVlzgWJxG9B33sjmE4TBuw/xYQ==",
+		"darwin-x64":         "sha512-YaklyUG54X/Y9kouEvlnCzck5xKSb64LWKUMMDt0SZYXGC+St8cHiuBQGV5ovrgmGDmQk0Ao/gjREaT5wxzhsA==",
+		"darwin-arm64":       "sha512-vQr0GEmoWTqtd1u0JTmakB9Gy4E1gXGssEPTNc4rJAcXpWhcjnXaDqJ8VgD8cuC/qLz9BTC8aiGhEALMJ32GcA==",
 	}},
 	"2.3.0": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-wIMo9anUJIVlnBJlGM0lB7n+jmFMstRwjN6Lw8+s0hp+HpA94LmVMDDkTg+iQqzcsatlJaHre39v8x+jGQErRQ==",
 		"linux-arm64":        "sha512-1IF1NQFD5mdZ7NcU81UifdYAVKEDAP/J07ylbgE4ZATminS7pOn5SOXVzyOkuN1WLcDzXunkju0hw8hug48wTg==",
+		"darwin-x64":         "sha512-OARYGefjQb1xClR9lX0bTl/unxaJ2H9kpyqYuEH+59YdgantqpMdPrXXnJgwiydk3WP94CxWLXFOxSYtCxoDQQ==",
+		"darwin-arm64":       "sha512-ey2HOWX2DK2YJrKta5a+pcvIlkiCyJJsN7NjkJZPsVg9TDXpQWE1OJLWVFqjxZcWNtaMjvKYlrlCY6g8Z2Lb+A==",
 	}},
 	"2.2.5": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-oPOT+EMmdz56HnSFPRVwZ0QTVL5defhOacnwzazu0XOuCWUtEKh8icIn323SdCLtqZtzjuU1mt6p2/13V93WWg==",
 		"linux-arm64":        "sha512-O4qOy/WRYQmhClMB/5qBaoYfzaDK1+PJRQOfU80ixyj5ruQbCxraH+VW2UyHb6RWOlUv41fec+isd62LvCuwuA==",
+		"darwin-x64":         "sha512-z+wqIBXk5DVwXVdyQJHOwwnnOlFOx0LfAlx3PzubJjE/3a948KPBkJruF5zm6yyglJGzNgR3ji7oD/B/HOMD+w==",
+		"darwin-arm64":       "sha512-UwGb2MIJqLSh4wfrkvqNiAohG1Wf5t96Nx7113QvmtCn5LGimmXYN0Tb1chD0mMRRdPvnUguevKRdwM0txZY1Q==",
 	}},
 	"2.0.22": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-nwVyjnug68v1A0emkDf28GUM37m5PjiFgu2Xbn3ujNHdnSd0v43Yr5G7TD1XTvAbXg+Zv46hX0CvINJorLuOFA==",
 		"linux-arm64":        "sha512-t/yuu9Dqd/M44dFH95bphu7ikO6FATMQuVk/91QBnCMzsP8zVrXU7zAxD1wVLpYYUDqIonEmi80XETlFqx7chw==",
+		"darwin-x64":         "sha512-R/o6HCCHdcDlmXSqveuYBBTB3mrGjMvG4H2AO3PpUJ2X1VEaHhei0BQ0nckGjJh6JXe7J/zJZqpxuBsVJbHfOw==",
+		"darwin-arm64":       "sha512-NNg1VCCTWSfLlNKpRb4RA6IE7H67ZBLBYmfIWjP3CxR9NPtdROQFCL8lpPf+Tz2Qje4Bb27sQOLWanYyNT/9dQ==",
 	}},
 }
 
@@ -117,6 +127,19 @@ var openCodeReleases = map[string]openCodeRelease{
 //
 // @decision(DL-032)
 var unrecordedRelease = openCodeRelease{Scope: "@opencode", Binary: "opencode"}
+
+// OpenCodeRelease is how a version of OpenCode is published for an npm
+// target: its scope, its binary's name and the integrity spov recorded,
+// which is empty for a version or target it records none for.
+//
+// @decision(DL-200)
+func OpenCodeRelease(version, target string) (scope, binary, integrity string) {
+	r, ok := openCodeReleases[version]
+	if !ok {
+		r = unrecordedRelease
+	}
+	return r.Scope, r.Binary, r.Integrity[target]
+}
 
 // release is how this spec's version is published.
 func (s ImageSpec) release() openCodeRelease {

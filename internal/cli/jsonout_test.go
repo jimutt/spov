@@ -39,6 +39,8 @@ func TestTheReadAndCreateCommandsTakeJSON(t *testing.T) {
 		"templates", "templates list", "templates show",
 		// Its own format, DL-023's one exception. @decision(DL-123)
 		"init",
+		// @decision(DL-199)
+		"update",
 	} {
 		want["spov "+path] = true
 	}

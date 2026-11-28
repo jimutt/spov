@@ -21,6 +21,7 @@ import (
 	"github.com/jimutt/spov/internal/proxy"
 	"github.com/jimutt/spov/internal/proxybin"
 	"github.com/jimutt/spov/internal/sandbox"
+	"github.com/jimutt/spov/internal/selfupdate"
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
 	"github.com/jimutt/spov/internal/session"
@@ -194,6 +195,31 @@ type Env struct {
 	//
 	// @decision(DL-025)
 	ReadFile func(name string) ([]byte, error)
+	// BuildVersion is the running build's version; empty means the one
+	// the linker stamped. A test of `spov update` sets a release's.
+	//
+	// @decision(DL-199)
+	BuildVersion string
+	// Executable is where the running spov is installed, symlinks
+	// resolved. Nil asks the operating system.
+	//
+	// @decision(DL-199)
+	Executable func() (string, error)
+	// ReleasesURL is spov's releases page; empty means GitHub's. A test
+	// points it at a fake release server.
+	//
+	// @decision(DL-199)
+	ReleasesURL string
+	// ReleaseVerifier checks a release's signature. Nil means Sigstore's
+	// public-good trust root; a test sets its own.
+	//
+	// @decision(DL-199)
+	ReleaseVerifier selfupdate.Verifier
+	// NPMRegistry is where `spov update` downloads the OpenCode client;
+	// empty means npm's.
+	//
+	// @decision(DL-200)
+	NPMRegistry string
 	// OpenBrowser points a browser at a URL. Nil means the real opener.
 	//
 	// @decision(DL-025)
@@ -459,6 +485,8 @@ func NewRoot(env Env) *cobra.Command {
 	root.PersistentFlags().StringVar(&e.ServerURL, "server", "", "spov server URL (default: $SPOV_SERVER, then server.url in config)")
 
 	root.AddCommand(newVersionCmd(e))
+	// @decision(DL-199)
+	root.AddCommand(newUpdateCmd(e))
 	root.AddCommand(newConfigCmd(e))
 	root.AddCommand(newFlyCmd(e))
 	root.AddCommand(newAttachCmd(e))

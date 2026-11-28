@@ -13,9 +13,9 @@
 # --with-opencode          also install OpenCode at the pin: the server's
 #                          (SPOV_SERVER) when one is set, else spov's own
 #
-# Running it again updates spov: there is no update command.
+# Running it again updates spov, as `spov update` does (DL-199).
 #
-# @decision(DL-080) @decision(DL-136)
+# @decision(DL-080) @decision(DL-136) @decision(DL-199)
 set -eu
 
 REPO=jimutt/spov

@@ -2,9 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | proposed | cli | self-update |
-| DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | proposed | cli | self-update |
-| DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | proposed | cli | self-update |
+| DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |
+| DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | accepted | cli | self-update |
+| DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | accepted | cli | self-update |
 | DL-198 | The CLI checks for a newer release once a day and says so in one line, unless the user file turns it off | proposed | cli | self-update |
 | DL-197 | spov builds on Go 1.27, the floor sigstore-go v1.4 sets | accepted | server | self-update, toolchain |
 | DL-190 | spov fly and spov jobs create take --reasoning | accepted | cli | reasoning-before-launch |
