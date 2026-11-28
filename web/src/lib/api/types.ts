@@ -1555,6 +1555,8 @@ export interface components {
             git_name?: string;
             org_id: string;
             quota: components["schemas"]["QuotaView"];
+            /** @description The server's spov version, such as 0.11.0 */
+            server_version?: string;
             user_id: string;
         };
         MessageView: {

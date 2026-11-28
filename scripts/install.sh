@@ -29,11 +29,11 @@ say() { printf 'spov-install: %s\n' "$*" >&2; }
 die() { say "$*"; exit 1; }
 # spov runs the binary just installed without this script's own variables:
 # it reads every SPOV_* variable as config, and SPOV_VERSION names its
-# config file's version field.
+# config file's version field. It asks for no newer release (DL-198).
 spov() {
   (unset SPOV_VERSION SPOV_INSTALL_DIR SPOV_REQUIRE_SIGNATURE SPOV_RELEASES_URL \
     SPOV_NPM_REGISTRY SPOV_INSTALL_OS SPOV_INSTALL_ARCH
-  "$INSTALL_DIR/spov" "$@")
+  SPOV_UPDATES_CHECK=false "$INSTALL_DIR/spov" "$@")
 }
 
 # A version is N.N.N with an optional -prerelease of letters, digits, dots
@@ -142,7 +142,7 @@ tar -xzf "$tmp/$archive" -C "$tmp/unpacked" spov
 mkdir -p "$INSTALL_DIR"
 mv -f "$tmp/unpacked/spov" "$INSTALL_DIR/spov"
 chmod 755 "$INSTALL_DIR/spov"
-say "installed $(spov version)"
+say "installed $(spov version 2>/dev/null)"
 # What to run next, by the name that works in this shell.
 next_cmd=spov
 case ":$PATH:" in

@@ -221,6 +221,11 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		}
 	}
 
+	// Past the checks that refuse a fly at once, so the request has the
+	// launch's time to finish in.
+	//
+	// @decision(DL-198)
+	env.startUpdateCheck(ctx)
 	c, err := env.client(ctx)
 	if err != nil {
 		return err
@@ -749,6 +754,8 @@ func closeView(env *Env) {
 		env.activeView = nil
 	}
 	env.flushWarnings()
+	// @decision(DL-198)
+	env.sayUpdateNotice()
 }
 
 // gitIdentity resolves the author for commits made in the sandbox:

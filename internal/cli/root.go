@@ -246,6 +246,13 @@ type Env struct {
 	//
 	// @decision(DL-024)
 	warnings []string
+	// pendingNotice is the update notice fly says when its launch view
+	// closes, and updateCheckDone closes when its background check has
+	// written its answer.
+	//
+	// @decision(DL-198)
+	pendingNotice   string
+	updateCheckDone chan struct{}
 	// HealthTimeout bounds the check that the OpenCode server answers
 	// through the proxy. Zero uses ProxyHealthTimeout.
 	HealthTimeout time.Duration
@@ -516,17 +523,24 @@ func newVersionCmd(env *Env) *cobra.Command {
 		Use:   "version",
 		Short: "Print the spov version",
 		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			info := version.Get()
 			if short {
 				_, err := fmt.Fprintln(env.Out, info.Version)
 				return err
 			}
-			if _, err := fmt.Fprintln(env.Out, info.String()); err != nil || !embedded {
+			if _, err := fmt.Fprintln(env.Out, info.String()); err != nil {
 				return err
 			}
-			_, err := fmt.Fprint(env.Out, embeddedReport(webui.Built(webui.Dist()), len(proxybin.Binary()) > 0))
-			return err
+			if embedded {
+				if _, err := fmt.Fprint(env.Out, embeddedReport(webui.Built(webui.Dist()), len(proxybin.Binary()) > 0)); err != nil {
+					return err
+				}
+			}
+			// @decision(DL-198)
+			env.versionUpdateNotice(cmd.Context())
+			env.serverVersionNote(cmd.Context())
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&short, "short", false, "print only the version number")

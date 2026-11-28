@@ -1191,6 +1191,9 @@ components:
           type: string
         quota:
           $ref: "#/components/schemas/QuotaView"
+        server_version:
+          description: The server's spov version, such as 0.11.0
+          type: string
         user_id:
           type: string
       required:

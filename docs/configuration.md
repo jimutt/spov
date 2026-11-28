@@ -112,6 +112,10 @@ server:
   url: https://spov.example.com     # --server and SPOV_SERVER take precedence; empty means a local server
   trusted_proxies: [10.0.0.0/8, 192.0.2.10]  # spov serve only: reverse proxies whose X-Forwarded-For the per-address limits read; default none
 
+# --- Update notices (user file only) ------------------------------------------------
+updates:
+  check: true                       # once a day, ask GitHub for the latest release and say when there is a newer one; default true
+
 # --- Read only by spov serve ---------------------------------------------------------
 quotas:                             # per-user defaults; 0 means the built-in default, not unlimited
   max_concurrent_sessions: 5
@@ -143,7 +147,7 @@ prep:                               # the server's own model call that prepares 
 
 | Section | Read by |
 |---|---|
-| `repos`, `landing`, `server` | the CLI |
+| `repos`, `landing`, `server`, `updates` | the CLI |
 | `platforms` | the CLI, and `spov serve`, which resolves its deployment credentials by platform name |
 | `sandbox`, `git.name`, `git.email` | the CLI, which sends them with each request; the server uses its own as defaults |
 | `opencode` | the CLI, and `spov serve`, whose pin it publishes |
@@ -152,8 +156,32 @@ prep:                               # the server's own model call that prepares 
 The server's own `sandbox.addons` and `sandbox.apt` apply to a request that
 names neither, such as a session started from the browser.
 
-`platforms` and `server` belong in the user file only (above). `spov serve`
+`platforms`, `server` and `updates` belong in the user file only (above). `spov serve`
 reads no project file.
+
+### Update notices: `updates.check`
+
+spov asks GitHub, at most once a day,
+which release is the latest: one `HEAD` request to
+`https://github.com/jimutt/spov/releases/latest`, which shows GitHub this
+machine's address. When a newer release exists, `spov fly` says so in one line
+as its launch view closes, and `spov version` says so too:
+
+```
+spov 0.11.2 is available (you have 0.11.0): spov update
+```
+
+A spov installed with Homebrew names `brew upgrade --cask spov` instead. The
+answer is kept in `update-check.json` in spov's state directory
+(`$XDG_STATE_HOME/spov`, else `~/.local/state/spov`), a failed request
+included. Nothing is asked or said
+when stderr is not a terminal, when `CI` is set, or on a build that is not a
+release.
+
+`updates.check: false` in the user file, or `SPOV_UPDATES_CHECK=false`, turns
+the check off: no request is made at all. `spov update` still works when you run
+it. With a hosted server, `spov version` also says when the server runs another
+build (`the server runs 0.10.2 (this spov is 0.11.0)`); that line asks only your server and stays on.
 
 ### Behind a reverse proxy: `server.trusted_proxies`
 

@@ -85,6 +85,8 @@ type shownConfig struct {
 	History shownHistory   `json:"history" yaml:"history"`
 	Prep    prep.Config    `json:"prep" yaml:"prep"`
 	Metrics config.Metrics `json:"metrics" yaml:"metrics"`
+	// @decision(DL-198)
+	Updates config.Updates `json:"updates" yaml:"updates"`
 	// Credentials names the backend secrets are stored in, so a user can
 	// tell where their tokens actually live.
 	//
@@ -249,6 +251,7 @@ func newShownConfig(res config.Result, credentialBackend string, stored *shownSt
 		},
 		Prep:        c.Prep,
 		Metrics:     c.Metrics,
+		Updates:     c.Updates,
 		Platforms:   c.Platforms,
 		Repos:       c.Repos,
 		Landing:     c.Landing,

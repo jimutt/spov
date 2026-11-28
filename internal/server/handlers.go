@@ -24,6 +24,7 @@ import (
 	"github.com/jimutt/spov/internal/sandbox"
 	"github.com/jimutt/spov/internal/session"
 	"github.com/jimutt/spov/internal/store"
+	"github.com/jimutt/spov/internal/version"
 )
 
 // SessionView is a session as the API shows it. It carries no secret.
@@ -725,6 +726,11 @@ type MeView struct {
 	//
 	// @decision(DL-009)
 	Quota QuotaView `json:"quota"`
+	// ServerVersion is this server's build, so a CLI can say when it
+	// differs from its own.
+	//
+	// @decision(DL-198)
+	ServerVersion string `json:"server_version,omitempty" doc:"The server's spov version, such as 0.11.0"`
 }
 
 // patchMeInput updates the caller's profile. The fields are pointers so
@@ -1380,7 +1386,7 @@ func (s *Server) registerMe() {
 //
 // @decision(DL-044) @decision(DL-014)
 func (s *Server) meView(ctx context.Context, p auth.Principal) MeView {
-	v := MeView{UserID: p.UserID, OrgID: p.OrgID, Email: p.Email, Admin: p.Admin}
+	v := MeView{UserID: p.UserID, OrgID: p.OrgID, Email: p.Email, Admin: p.Admin, ServerVersion: version.Get().Version}
 	// One read feeds both the identity and the quota: /me is the
 	// endpoint a client polls, and two fetches of the same row would
 	// also log the same failure twice.
