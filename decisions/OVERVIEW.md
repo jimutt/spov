@@ -1,6 +1,6 @@
 # System Overview
 
-> Auto-generated narrative synthesis from 178 active decisions and 0 proposed decisions. Last updated 2026-11-22.
+> Auto-generated narrative synthesis from 189 active decisions and 0 proposed decisions. Last updated 2026-11-28.
 > This document is derived from individual decision records — do not edit manually.
 > Use `/dld-snapshot` to regenerate.
 
@@ -83,7 +83,9 @@ For large sync results, dedicated routes stream a tar of measured metadata, keep
 
 The recorder records each conversation's parent from OpenCode before committing its frames. `store.Primary`—the oldest root conversation—defines the person's main thread for unnamed sends, attaches, job goals and resumes, so a child prompt can never be mistaken for human intent (DL-109, DL-110). Session previews follow the newest nonblank root `user` or `assistant` text rather than a subagent, tool-only event or spov synthetic (DL-115, DL-148). Titles come from that primary conversation or, when absent, the job title; rename events update list decoration stamps, and cleaned single-line titles are labels, never identifiers (DL-149).
 
-Reasoning variants are discovered from the current sandbox's own OpenCode model endpoint once per run under bounded asynchronous reads, then stored against that sandbox (DL-159). A tenant-scoped API serves those stored modes without a sandbox request. Runtime switches accept `#variant` only when this list offers it; launch-time variants cannot be checked that way because their sandbox does not yet exist (DL-160).
+Reasoning variants are discovered from the current sandbox's own OpenCode model endpoint once per run under bounded asynchronous reads, then stored against that sandbox (DL-159). A tenant-scoped API serves those stored modes without a sandbox request. Runtime switches accept `#variant` only when this list offers it; launch-time variants cannot be checked that way because their sandbox does not yet exist (DL-160). Because OpenCode 2.4 builds its model list a few seconds after starting, an empty list is treated as not yet built and asked for again within bounded pauses (DL-183).
+
+Reasoning modes are also known before any sandbox exists. A snapshot written by the pinned OpenCode binary is committed with the pin and checked against it (DL-185), and the newest modes each sandbox reports are kept per organisation and pin (DL-186). The model list serves each model's modes, and a launch's own mode, given in the model field or as a separate `reasoning` field, is checked against them at creation (DL-187). Where a conversation is opened, its mode is used only if that sandbox offers it; otherwise the model's default runs with a visible note, so an old stored default cannot fail an unattended run (DL-188).
 
 ### Routed credentials, templates and ordinary environment
 
@@ -126,6 +128,8 @@ Archive transport uses landing-relevant bounds measured before packing: bounded 
 ### Installation and first-run readiness
 
 Release-supplied `install.sh` detects supported systems, verifies checksums before unpacking, optionally enforces signature verification and installs without sudo. It can fetch the exact integrity-checked OpenCode package as well, making re-running the script the update mechanism instead of adding an updater to the binary (DL-080). Homebrew metadata is generated from those same versioned archives without coupling release success to the tap upload (DL-081). Strict version-string validation and explicit terminal-safe output prevent installer redirects, server pins or agent text from becoming path or terminal injection (DL-136).
+
+`spov fly` and `spov jobs create` take `--reasoning`, which sets the mode of the chosen or resolved model and is refused with the offered modes when the server does not know it (DL-190).
 
 Documentation leads new users through install, `spov init` and `spov fly`, keeping source builds and detailed engineering material elsewhere (DL-099, DL-125). Init is a repeatable capability checklist for Modal, forge access, a model, the local OpenCode client and the published image. Read-only checks never modify configuration, while interactive fixes act only for missing steps after an affirmative answer and call the same operations as their underlying commands (DL-123, DL-124). User-file edits are conservative and rolled back if they no longer parse; model input is not echoed, and a local server with live sessions is not restarted just to see new keys (DL-124).
 
@@ -195,7 +199,9 @@ Interactive configuration supports validated model declarations and bounded npm 
 
 ### The job plugin and resumable runtime
 
-A job's import-free plugin is embedded in spov and written at startup, keeping its behaviour tied to the launching server rather than an old base image. It reasserts the original goal through ordinary turns and compaction, continues only through queued synthetic messages and carries repository/deliverable guidance without treating guidance as containment (DL-039). Its per-kind permission allowlist preserves existing denies, protects credential and plugin paths, restricts report writes to their allowed roots, and escalates repeated denials from a note to an explicit stop. Unknown kinds deny everything, but shell/API escape routes mean the sandbox, egress and token scopes remain the actual security boundaries (DL-040).
+A job's import-free plugin is embedded in spov and written at startup, keeping its behaviour tied to the launching server rather than an old base image. It reasserts the original goal through ordinary turns and compaction, continues only through queued synthetic messages and carries repository/deliverable guidance without treating guidance as containment (DL-039). Its per-kind permission allowlist preserves existing denies, protects credential and plugin paths, restricts report writes to their allowed roots, and escalates repeated denials from a note to an explicit stop. Unknown kinds deny everything, but shell/API escape routes mean the sandbox, egress and token scopes remain the actual security boundaries (DL-040). A job's OpenCode configuration also turns off OpenCode 2.4's automations, so an agent cannot schedule prompts that would start turns the loop did not ask for; interactive sessions keep the default (DL-184).
+
+The loop holds its continuation while the job's background shell commands run, as it does for subagents, bounded by the same ten-minute wait. A command's result starts the next turn by itself, so waiting costs no model turns, and a declared completion still ends the run regardless (DL-182).
 
 Completion and pull-request tools observe OpenCode's abort signal. An aborted pull-request call leaves no record. If completion is interrupted during its check, the check group stops and—absent another standing stop—the declaration is withdrawn without a stop marker, leaving a person's interrupt in control. Once the stop marker exists delivery stands; a competing wall-clock or explicit stop wins under its own reason, without rerunning a killed check or fabricating its result (DL-146).
 
@@ -261,7 +267,7 @@ Titles lead session and job rows when available, with repository identity and op
 
 The session page combines a reading column with a factual sidebar. Job gate structure and deliverable inventory arrive through the typed API, report bodies are fetched only for preview, and destructive Cancel/End acts require confirmation and state revalidation rather than living on every list row (DL-057).
 
-Messages and event frames become one stored chronological transcript with server-derived speaker roles. SSE resumes by cursor and distinguishes an orderly timed reopen from a gap; known plumbing is condensed while unfamiliar OpenCode events remain visible; spov markers are identified by source rather than by trusting a name prefix (DL-058). Agent text is laid after the reasoning that produced it, opened runs reveal complete thoughts and individual tool details on demand, and the latest folded run names current activity. Long runs use a narrow-screen sheet or wide inline disclosure with a sticky summary (DL-158, DL-166, DL-167, DL-168). Synthetic messages in ordinary interactive sessions fold as OpenCode/plugin additions rather than masquerading as spov job machinery (DL-173).
+Messages and event frames become one stored chronological transcript with server-derived speaker roles. SSE resumes by cursor and distinguishes an orderly timed reopen from a gap; known plumbing is condensed while unfamiliar OpenCode events remain visible; spov markers are identified by source rather than by trusting a name prefix (DL-058). Agent text is laid after the reasoning that produced it, opened runs reveal complete thoughts and individual tool details on demand, and the latest folded run names current activity. Long runs use a narrow-screen sheet or wide inline disclosure with a sticky summary (DL-158, DL-166, DL-167, DL-168). Synthetic messages in ordinary interactive sessions fold as OpenCode/plugin additions rather than masquerading as spov job machinery (DL-173). From OpenCode 2.3 the server names messages OpenCode itself injects, such as shell results and loaded instruction files, and the page folds them in every session, drawing a shell result as one line; only a message spov sent is tagged as spov's (DL-180). A thought with no words is neither drawn nor counted (DL-181).
 
 Only the newest 200 rendered blocks are drawn initially, with “Show earlier” extending history and raw state avoiding deep reactive-proxy costs. The window follows while the reader follows and holds position when they go back; a latch releases on actual upward reading, not replay or layout noise (DL-070). Sending or “Jump to latest” re-arms following, while font, image and viewport changes matter only then. Ordinary following is smooth because instant scrolling was found to disrupt painting of the phone's sticky UI, with a narrow fine-pointer exception when folding a run to preserve its summary (DL-057, DL-106, DL-163, DL-167).
 
@@ -271,7 +277,7 @@ The composer treats a message as steering at the agent's next step, not automati
 
 A resumable stopped interactive session keeps that ordinary composer with a “Resume session” placeholder. One deliberate Send resumes with the message, while an uncertain committed response prevents a second purchase. The sidebar's separate Resume still explains and confirms snapshot versus transcript consequences, and an open page follows a resume from any client by polling only the store and reopening the previous log position (DL-090, DL-165). Displayed sandbox lifetime begins at the current run's start, not the session's original creation (DL-169).
 
-Reasoning modes are capabilities of the currently running sandbox, fetched only when needed from its stored variant list and displayed beside the model only when present. Switching preserves a same-named mode if supported, the chip reflects the log's selected value, and an unavailable existing mode is shown disabled rather than silently rewritten (DL-161).
+Reasoning modes are capabilities of the currently running sandbox, fetched only when needed from its stored variant list and displayed beside the model only when present. Switching preserves a same-named mode if supported, the chip reflects the log's selected value, and an unavailable existing mode is shown disabled rather than silently rewritten (DL-161). The job, session and Settings forms offer the chosen model's modes before launch from the model list, keeping a same-named mode when the model changes (DL-189).
 
 ### Creation, settings and administration
 
@@ -307,6 +313,11 @@ graph LR
     DL161["DL-161<br/>reasoning-mode composer"] -.->|"amends"| DL059["DL-059<br/>composer and steering"]
     DL153["DL-153<br/>warm-paper light theme"] -.->|"amends"| DL056["DL-056<br/>web design language"]
     DL151["DL-151<br/>title-led identity"] -.->|"amends"| DL147["DL-147<br/>repository-led listing"]
+    DL182["DL-182<br/>background shell holds"] -.->|"amends"| DL143
+    DL186["DL-186<br/>seen reasoning modes"] -.->|"amends"| DL159["DL-159<br/>sandbox variant list"]
+    DL187["DL-187<br/>modes checked at create"] -.->|"amends"| DL160["DL-160<br/>validated model switch"]
+    DL188["DL-188<br/>mode dropped with a note"] -.->|"amends"| DL014["DL-014<br/>model references"]
+    DL189["DL-189<br/>reasoning in forms"] -.->|"amends"| DL161
 ```
 
 The longest current chains are easy to read as layers rather than replacements. Checkout sync retains DL-027's work-preservation goal, gains automatic launch selection and defensive local writes through DL-095 and DL-126, and then acquires bounded streaming through DL-176, DL-177 and DL-178. Resume retains DL-087's same-row lifecycle while snapshot, transcript and local-journal choices specialise what “the same session” restores (DL-088, DL-089, DL-091, DL-092). The jobs and web decisions similarly refine explicit completion, parent/child attribution and composer behaviour without weakening the foundational store, permission or ownership boundaries.
