@@ -1,6 +1,6 @@
 audit:
-  last_run: 2026-11-22T13:49:58Z
-  commit_hash: 7fec5be
+  last_run: 2026-11-28T20:13:13Z
+  commit_hash: 96b0eff
 snapshot:
   last_run: 2026-11-22T13:56:47Z
   commit_hash: ca8c8c1
