@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | proposed | cli | self-update |
 | DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | proposed | cli | self-update |
 | DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | proposed | cli | self-update |
 | DL-198 | The CLI checks for a newer release once a day and says so in one line, unless the user file turns it off | proposed | cli | self-update |
