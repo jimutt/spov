@@ -1,6 +1,7 @@
 module github.com/jimutt/spov
 
-go 1.26.10
+// The floor sigstore-go v1.4 sets. @decision(DL-197)
+go 1.27.0
 
 require (
 	charm.land/bubbletea/v2 v2.1.2
