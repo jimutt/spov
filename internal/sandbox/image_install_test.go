@@ -231,22 +231,31 @@ func TestTheImageChecksTheInstalledVersion(t *testing.T) {
 }
 
 // The pin is recorded, and every recorded release has a well-formed
-// sha512 integrity for every target the image installs, so a pinned
-// build never falls back to the registry's own value.
+// sha512 integrity for every target the image installs and every one
+// `spov update` installs the local client for, so a pinned build never
+// falls back to the registry's own value.
 //
-// @decision(DL-032)
+// @decision(DL-032) @decision(DL-200)
 func TestEveryRecordedReleaseCoversEveryTarget(t *testing.T) {
 	if _, ok := openCodeReleases[contract.Version()]; !ok {
 		t.Errorf("the pin, %s, has no entry in openCodeReleases", contract.Version())
 	}
-	for version, rel := range openCodeReleases {
-		for _, target := range openCodeTargets {
-			raw, ok := strings.CutPrefix(rel.Integrity[target.Target], "sha512-")
+	targets := []string{"darwin-x64", "darwin-arm64"}
+	for _, target := range openCodeTargets {
+		targets = append(targets, target.Target)
+	}
+	for version := range openCodeReleases {
+		for _, target := range targets {
+			scope, binary, integrity := OpenCodeRelease(version, target)
+			raw, ok := strings.CutPrefix(integrity, "sha512-")
 			sum, err := base64.StdEncoding.DecodeString(raw)
-			if !ok || err != nil || len(sum) != sha512.Size {
-				t.Errorf("%s has no well-formed sha512 integrity for %s", version, target.Target)
+			if !ok || err != nil || len(sum) != sha512.Size || scope == "" || binary == "" {
+				t.Errorf("%s has no well-formed sha512 integrity for %s", version, target)
 			}
 		}
+	}
+	if scope, binary, integrity := OpenCodeRelease("0.0.0-unrecorded", "linux-arm64"); scope != "@opencode" || binary != "opencode" || integrity != "" {
+		t.Errorf("an unrecorded version: %q %q %q", scope, binary, integrity)
 	}
 }
 

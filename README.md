@@ -86,8 +86,9 @@ You need:
 curl -fsSL https://github.com/jimutt/spov/releases/latest/download/install.sh | sh -s -- --with-opencode
 ```
 
-spov goes to `~/.local/bin`, and running the script again updates it. With
-Homebrew, `brew install jimutt/tap/spov` installs spov alone; install OpenCode 2
+spov goes to `~/.local/bin`. `spov update` updates it: it verifies the
+release's signature, replaces the binary and installs the OpenCode version the
+new release expects (running the script again works too). With Homebrew, `brew install jimutt/tap/spov` installs spov alone; install OpenCode 2
 with its own installer (`curl -fsSL https://opencode.ai/v2/install | bash`).
 If brew says the cask is invalid, run `brew update` first.
 
@@ -101,6 +102,10 @@ If brew says the cask is invalid, run `brew update` first.
   it installs once the checksum matches and says in one line that the
   signature was not verified; `SPOV_REQUIRE_SIGNATURE=1` makes that a failure
   instead.
+- `spov update` always verifies the signature, with Sigstore's own library and
+  no `cosign` needed; it reaches `tuf-repo-cdn.sigstore.dev` for that.
+  `spov update --version 0.11.0` installs a given release. An older one is a
+  downgrade, which it warns about and asks before it installs.
 - `… | SPOV_VERSION=0.2.0 sh -s -- --with-opencode` pins a release. A version
   (`SPOV_VERSION`, or the OpenCode version a server names) must be `N.N.N` or
   `N.N.N-prerelease`, or the script stops before it downloads anything.

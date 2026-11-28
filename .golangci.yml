@@ -50,6 +50,18 @@ linters:
           deny:
             - pkg: github.com/openai/openai-go
               desc: internal/prep is spov's only outbound model call (DL-047)
+        # A release's signature is checked in one place, with one policy.
+        #
+        # @decision(DL-199)
+        sigstore-behind-internal-selfupdate:
+          list-mode: lax
+          files:
+            - "!**/internal/selfupdate/**"
+          deny:
+            - pkg: github.com/sigstore/sigstore-go
+              desc: verify releases through internal/selfupdate (DL-199)
+            - pkg: github.com/theupdateframework/go-tuf
+              desc: the trust root is internal/selfupdate's (DL-199)
         # The launch core is called by the server, never the other way
         # round, and nothing below the CLI may reach up into it.
         launch-core-below-the-server:

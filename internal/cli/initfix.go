@@ -323,29 +323,68 @@ func (r *initRun) settleLocalServer(ctx context.Context) {
 	if !r.changed {
 		return
 	}
-	env := r.env
-	path, err := env.stateFilePath()
-	if err != nil {
-		return
-	}
-	st, err := readState(path)
-	if err != nil || st == nil {
-		return
-	}
-	c, ok := env.liveLocalReadOnly(ctx, st)
+	srv, ok := r.env.ownLocalServer(ctx, 1)
 	if !ok {
 		return
 	}
-	page, err := c.ListSessions(ctx, client.Page{States: liveStates(), Limit: 1})
-	if err != nil || len(page.Sessions) > 0 {
+	if !srv.idle() {
 		r.out("")
 		r.out(r.st.prose(0, roleText, "A spov server is already running on this machine and was left alone. It reads its configuration"+
 			" when it starts, so what you just set up applies once it has exited, which it does a minute after its last session ends.")...)
 		return
 	}
-	env.stopProcess(st.PID)
+	r.env.stopProcess(srv.state.PID)
 	r.out("")
 	r.out(r.st.prose(0, roleText, "Stopped the idle spov server on this machine, so the next command starts one that sees what you just set up.")...)
+}
+
+// ownServer is this build's local server and the live sessions it
+// named.
+type ownServer struct {
+	state    *localState
+	sessions []string
+	// listed is false when the sessions could not be read, which counts
+	// as busy.
+	listed bool
+	// total is how many live sessions it has; sessions holds at most max
+	// of them.
+	total int
+}
+
+// idle is the rule init and update share: a server is stopped only when
+// it answered that it has no live session.
+//
+// @decision(DL-124) @decision(DL-201)
+func (s ownServer) idle() bool { return s.listed && len(s.sessions) == 0 }
+
+// ownLocalServer is the local server the state file names, when it is
+// this build's and answers, with up to max of its live sessions. It
+// stops nothing.
+//
+// @decision(DL-124) @decision(DL-201)
+func (e *Env) ownLocalServer(ctx context.Context, max int) (ownServer, bool) {
+	path, err := e.stateFilePath()
+	if err != nil {
+		return ownServer{}, false
+	}
+	st, err := readState(path)
+	if err != nil || st == nil {
+		return ownServer{}, false
+	}
+	c, ok := e.liveLocalReadOnly(ctx, st)
+	if !ok {
+		return ownServer{}, false
+	}
+	srv := ownServer{state: st}
+	page, err := c.ListSessions(ctx, client.Page{States: liveStates(), Limit: max})
+	if err != nil {
+		return srv, true
+	}
+	srv.listed, srv.total = true, page.Total
+	for _, s := range page.Sessions {
+		srv.sessions = append(srv.sessions, s.Name)
+	}
+	return srv, true
 }
 
 // liveLocalReadOnly is the local server the state file names, if it is

@@ -239,6 +239,8 @@ func TestRootHasNoUnexpectedCommands(t *testing.T) {
 		"templates": true,
 		// @decision(DL-123)
 		"init": true,
+		// @decision(DL-199)
+		"update": true,
 	}
 	for _, c := range root.Commands() {
 		if !want[c.Name()] {
