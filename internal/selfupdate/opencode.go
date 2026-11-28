@@ -27,7 +27,10 @@ const DefaultRegistry = "https://registry.npmjs.org"
 // @decision(DL-200)
 const (
 	maxPackageMetadata = 1 << 20
-	maxPackageBytes    = 300 << 20
+	// OpenCode 2.4.2's package is 124 MiB and its binary 263 MiB; the
+	// bounds leave room for its growth.
+	maxPackageBytes   = 1 << 30
+	maxOpenCodeBinary = 1 << 30
 )
 
 // OpenCodeTarget is the npm target of OpenCode's build for a platform,
@@ -137,7 +140,7 @@ func (o OpenCodeInstaller) Install(ctx context.Context, pkg OpenCodePackage, des
 		return false, err
 	}
 	bin := filepath.Join(work, pkg.Binary)
-	if err := unpackEntry(f, "package/bin/"+pkg.Binary, bin); err != nil {
+	if err := unpackEntry(f, "package/bin/"+pkg.Binary, bin, maxOpenCodeBinary); err != nil {
 		return false, fmt.Errorf("unpacking %s@%s: %w", name, pkg.Version, err)
 	}
 	if err := os.Chmod(bin, 0o755); err != nil {
@@ -179,9 +182,9 @@ func packageMetadata(ctx context.Context, client *http.Client, u string) (npmVer
 	return meta, json.Unmarshal(raw, &meta)
 }
 
-// unpackEntry writes the tar.gz's entry at name ("./" aside), a regular file within
-// MaxBinaryBytes, to dest.
-func unpackEntry(r io.Reader, name, dest string) error {
+// unpackEntry writes the tar.gz's entry at name ("./" aside), a regular
+// file of at most max bytes, to dest.
+func unpackEntry(r io.Reader, name, dest string, max int64) error {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return err
@@ -201,8 +204,8 @@ func unpackEntry(r io.Reader, name, dest string) error {
 		if hdr.Typeflag != tar.TypeReg {
 			return fmt.Errorf("%s is not a regular file", name)
 		}
-		if hdr.Size > MaxBinaryBytes {
-			return fmt.Errorf("%s %w (%d bytes)", name, errTooLarge, MaxBinaryBytes)
+		if hdr.Size > max {
+			return fmt.Errorf("%s %w (%d bytes)", name, errTooLarge, max)
 		}
 		return writeNew(dest, io.LimitReader(tr, hdr.Size), 0o700)
 	}

@@ -175,7 +175,7 @@ func unpackVerified(archive string, want []byte, dest string) (string, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
-	if err := unpackEntry(f, "spov", dest); err != nil {
+	if err := unpackEntry(f, "spov", dest, MaxBinaryBytes); err != nil {
 		return "", fmt.Errorf("unpacking %s: %w", filepath.Base(archive), err)
 	}
 	return dest, nil
