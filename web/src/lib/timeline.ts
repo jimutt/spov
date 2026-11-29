@@ -31,6 +31,12 @@ export type Message = {
    */
   report?: Activity["report"];
   /**
+   * The skills a person's message attached, as the server names them.
+   *
+   * @decision(DL-212)
+   */
+  skills?: Activity["skills"];
+  /**
    * Set on a synthetic message OpenCode or a plugin added, never on
    * spov's own.
    *
@@ -421,7 +427,17 @@ export interface MessageEntry {
    * @decision(DL-180)
    */
   injected?: Injected;
+  /**
+   * The skills a person's message attached, by id and name, as the
+   * server names them; never their instructions.
+   *
+   * @decision(DL-212)
+   */
+  skills?: SkillRef[];
 }
+
+/** A skill a person's message attached. */
+export type SkillRef = NonNullable<LogEvent["skills"]>[number];
 
 /** What OpenCode or a plugin added to a conversation by itself. */
 export type Injected = NonNullable<LogEvent["injected"]>;
@@ -632,6 +648,8 @@ export interface Pending {
   text: string;
   /** What to draw under it. See MessageEntry.pending. */
   note: string;
+  /** The skills it attaches. @decision(DL-212) */
+  skills?: SkillRef[];
 }
 
 /**
@@ -748,6 +766,8 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
         entry.id = m.id;
         entry.key = messageKey(m.id);
       }
+      // @decision(DL-212)
+      if (role === "user" && m.skills?.length) entry.skills = m.skills;
       // @decision(DL-180)
       if (injected) entry.injected = injected;
       if (role === "assistant") unplaced.set(text.trim(), [...(unplaced.get(text.trim()) ?? []), entry]);
@@ -840,6 +860,8 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       remember(spoke, id, body);
       const entry: MessageEntry = { kind: "message", key: id ? messageKey(id) : `e${pos}`, at, seq: seq + pos, role: spoke, text };
       if (id) entry.id = id;
+      // @decision(DL-212)
+      if (spoke === "user" && ev.skills?.length) entry.skills = ev.skills;
       out.push(entry);
       continue;
     }
@@ -1116,6 +1138,7 @@ export function buildTimelines(
         role: "user",
         text: p.text,
         pending: p.note,
+        ...(p.skills?.length ? { skills: p.skills } : {}),
       });
     });
   }

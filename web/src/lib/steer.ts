@@ -86,7 +86,17 @@ export interface Echo {
   at: number;
   /** True until the server has answered. */
   sending: boolean;
+  /**
+   * The skills it attaches, so the echo names them before the
+   * transcript does.
+   *
+   * @decision(DL-212)
+   */
+  skills?: SkillName[];
 }
+
+/** A skill a message attached, by id and name. */
+export type SkillName = { id: string; name: string };
 
 /**
  * draftProblem says what is stopping a send, or "" when nothing is. It
@@ -306,8 +316,21 @@ function sentOnly(state: string | undefined, after: After, known: boolean): stri
  *
  * @decision(DL-059) @decision(DL-019) @decision(DL-052) @decision(DL-109)
  */
-export function toSteerRequest(text: string, delivery: Delivery, id: string, after: After = "continue"): SteerRequest {
-  return { text: text.trim(), id, delivery, after };
+export function toSteerRequest(
+  text: string,
+  delivery: Delivery,
+  id: string,
+  after: After = "continue",
+  skills: SteerRequest["skills"] = [],
+): SteerRequest {
+  const body: SteerRequest = { text: text.trim(), id, delivery, after };
+  // The mention is counted in the text as written; the server takes off
+  // what trimming took. @decision(DL-210)
+  if (skills && skills.length > 0) {
+    const lead = text.length - text.trimStart().length;
+    body.skills = skills.map((s) => (s.start === undefined || s.end === undefined ? s : { ...s, start: s.start - lead, end: s.end - lead }));
+  }
+  return body;
 }
 
 /** What `send` needs of the API client, so a test can supply it. */
@@ -370,13 +393,14 @@ export async function send(
   mint: () => string = newMessageID,
   clock: () => number = Date.now,
   after: After = "continue",
+  skills: { attach: SteerRequest["skills"]; names: SkillName[] } = { attach: [], names: [] },
 ): Promise<string> {
   const body = text.trim();
   const key = replay || mint();
-  track.open({ key, id: key, text: body, at: clock(), sending: true });
+  track.open({ key, id: key, text: body, at: clock(), sending: true, ...(skills.names.length > 0 ? { skills: skills.names } : {}) });
   let r: Awaited<ReturnType<PostMessage>>;
   try {
-    r = await post(toSteerRequest(body, delivery, key, after));
+    r = await post(toSteerRequest(text, delivery, key, after, skills.attach));
   } catch (err) {
     track.failed(key);
     // The request may or may not have arrived, so the same id goes

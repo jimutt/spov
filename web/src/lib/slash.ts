@@ -1,0 +1,101 @@
+/**
+ * The composer's skill autocomplete: when a list opens, what it offers,
+ * and what a pick writes and remembers. Pure functions, so vitest
+ * reaches them; the composer only draws them.
+ *
+ * @decision(DL-211)
+ */
+import type { components } from "./api/types";
+
+/** A skill the session's sandbox offers, as the server lists it. */
+export type Skill = components["schemas"]["SkillView"];
+
+/** A skill a message attaches, as the API takes it. */
+export type SteerSkill = components["schemas"]["SteerSkill"];
+
+/** How many skills the list shows at most. */
+export const MaxShown = 8;
+
+/**
+ * slashQuery is what follows the `/` when the message's first token
+ * starts with one and the caret is in that token, or null when no list
+ * should open. The token must start the message: nothing opens for a
+ * `/` elsewhere, or after leading space.
+ */
+export function slashQuery(text: string, caret: number): string | null {
+  if (!text.startsWith("/")) return null;
+  const end = tokenEnd(text);
+  // A caret past the token (a space typed after it) closes the list.
+  if (caret < 1 || caret > end) return null;
+  return text.slice(1, end);
+}
+
+/** tokenEnd is where the message's first token ends. */
+function tokenEnd(text: string): number {
+  const m = /\s/.exec(text);
+  return m ? m.index : text.length;
+}
+
+/**
+ * matches are the skills whose id or name starts with the query, then
+ * those whose id or name contains it, case-insensitively, at most
+ * MaxShown.
+ */
+export function matches(skills: readonly Skill[], query: string): Skill[] {
+  const q = query.toLowerCase();
+  const starts: Skill[] = [];
+  const contains: Skill[] = [];
+  for (const s of skills) {
+    const id = s.id.toLowerCase();
+    const name = s.name.toLowerCase();
+    if (id.startsWith(q) || name.startsWith(q)) starts.push(s);
+    else if (id.includes(q) || name.includes(q)) contains.push(s);
+  }
+  return [...starts, ...contains].slice(0, MaxShown);
+}
+
+/** A picked skill and the token it wrote, which must stay as written. */
+export interface Picked {
+  id: string;
+  name: string;
+  token: string;
+}
+
+/**
+ * pick writes `/<id> ` in place of the message's first token and
+ * remembers the skill by that token.
+ */
+export function pick(text: string, skill: Skill): { text: string; picked: Picked } {
+  const token = `/${skill.id}`;
+  const rest = text.slice(tokenEnd(text)).replace(/^\s*/, "");
+  return { text: `${token} ${rest}`, picked: { id: skill.id, name: skill.name, token } };
+}
+
+/**
+ * attached is what a send carries for the remembered skill: nothing
+ * once the text no longer starts with its token followed by a space or
+ * the end, so what is sent always matches what is written. The mention
+ * is counted in UTF-16 units, as the server takes it.
+ */
+export function attached(text: string, picked: Picked | null): SteerSkill[] {
+  if (!picked || !text.startsWith(picked.token)) return [];
+  const after = text.charAt(picked.token.length);
+  if (after !== "" && !/\s/.test(after)) return [];
+  return [{ id: picked.id, start: 0, end: picked.token.length }];
+}
+
+/**
+ * The words the list draws while it has nothing to pick: loading, a
+ * failed read, an empty list before the first message, or no match.
+ */
+export function listNote(state: "loading" | "failed" | "ready", skills: readonly Skill[], query: string): string {
+  switch (state) {
+    case "loading":
+      return "Loading skills…";
+    case "failed":
+      return "Skills could not be read";
+  }
+  if (skills.length === 0) return "Skills are listed once the conversation has started";
+  if (matches(skills, query).length === 0) return `No skill named ${query}`;
+  return "";
+}

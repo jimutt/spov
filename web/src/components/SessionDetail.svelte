@@ -133,6 +133,7 @@
   import ConfirmAct from './ConfirmAct.svelte';
   import Icon from './Icon.svelte';
   import InjectedMessage from './InjectedMessage.svelte';
+  import SkillChips from './SkillChips.svelte';
   import InfoToggle from './InfoToggle.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
@@ -200,6 +201,8 @@
       at: e.at,
       text: e.text,
       note: echoNote(e),
+      // @decision(DL-212)
+      ...(e.skills?.length ? { skills: e.skills } : {}),
     })),
   );
 
@@ -1242,6 +1245,10 @@
                 {:else}
                   {@render markdown(block.entry.text, synthetic ? 'text-md text-soft' : 'text-read')}
                 {/if}
+                <!-- @decision(DL-212) -->
+                {#if mine && block.entry.skills?.length}
+                  <SkillChips {ref} message={block.entry.pending ? undefined : block.entry.id} skills={block.entry.skills} />
+                {/if}
                 {#if block.entry.pending}
                   <!-- An accepted message the recorder hasn't stored yet
                        stays on screen rather than vanishing on answer — a
@@ -1428,6 +1435,7 @@
           jobId={job?.id}
           onEcho={track}
           onJobChanged={() => void jobs.refresh()}
+          sandbox={s.state === 'running' ? (s.sandbox_id ?? '') : ''}
         />
       {:else if s.resume && resumeOffered(s.state, s.resume) && !job}
         <!-- The ordinary box, which resumes the session with what is
