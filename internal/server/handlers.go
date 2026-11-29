@@ -104,6 +104,12 @@ type SessionView struct {
 	//
 	// @decision(DL-088)
 	Resume *ResumeView `json:"resume,omitempty"`
+	// Ending says what ending a live session would leave a resume, for
+	// its owner only; absent for a job's session, a stopped one, or on a
+	// server that keeps no sessions.
+	//
+	// @decision(DL-203)
+	Ending *EndingView `json:"ending,omitempty"`
 	// Credentials names what the sandbox was given for each platform:
 	// the kind of credential, never anything about the secret.
 	//
@@ -521,10 +527,10 @@ func titleOf(conversation, job string) string {
 // withRuns decorates views from their sessions' runs and jobs, read in
 // one query each: the cost of a resumed session counts only the time a
 // sandbox ran, and a stopped session's owner is told how it would
-// resume. A failed read is warned about and leaves the session's own
-// figures.
+// resume, or a live one's what ending it would leave a resume. A failed
+// read is warned about and leaves the session's own figures.
 //
-// @decision(DL-085) @decision(DL-088)
+// @decision(DL-085) @decision(DL-088) @decision(DL-203)
 func (s *Server) withRuns(ctx context.Context, p auth.Principal, sessions []store.Session, views []SessionView, now time.Time) {
 	ids := make([]string, len(sessions))
 	for i, sess := range sessions {
@@ -561,6 +567,10 @@ func (s *Server) withRuns(ctx context.Context, p auth.Principal, sessions []stor
 		}
 		if choice, _, ok := s.svc.resumeChoice(sess, rs, isJob, now); ok {
 			views[i].Resume = &choice
+		}
+		// @decision(DL-203)
+		if ending, ok := s.svc.endingChoice(sess, rs, isJob); ok {
+			views[i].Ending = &ending
 		}
 	}
 }

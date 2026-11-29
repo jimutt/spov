@@ -1201,6 +1201,18 @@ describe("ending from the session page", () => {
     page.done();
   });
 
+  // The question is the server's account of what ending would keep.
+  //
+  // @decision(DL-203)
+  it("asks End session's question from what ending would leave a resume", async () => {
+    stub.setSession({ ending: { resume: "snapshot", kept_hours: 168 } });
+    const page = await open();
+    page.control("end-session")!.click();
+    await settle();
+    expect(page.control("end-session-ask")?.textContent).toContain("resume it with its files as they are for 7 days");
+    page.done();
+  });
+
   // @decision(DL-057)
   it("offers End session only once it knows no job drives the session", async () => {
     stub.holdJobs();

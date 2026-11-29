@@ -7,6 +7,7 @@
 | DL-206 | A message's attachments are served from the store by hash and drawn beside it, outside the Markdown renderer | proposed | web | image-attachments, web, security |
 | DL-205 | The recorder reads frames and message pages that carry attachments, and stores each attachment's bytes once, apart from the rows | proposed | server | image-attachments, recorder, storage, limits |
 | DL-204 | A message may carry images, sent to OpenCode as data: URLs in the prompt's files | proposed | server | image-attachments, steering, messages, limits |
+| DL-203 | Ending a session asks what a resume would bring back | accepted | web | resume, web, sessions |
 | DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |
 | DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | accepted | cli | self-update |

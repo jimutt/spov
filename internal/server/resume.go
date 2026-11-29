@@ -81,6 +81,34 @@ type ResumeView struct {
 	Until *time.Time `json:"until,omitempty"`
 }
 
+// EndingView says what ending a live session would leave a resume: its
+// files as they are, from an exit snapshot kept for KeptHours, or only
+// its conversation, over a fresh clone.
+//
+// @decision(DL-203)
+type EndingView struct {
+	Resume    string `json:"resume" enum:"snapshot,transcript" doc:"snapshot keeps the workspace as it is; transcript keeps the conversation, and a resume clones the repositories afresh"`
+	KeptHours int    `json:"kept_hours,omitempty" doc:"With a snapshot, the longest it is kept after the end, in hours"`
+}
+
+// endingChoice is what ending live session sess would leave a resume,
+// from its current run, or false when it could not be resumed at all.
+//
+// @decision(DL-203)
+func (s *Service) endingChoice(sess store.Session, runs []store.Run, isJob bool) (EndingView, bool) {
+	if !s.deps.Persistent || isJob || !sess.State.Live() || len(runs) == 0 {
+		return EndingView{}, false
+	}
+	if runs[len(runs)-1].SnapshotState != store.SnapshotPending {
+		return EndingView{Resume: ResumeTranscript}, true
+	}
+	retention := DefaultSnapshotRetention
+	if s.deps.Snapshots != nil {
+		retention = s.deps.Snapshots.Retention
+	}
+	return EndingView{Resume: ResumeSnapshot, KeptHours: int(retention / time.Hour)}, true
+}
+
 // resumeChoice is how sess would resume, from its runs, or false when it
 // cannot. isJob is whether a job owns it.
 //
