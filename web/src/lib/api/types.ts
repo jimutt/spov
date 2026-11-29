@@ -2589,8 +2589,8 @@ export interface components {
             images?: components["schemas"]["SteerImage"][] | null;
             /** @description Skills to attach, by id, with where each one's mention sits in the text */
             skills?: components["schemas"]["SteerSkill"][] | null;
-            /** @description The message to send; may be empty when images are attached */
-            text: string;
+            /** @description The message to send; may be empty or left out when images are attached */
+            text?: string;
         };
         SteerSkill: {
             /**
