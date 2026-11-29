@@ -2,6 +2,10 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-207 | The transcript draws a skill's activation as a quiet line, its text folded | proposed | web | skills |
+| DL-206 | The composer offers skills after a slash at the start of a message | proposed | web | skills |
+| DL-205 | A message can attach skills, relayed on the prompt route like any message | proposed | server | skills |
+| DL-204 | The skill list is a live read spov proxies when someone asks, never stored | proposed | server | skills |
 | DL-203 | Ending a session asks what a resume would bring back | accepted | web | resume, web, sessions |
 | DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |
