@@ -145,7 +145,7 @@ describe("the pull-request policy", () => {
     policy.value = "goal";
     policy.dispatchEvent(new Event("change", { bubbles: true }));
     await settle();
-    expect(target.textContent).toContain("Say in the goal which branch to work on");
+    expect(target.textContent).toContain("Name the branch and how to open the pull request in the goal");
     (target.querySelector("form") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
     const post = stub.calls.find((c) => c.method === "POST");

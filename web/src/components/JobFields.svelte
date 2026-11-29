@@ -110,21 +110,16 @@
       </select>
       <p id="job-pr-policy-note" class={help}>
         {draft.prPolicy === 'goal'
-          ? 'Say in the goal which branch to work on and how to open the pull request. To add to an open one, name its branch.'
+          ? 'Name the branch and how to open the pull request in the goal.'
           : 'The agent works on a new branch and opens a pull request from it.'}
       </p>
       <details class={more}>
         <summary class={moreSummary}>What the goal may decide</summary>
         <p class="mt-1.5 mb-0">
-          With the goal saying how, spov's instructions no longer say to make a new branch or how to
-          open the pull request, so the goal can add to an existing branch or follow your team's way
-          of opening one.
-        </p>
-        <p class="mt-1.5 mb-0">
-          Either way the agent is still told never to push to the default branch and to change only
-          this job's repositories, and it must record its pull request, which is then looked up on
-          its forge. That lookup finds an open pull request by its branch, so it does not show
-          whether this job added commits to it. Protecting the default branch is the forge's job.
+          The goal can add to an existing branch or open the pull request its own way. The agent is
+          still told never to push to the default branch, and its pull request is looked up by
+          branch, so an open one counts even if the job added nothing. Branch protection on the
+          forge guards the default branch.
         </p>
       </details>
     </div>
