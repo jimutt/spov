@@ -2,7 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-212 | The transcript draws a skill's activation as a quiet line, its text folded | proposed | web | skills |
+| DL-212 | A message that attached a skill shows it, its instructions folded | proposed | web | skills |
 | DL-211 | The composer offers skills after a slash at the start of a message | proposed | web | skills |
 | DL-210 | A message can attach skills, relayed on the prompt route like any message | proposed | server | skills |
 | DL-209 | The skill list is a live read spov proxies when someone asks, never stored | proposed | server | skills |
