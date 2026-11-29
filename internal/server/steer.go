@@ -109,7 +109,7 @@ type SteerRequest struct {
 	// carries an image.
 	//
 	// @decision(DL-204)
-	Text string `json:"text" maxLength:"16384" doc:"The message to send; may be empty when images are attached"`
+	Text string `json:"text,omitempty" maxLength:"16384" doc:"The message to send; may be empty or left out when images are attached"`
 	// Delivery is steer or queue; omitted means steer.
 	//
 	// @decision(DL-019)

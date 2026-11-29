@@ -3031,11 +3031,9 @@ components:
             - array
             - "null"
         text:
-          description: The message to send; may be empty when images are attached
+          description: The message to send; may be empty or left out when images are attached
           maxLength: 16384
           type: string
-      required:
-        - text
       type: object
     SteerSkill:
       additionalProperties: false
