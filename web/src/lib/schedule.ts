@@ -137,7 +137,8 @@ export function scheduleProblems(name: string, c: Cadence, draft: JobDraft): str
 }
 
 /** The job request fields the form sets; any other the stored one has is kept. */
-const FORM_FIELDS = ["goal", "kind", "repos", "model", "check", "max_duration", "git_access", "template"] as const;
+// @decision(DL-202)
+const FORM_FIELDS = ["goal", "kind", "repos", "model", "check", "max_duration", "git_access", "template", "pr_policy"] as const;
 
 /**
  * scheduleJobOf is the job a schedule runs, from the form over what was
@@ -178,6 +179,8 @@ export function draftOf(job: JobRequest): JobDraft {
     clock: job.max_duration ?? "",
     access: job.git_access ?? "",
     template: job.template ?? "",
+    // @decision(DL-202)
+    prPolicy: job.kind === "pr" && job.pr_policy === "goal" ? "goal" : "",
   };
 }
 

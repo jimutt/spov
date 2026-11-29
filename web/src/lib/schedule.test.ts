@@ -59,6 +59,20 @@ describe("a schedule's cadence", () => {
 describe("a schedule's save", () => {
   const job = { ...emptyDraft(), goal: "report on stale deps", repos: [{ platform: "github", owner: "o", name: "r" }] };
 
+  // The policy is the form's own field: a stored one is shown, kept on a
+  // pr job and dropped when the kind changes to a report.
+  //
+  // @decision(DL-202)
+  it("shows and keeps the goal's pull-request policy, and drops it with the kind", () => {
+    const stored = { goal: "g", kind: "pr" as const, repos: job.repos, pr_policy: "goal" as const };
+    const d = draftOf(stored);
+    expect(d.prPolicy).toBe("goal");
+    expect(scheduleJobOf(d, stored).pr_policy).toBe("goal");
+    expect("pr_policy" in scheduleJobOf({ ...d, kind: "report" }, stored)).toBe(false);
+    expect("pr_policy" in scheduleJobOf({ ...d, prPolicy: "" }, stored)).toBe(false);
+    expect(draftOf({ ...stored, kind: "report" }).prPolicy).toBe("");
+  });
+
   it("needs a name of the server's shape and a cron when custom", () => {
     expect(scheduleProblems("weekly-deps", defaultCadence(), job)).toEqual([]);
     expect(scheduleProblems("Weekly Deps", defaultCadence(), job)[0]).toContain("name");

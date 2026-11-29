@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |
 | DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | accepted | cli | self-update |
 | DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | accepted | cli | self-update |

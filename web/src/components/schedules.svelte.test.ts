@@ -127,6 +127,32 @@ describe("the schedule form", () => {
   });
 });
 
+describe("the pull-request policy", () => {
+  // Drawn only for a pr job, and sent when the goal is chosen.
+  //
+  // @decision(DL-202)
+  it("is offered on a pr job and sent with the schedule", async () => {
+    vi.spyOn(nav, "replace").mockImplementation(() => {});
+    const target = open(ScheduleForm);
+    await settle();
+    await fillNewSchedule(target);
+    expect(target.querySelector("#job-pr-policy")).toBeNull();
+    (target.querySelector('input[name="kind"][value="pr"]') as HTMLInputElement).click();
+    await settle();
+    const policy = target.querySelector("#job-pr-policy") as HTMLSelectElement;
+    expect(policy).not.toBeNull();
+    expect(policy.value).toBe("");
+    policy.value = "goal";
+    policy.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(target.textContent).toContain("Say in the goal which branch to work on");
+    (target.querySelector("form") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    const post = stub.calls.find((c) => c.method === "POST");
+    expect(post?.body).toMatchObject({ job: { kind: "pr", pr_policy: "goal" } });
+  });
+});
+
 describe("a schedule's page", () => {
   function confirmRun(target: HTMLElement) {
     (target.querySelector('[data-testid="schedule-run"]') as HTMLButtonElement).click();

@@ -4,7 +4,7 @@
   // The job form and the schedule form both draw them, so a schedule
   // describes its job exactly as a job is described.
   //
-  // @decision(DL-061) @decision(DL-195)
+  // @decision(DL-061) @decision(DL-195) @decision(DL-202)
   import {
     clockOptions,
     defaultAccessLabel,
@@ -98,6 +98,38 @@
     {/each}
   </div>
 </fieldset>
+
+<!-- @decision(DL-202) -->
+{#if draft.kind === 'pr'}
+  <div class="-mt-3 grid grid-cols-1 gap-x-5 sm:grid-cols-2">
+    <div class="mb-7 min-w-0">
+      <label class={label} for="job-pr-policy">Branch and pull request</label>
+      <select id="job-pr-policy" class={field} bind:value={draft.prPolicy} aria-describedby="job-pr-policy-note">
+        <option value="">A new branch and a pull request (default)</option>
+        <option value="goal">The goal says how</option>
+      </select>
+      <p id="job-pr-policy-note" class={help}>
+        {draft.prPolicy === 'goal'
+          ? 'Say in the goal which branch to work on and how to open the pull request. To add to an open one, name its branch.'
+          : 'The agent works on a new branch and opens a pull request from it.'}
+      </p>
+      <details class={more}>
+        <summary class={moreSummary}>What the goal may decide</summary>
+        <p class="mt-1.5 mb-0">
+          With the goal saying how, spov's instructions no longer say to make a new branch or how to
+          open the pull request, so the goal can add to an existing branch or follow your team's way
+          of opening one.
+        </p>
+        <p class="mt-1.5 mb-0">
+          Either way the agent is still told never to push to the default branch and to change only
+          this job's repositories, and it must record its pull request, which is then looked up on
+          its forge. That lookup finds an open pull request by its branch, so it does not show
+          whether this job added commits to it. Protecting the default branch is the forge's job.
+        </p>
+      </details>
+    </div>
+  </div>
+{/if}
 
 <fieldset class="mb-7 min-w-0 border-0 p-0">
   <legend class={label}>Repositories</legend>

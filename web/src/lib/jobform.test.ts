@@ -167,6 +167,17 @@ describe("the draft", () => {
     expect(emptyDraft().kind).toBe("report");
   });
 
+  // spov's own flow is the default and is never sent; the goal's is sent
+  // only on a pr job, so a change of kind drops it.
+  //
+  // @decision(DL-202)
+  it("sends the goal's pull-request policy on a pr job only", () => {
+    expect(emptyDraft().prPolicy).toBe("");
+    expect("pr_policy" in toJobRequest({ ...ready(), kind: "pr" })).toBe(false);
+    expect(toJobRequest({ ...ready(), kind: "pr", prPolicy: "goal" }).pr_policy).toBe("goal");
+    expect("pr_policy" in toJobRequest({ ...ready(), kind: "report", prPolicy: "goal" })).toBe(false);
+  });
+
   it("says what is stopping a submit, in the form's own terms", () => {
     expect(draftProblems(emptyDraft())).toEqual([
       "a job needs a goal",
