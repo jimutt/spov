@@ -21,16 +21,22 @@
   // The image opened whole, by its index in images.
   let opened = $state<number | null>(null);
   let closeButton = $state<HTMLButtonElement | null>(null);
+  let dialog = $state<HTMLDialogElement | null>(null);
   let opener: HTMLElement | null = null;
 
-  // Escape, Close and Back close it: opening pushes an entry for the
-  // same address, so Back pops that rather than leaving the page.
+  // A native modal dialog: it is drawn above everything on the page,
+  // whatever wrapper holds it, and the page behind is inert. Escape,
+  // Close and Back close it: opening pushes an entry for the same
+  // address, so Back pops that rather than leaving the page.
   //
   // @decision(DL-206) @decision(DL-167)
   let pushed = false;
   let closing = false;
   $effect(() => {
-    if (opened === null) return;
+    if (opened === null || !dialog) return;
+    const d = dialog;
+    if (typeof d.showModal === 'function') d.showModal();
+    else d.setAttribute('open', '');
     history.pushState({ spovImage: true }, '', location.href);
     pushed = true;
     closing = false;
@@ -43,6 +49,12 @@
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close();
     };
+    // The dialog's own Escape is taken through the same history entry.
+    const onCancel = (e: Event) => {
+      e.preventDefault();
+      close();
+    };
+    d.addEventListener('cancel', onCancel);
     window.addEventListener('popstate', onPop);
     window.addEventListener('keydown', onKey);
     const release = lockScroll();
@@ -50,8 +62,15 @@
     return () => {
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('keydown', onKey);
+      d.removeEventListener('cancel', onCancel);
+      if (typeof d.close === 'function' && d.open) d.close();
       release();
       cancelAnimationFrame(frame);
+      // Gone while open (the block left the window): its entry goes too.
+      if (pushed && !closing) {
+        pushed = false;
+        history.back();
+      }
       opener?.focus({ preventScroll: true });
     };
   });
@@ -88,7 +107,7 @@
         <img src={image.url} alt={image.name} loading="lazy" class="block max-h-40 max-w-60 object-contain" />
       </button>
     {/each}
-    {#each chips as chip (chip.sha256 + chip.name)}
+    {#each chips as chip, i (i)}
       <span
         class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-rule-2 px-2.5 py-1 text-xs text-soft"
         data-testid="attachment-chip"
@@ -104,11 +123,10 @@
 {/if}
 
 {#if opened !== null && images[opened]}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div
-    class="fixed inset-0 z-30 flex flex-col bg-paper/95"
-    role="dialog"
-    aria-modal="true"
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+  <dialog
+    bind:this={dialog}
+    class="m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-paper p-0 text-ink open:flex backdrop:bg-paper"
     aria-label={images[opened].name}
     data-testid="attachment-dialog"
     onclick={(e) => e.stopPropagation()}
@@ -124,5 +142,5 @@
     <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
       <img src={images[opened].url} alt={images[opened].name} class="max-h-full max-w-full object-contain" />
     </div>
-  </div>
+  </dialog>
 {/if}

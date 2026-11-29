@@ -1759,3 +1759,52 @@ describe("a session's plugins", () => {
     page.done();
   });
 });
+
+// The images a page sent stay drawn from what it kept, through the echo
+// and the stored message; a page that never held them draws chips, and
+// a message of images alone has no empty bubble.
+//
+// @decision(DL-206) @decision(DL-207)
+describe("images on the session page", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const ref = { sha256: "a".repeat(64), name: "shot.png", mime: "image/png", size: png.length };
+  const thumbs = (t: HTMLElement) => t.querySelectorAll('[data-testid="message"] [data-testid="attachment-thumbnail"]').length;
+  const chips = (t: HTMLElement) => t.querySelectorAll('[data-testid="message"] [data-testid="attachment-chip"]').length;
+  const read = async () => {
+    for (let i = 0; i < 5; i++) await settle();
+  };
+
+  it("keeps a sent image's thumbnail through the echo and the stored copy", async () => {
+    stub.setSession({ sandbox_id: "sb-1" });
+    stub.setAnswer({ id: "msg_theirs", conversation: "ses_1", delivery: "steer" });
+    const page = await open();
+    const input = page.target.querySelector('[data-testid="composer-picker"]') as HTMLInputElement;
+    expect(input, "attaching is offered on a running session").not.toBeNull();
+    Object.defineProperty(input, "files", { value: [new File([png], "shot.png")], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await read();
+    page.send().click();
+    await settle();
+    expect(thumbs(page.target)).toBe(1);
+    // The recorder names the stored copy's file under the server's id.
+    stub.say({
+      name: "session.inbox.enqueued", source: "opencode", role: "user",
+      message: "msg_theirs", text: "", at: "2026-09-16T10:01:00Z", pos: 1, attachments: [ref],
+    });
+    await settle();
+    expect(page.notes()).toEqual([]);
+    expect(thumbs(page.target)).toBe(1);
+    expect(chips(page.target)).toBe(0);
+    page.done();
+  });
+
+  it("draws a chip for a stored message's file the page never held, with no empty bubble", async () => {
+    stub.withConversations([{ id: "ses_1", messages: [{ id: "msg_old", role: "user", text: "", at: "2026-09-16T10:00:00Z", attachments: [ref] }] }]);
+    const page = await open();
+    expect(chips(page.target)).toBe(1);
+    expect(thumbs(page.target)).toBe(0);
+    const bubble = page.target.querySelector('[data-testid="message"] > div') as HTMLElement;
+    expect(bubble.className).not.toContain("bg-raised");
+    page.done();
+  });
+});

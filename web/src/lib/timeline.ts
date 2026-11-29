@@ -744,7 +744,9 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       ids.add(id);
       identified = true;
     }
-    said.add(body);
+    // A message of images alone has no words to be known by.
+    // @decision(DL-206)
+    if (body) said.add(body);
   };
   // The agent's stored messages by their words, waiting for the log's
   // `.text.ended` that carries the same words. A stored message is dated

@@ -1258,17 +1258,27 @@ describe("attaching images", () => {
     if (!("arrayBuffer" in f)) Object.defineProperty(f, "arrayBuffer", { value: async () => bytes.buffer });
     return f;
   };
+  // FileReader answers on a later task than a microtask.
+  const read = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      await settle();
+    }
+  };
   const pick = async (c: ReturnType<typeof draw>, files: File[]) => {
     const input = c.target.querySelector('[data-testid="composer-picker"]') as HTMLInputElement;
     Object.defineProperty(input, "files", { value: files, configurable: true });
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    await settle();
+    await read();
   };
   const q = (c: ReturnType<typeof draw>, id: string) => c.target.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   it("opens a menu from the plus, which keeps the box's focus and closes on Escape", async () => {
     const sent = new SentImages();
     const c = draw(undefined, { sandbox: "sb-1", sent });
+    // The toolbar, and the plus, are open while the box has focus.
+    c.box()!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    flushSync();
     const plus = q(c, "composer-attach")!;
     const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     plus.dispatchEvent(down);
@@ -1319,15 +1329,17 @@ describe("attaching images", () => {
   it("attaches a pasted image instead of pasting it, and leaves a text paste alone", async () => {
     const sent = new SentImages();
     const c = draw(undefined, { sandbox: "sb-1", sent });
-    const paste = (files: File[]) => {
+    const paste = (files: File[], types: string[] = files.length ? ["Files"] : ["text/plain"]) => {
       const ev = new Event("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "clipboardData", { value: { files } });
+      Object.defineProperty(ev, "clipboardData", { value: { files, types } });
       c.box()!.dispatchEvent(ev);
       return ev;
     };
     expect(paste([]).defaultPrevented).toBe(false);
+    // Copied cells come with a picture of themselves: the text wins.
+    expect(paste([file("cells.png", png)], ["text/plain", "Files"]).defaultPrevented).toBe(false);
     expect(paste([file("clip.png", png)]).defaultPrevented).toBe(true);
-    await settle();
+    await read();
     expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(1);
     c.done();
   });
@@ -1336,12 +1348,12 @@ describe("attaching images", () => {
     const sent = new SentImages();
     const c = draw(undefined, { sandbox: "sb-1", sent, model: "p/text" });
     await pick(c, [file("shot.png", png)]);
-    await settle();
+    await read();
     expect(q(c, "composer-image-warning")?.textContent).toContain("This model may not read images");
     c.done();
     const v = draw(undefined, { sandbox: "sb-1", sent, model: "p/vision" });
     await pick(v, [file("shot.png", png)]);
-    await settle();
+    await read();
     expect(q(v, "composer-image-warning")).toBeNull();
     v.done();
   });

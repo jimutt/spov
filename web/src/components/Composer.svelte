@@ -18,8 +18,13 @@
     type Offered,
     type SentImages,
     ImageAccept,
+    TypeBytes,
     admit,
+    cleanName,
+    imageData,
+    imageType,
     mayNotReadImages,
+    notAttached,
     restoredImages,
     sizeLabel,
   } from '../lib/attachments';
@@ -53,7 +58,7 @@
   import ModelSwitch from './ModelSwitch.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { fieldBase, secondary } from './ui';
+  import { secondary } from './ui';
 
   interface Props {
     /** The session to send into, as the API's path takes it. */
@@ -266,7 +271,10 @@
   // not. @decision(DL-207)
   let images = $state<DraftImage[]>([]);
   let attachNote = $state('');
-  const problem = $derived(draftProblem(text, images.length));
+  // Only a box that may attach holds them: a session that stopped
+  // running neither draws nor sends what was attached before.
+  const drafted = $derived(attachable ? images : []);
+  const problem = $derived(draftProblem(text, drafted.length));
   // A choice the page no longer offers is sent as the default.
   const following = $derived<After>(choosesAfter ? after : 'continue');
   // Stoppable AND in flight: Interrupt is drawn, and the note may name
@@ -345,8 +353,9 @@
   // words, no options, no send in flight.
   //
   // @decision(DL-117)
-  // From `md` it is always shown. @decision(DL-208)
-  let wide = $state(false);
+  // From `md` it is always shown, except on a box that would resume,
+  // which has nothing on it but Send. @decision(DL-208)
+  let wide = $state(typeof window !== 'undefined' && window.matchMedia?.('(min-width: 48rem)').matches === true);
   $effect(() => {
     const mq = window.matchMedia?.('(min-width: 48rem)');
     if (!mq) return;
@@ -355,7 +364,7 @@
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   });
-  const toolbar = $derived(wide || focused || text !== '' || optionsOpen || sending || images.length > 0);
+  const toolbar = $derived((wide && !resume) || focused || text !== '' || optionsOpen || sending || drafted.length > 0);
   // Focus that left the form folds it; focus that moved inside does not.
   //
   // @decision(DL-117)
@@ -363,6 +372,7 @@
     const next = event.relatedTarget;
     if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return;
     focused = false;
+    menuOpen = false;
   }
   // The toolbar's buttons take no focus from the box on a press. On a
   // touch screen the box would blur at the press, the toolbar fold, and
@@ -443,24 +453,58 @@
   // @decision(DL-207) @decision(DL-204)
   const attachable = $derived(!resume && sandbox !== '' && sent !== undefined);
   let menuOpen = $state(false);
+  // A folded toolbar takes its menu with it.
+  $effect(() => {
+    if (!toolbar) menuOpen = false;
+  });
   let picker = $state<HTMLInputElement | null>(null);
   let plus = $state<HTMLElement | null>(null);
   // The models list, read once an image is first attached, says whether
   // the session's model takes images. @decision(DL-207)
   let imageModels = $state<{ models: string[]; image_input?: string[] | null }[] | undefined>(undefined);
   let modelsAsked = false;
-  const imageWarning = $derived(images.length > 0 && mayNotReadImages(model, imageModels));
+  const imageWarning = $derived(drafted.length > 0 && mayNotReadImages(model, imageModels));
   let imageInfo = $state(false);
   let draftKeys = 0;
 
+  // A file's first bytes, or the whole of it as a data: URL, read by the
+  // browser's own reader.
+  const readAs = <T,>(blob: Blob, how: 'buffer' | 'url') =>
+    new Promise<T>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result as T);
+      r.onerror = () => reject(r.error);
+      if (how === 'buffer') r.readAsArrayBuffer(blob);
+      else r.readAsDataURL(blob);
+    });
+
+  // Each file is taken or refused from its size and its first bytes
+  // before any is read whole, and one that cannot be read is named.
   async function attach(files: readonly File[]) {
     if (!attachable || files.length === 0) return;
-    const offered: Offered[] = await Promise.all(
-      files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })),
-    );
-    const r = admit(images, offered, () => `img${++draftKeys}`);
-    images = r.images;
-    attachNote = r.note;
+    const unreadable: string[] = [];
+    const heads = await Promise.allSettled(files.map((f) => readAs<ArrayBuffer>(f.slice(0, TypeBytes), 'buffer')));
+    const offered: (Offered & { file: File })[] = [];
+    heads.forEach((h, i) => {
+      if (h.status === 'fulfilled') offered.push({ name: files[i].name, size: files[i].size, head: new Uint8Array(h.value), file: files[i] });
+      else unreadable.push(`${files[i].name || 'a file'} could not be read`);
+    });
+    const r = admit(images, offered);
+    const reads = await Promise.allSettled(r.taken.map((i) => readAs<string>(offered[i].file, 'url')));
+    const added: DraftImage[] = [];
+    reads.forEach((read, j) => {
+      const f = offered[r.taken[j]];
+      if (read.status === 'rejected') {
+        unreadable.push(`${f.name || 'a file'} could not be read`);
+        return;
+      }
+      // Typed by its bytes, whatever the file says it is.
+      const url = `data:${imageType(f.head)};base64,${imageData({ url: read.value })}`;
+      added.push({ key: `img${++draftKeys}`, name: cleanName(f.name), size: f.size, url });
+    });
+    // Another attach may have finished meanwhile: the limits hold.
+    images = restoredImages(images, added);
+    attachNote = notAttached([...r.refused, ...unreadable]);
     if (!modelsAsked && images.length > 0) {
       modelsAsked = true;
       api.GET('/api/v1/models').then(
@@ -479,6 +523,8 @@
   // as it always did.
   function onPaste(event: ClipboardEvent) {
     if (!attachable) return;
+    // Copied text often comes with a picture of itself: text wins.
+    if ([...(event.clipboardData?.types ?? [])].includes('text/plain')) return;
     const files = [...(event.clipboardData?.files ?? [])];
     if (files.length === 0) return;
     event.preventDefault();
@@ -486,14 +532,15 @@
   }
 
   // A file dropped anywhere on the page is attached, with the composer
-  // outlined while a drag that holds files is over it.
+  // outlined while a drag that holds files is over it. A file dropped
+  // where nothing attaches is still not opened in place of the page.
   let dragging = $state(false);
   $effect(() => {
-    if (!attachable) return;
+    const can = attachable;
     const holdsFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
     let depth = 0;
     const enter = (e: DragEvent) => {
-      if (!holdsFiles(e)) return;
+      if (!holdsFiles(e) || !can) return;
       depth++;
       dragging = true;
     };
@@ -502,7 +549,7 @@
     };
     const leave = (e: DragEvent) => {
       if (!holdsFiles(e)) return;
-      depth = Math.max(0, depth - 1);
+      depth = e.relatedTarget === null ? 0 : Math.max(0, depth - 1);
       if (depth === 0) dragging = false;
     };
     const drop = (e: DragEvent) => {
@@ -510,7 +557,7 @@
       e.preventDefault();
       depth = 0;
       dragging = false;
-      void attach([...(e.dataTransfer?.files ?? [])]);
+      if (can) void attach([...(e.dataTransfer?.files ?? [])]);
     };
     window.addEventListener('dragenter', enter);
     window.addEventListener('dragover', over);
@@ -521,6 +568,7 @@
       window.removeEventListener('dragover', over);
       window.removeEventListener('dragleave', leave);
       window.removeEventListener('drop', drop);
+      dragging = false;
     };
   });
 
@@ -554,7 +602,7 @@
   }
 
   // The rows of the form's grid, which an image row moves down.
-  const fieldRow = $derived(images.length > 0 ? 2 : 1);
+  const fieldRow = $derived(drafted.length > 0 ? 2 : 1);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -572,7 +620,8 @@
     if (problem || sending || committed) return;
     if (resume) return goResume();
     const words = text;
-    const act = `${delivery}/${following}`;
+    // A retry with other images is another message. @decision(DL-207)
+    const act = `${delivery}/${following}/${drafted.map((img) => img.key).join(',')}`;
     if (act !== replayAct) replay = '';
     replayAct = act;
     sending = true;
@@ -584,9 +633,15 @@
     // The images go with them too, kept by the message's id for the
     // page's life so the echo and then the transcript draw them.
     // @decision(DL-206) @decision(DL-207)
-    const sentImages = images;
+    const sentImages = drafted;
     const key = replay || newMessageID();
     if (sentImages.length > 0) sent?.keep(key, sentImages);
+    // Kept under the server's id before the echo takes it, so the
+    // thumbnails never leave the page.
+    const track: EchoTrack =
+      sentImages.length > 0 && sent
+        ? { ...onEcho, sent: (k, id) => (sent.rename(k, id), onEcho.sent(k, id)) }
+        : onEcho;
     images = [];
     attachNote = '';
     // Cleared at once, as a chat app does, and the box is never
@@ -598,11 +653,11 @@
     rewritten();
     try {
       // @decision(DL-210) @decision(DL-211)
-      const id = await send(words, delivery, (body) => api.POST('/api/v1/sessions/{ref}/messages', {
+      await send(words, delivery, (body) => api.POST('/api/v1/sessions/{ref}/messages', {
         params: { path: { ref } },
         body,
-      }), onEcho, replay, () => key, undefined, following, attached(words, sentPick), sentImages);
-      if (sentImages.length > 0) sent?.rename(key, id);
+      }), track, replay, () => key, undefined, following, attached(words, sentPick),
+        sentImages.map((img) => ({ name: img.name, data: imageData(img) })));
       replay = '';
       after = 'continue';
     } catch (err) {
@@ -615,6 +670,9 @@
       rewritten();
       if (!picked) picked = sentPick;
       images = restoredImages(sentImages, images);
+      // A refusal the server decided never reached the sandbox: nothing
+      // will draw what was kept for it.
+      if (replay === '') sent?.forget(key);
     } finally {
       sending = false;
     }
@@ -803,15 +861,15 @@
         ? 'border-olive ring-2 ring-olive/40'
         : 'border-rule-2'}"
     >
-      {#if images.length > 0}
+      {#if drafted.length > 0}
         <!-- @decision(DL-207) -->
         <div class="col-span-2 flex flex-wrap gap-2 px-2 pt-2" style="grid-row: 1" data-testid="composer-images">
-          {#each images as img (img.key)}
+          {#each drafted as img (img.key)}
             <span class="relative block" data-testid="composer-image">
               <img src={img.url} alt={img.name} class="block size-12 rounded-lg border border-rule-2 object-cover" />
               <button
                 type="button"
-                class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full border border-rule-2 bg-raised p-0 text-soft after:absolute after:-inset-2.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive"
+                class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full border border-rule-2 bg-raised p-0 text-soft after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive"
                 aria-label="Remove {img.name}, {sizeLabel(img.size)}"
                 data-testid="composer-image-remove"
                 onmousedown={keepFocus}
@@ -842,7 +900,7 @@
         enterkeyhint={touch ? 'enter' : 'send'}
         aria-busy={sending}
         style="grid-row: {fieldRow}"
-        class="{fieldBase} max-h-[40dvh] min-h-11 resize-none rounded-xl border-0 bg-transparent px-3 py-2.5 text-read focus-visible:outline-0 md:min-h-[4.5rem] {toolbar
+        class="block max-h-[40dvh] min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-3 py-2.5 text-read text-ink outline-none placeholder:text-faint disabled:opacity-60 md:min-h-[4.5rem] {toolbar
           ? 'col-span-2'
           : 'col-start-1'}"
         placeholder={resume ? 'Resume session' : 'Message this session'}
@@ -850,7 +908,7 @@
 
       <!-- The toolbar's left: the "+" that attaches, then the chip.
            @decision(DL-207) @decision(DL-208) -->
-      <span class="{toolbar && !resume ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5" style="grid-row: {fieldRow + 1}">
+      <span class="{toolbar && !resume ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5 py-0.5 pl-1" style="grid-row: {fieldRow + 1}">
         {#if attachable}
           <span class="relative shrink-0">
             <button
@@ -858,9 +916,8 @@
               bind:this={plus}
               class="relative grid size-8 cursor-pointer place-items-center rounded-full border border-rule-2 bg-transparent p-0 text-soft after:absolute after:-inset-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
               aria-label="Attach"
-              aria-haspopup="menu"
               aria-expanded={menuOpen}
-              aria-controls="composer-attach-menu"
+              aria-controls={menuOpen ? 'composer-attach-menu' : undefined}
               data-testid="composer-attach"
               onmousedown={keepFocus}
               onclick={() => (menuOpen = !menuOpen)}><Icon name="plus" class="size-4" /></button
@@ -868,14 +925,12 @@
             {#if menuOpen}
               <div
                 id="composer-attach-menu"
-                role="menu"
                 aria-label="Attach"
                 class="absolute bottom-full left-0 z-20 mb-2 min-w-36 rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm"
                 data-testid="composer-attach-menu"
               >
                 <button
                   type="button"
-                  role="menuitem"
                   class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-md text-ink hover:bg-sunk focus-visible:outline-2 focus-visible:outline-olive"
                   data-testid="composer-attach-image"
                   onmousedown={keepFocus}
@@ -913,7 +968,7 @@
 
       <!-- The toolbar's right: a faint Enter hint with a keyboard from
            `lg`, and Send. @decision(DL-208) @decision(DL-106) -->
-      <span class="col-start-2 flex items-center gap-2" style="grid-row: {toolbar ? fieldRow + 1 : fieldRow}">
+      <span class="col-start-2 flex items-center gap-2 py-0.5 pr-0.5" style="grid-row: {toolbar ? fieldRow + 1 : fieldRow}">
         {#if !touch}
           <span class="hidden text-xs text-faint lg:inline" data-testid="composer-enter-hint"
             ><kbd class={kbd}>Enter</kbd> to send, <kbd class={kbd}>Shift</kbd> + <kbd class={kbd}>Enter</kbd> for a new line</span

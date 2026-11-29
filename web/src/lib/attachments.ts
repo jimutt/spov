@@ -20,13 +20,16 @@ export interface DraftImage {
   /** A key for the chip row, unique within the draft. */
   key: string;
   name: string;
-  /** The image's type, read from its first bytes. */
-  mime: string;
   size: number;
-  /** The bytes as standard base64, which the server takes. */
-  data: string;
-  /** A data: URL of the same bytes, which the CSP admits. */
+  /** The image as a data: URL, which the CSP admits; its base64 is what
+   *  the server takes (imageData). */
   url: string;
+}
+
+/** imageData is a draft image's bytes as the standard base64 the server
+ *  takes: the data: URL after its comma. */
+export function imageData(img: Pick<DraftImage, "url">): string {
+  return img.url.slice(img.url.indexOf(",") + 1);
 }
 
 /**
@@ -44,49 +47,68 @@ export function imageType(b: Uint8Array): string {
   return "";
 }
 
-/** base64 is standard base64 of bytes, built in chunks so a large file
- *  never spreads into one call's arguments. */
-export function base64(b: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < b.length; i += 0x8000) {
-    s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+/** How many of a file's first bytes typing reads. */
+export const TypeBytes = 12;
+
+/**
+ * cleanName is a file's name as the server takes it: no slash,
+ * backslash, control or format character, and at most 255 bytes of
+ * UTF-8, cut on a character. An empty result sends no name, and the
+ * server names the image.
+ */
+export function cleanName(name: string): string {
+  let out = "";
+  let bytes = 0;
+  for (const ch of name.replace(/[\/\\\p{Cc}\p{Cf}]/gu, "")) {
+    const n = new TextEncoder().encode(ch).length;
+    if (bytes + n > 255) break;
+    out += ch;
+    bytes += n;
   }
-  return btoa(s);
+  return out;
 }
 
-/** A file offered to the draft: its name and its bytes. */
+/** A file offered to the draft: its name, its size and its first bytes,
+ *  which is all that is read before it is taken. */
 export interface Offered {
   name: string;
-  bytes: Uint8Array;
+  size: number;
+  head: Uint8Array;
 }
 
 /**
- * admit takes offered files into a draft as far as the limits allow, in
- * order, and says in one line which were not attached and why. The
- * server decides again.
+ * admit decides which offered files a draft takes, in order, from what
+ * is known before any is read: their sizes and first bytes. It returns
+ * the indexes taken and one line naming the others and why. The server
+ * decides again.
  */
-export function admit(draft: readonly DraftImage[], offered: readonly Offered[], key: () => string): { images: DraftImage[]; note: string } {
-  const images = [...draft];
-  let total = images.reduce((n, img) => n + img.size, 0);
+export function admit(draft: readonly Pick<DraftImage, "size">[], offered: readonly Offered[]): { taken: number[]; refused: string[] } {
+  let count = draft.length;
+  let total = draft.reduce((n, img) => n + img.size, 0);
+  const taken: number[] = [];
   const refused: string[] = [];
-  for (const f of offered) {
+  offered.forEach((f, i) => {
     const name = f.name || "image";
-    const mime = imageType(f.bytes);
-    if (!mime) {
+    if (!imageType(f.head)) {
       refused.push(`${name} is not PNG, JPEG, GIF or WebP`);
-    } else if (images.length >= MaxMessageImages) {
+    } else if (count >= MaxMessageImages) {
       refused.push(`${name}: a message carries at most ${MaxMessageImages} images`);
-    } else if (f.bytes.length > MaxMessageImageBytes) {
+    } else if (f.size > MaxMessageImageBytes) {
       refused.push(`${name} is over ${MaxMessageImageBytes >> 20} MiB`);
-    } else if (total + f.bytes.length > MaxMessageImagesBytes) {
+    } else if (total + f.size > MaxMessageImagesBytes) {
       refused.push(`${name}: the images would be over ${MaxMessageImagesBytes >> 20} MiB together`);
     } else {
-      const data = base64(f.bytes);
-      images.push({ key: key(), name, mime, size: f.bytes.length, data, url: `data:${mime};base64,${data}` });
-      total += f.bytes.length;
+      taken.push(i);
+      count++;
+      total += f.size;
     }
-  }
-  return { images, note: refused.length > 0 ? `Not attached: ${refused.join("; ")}` : "" };
+  });
+  return { taken, refused };
+}
+
+/** notAttached is the one line naming what was not attached, or "". */
+export function notAttached(refused: readonly string[]): string {
+  return refused.length > 0 ? `Not attached: ${refused.join("; ")}` : "";
 }
 
 /**
@@ -120,7 +142,7 @@ export class SentImages {
   #byID = new Map<string, SentImage[]>();
   #listeners = new Set<() => void>();
 
-  keep(id: string, images: readonly DraftImage[]): void {
+  keep(id: string, images: readonly Pick<DraftImage, "name" | "url">[]): void {
     if (images.length === 0) return;
     this.#byID.set(id, images.map((img) => ({ name: img.name, url: img.url })));
     for (const l of this.#listeners) l();
@@ -134,6 +156,11 @@ export class SentImages {
     this.#byID.delete(from);
     this.#byID.set(to, kept);
     for (const l of this.#listeners) l();
+  }
+
+  /** Drops what was kept under an id whose message never arrived. */
+  forget(id: string): void {
+    if (this.#byID.delete(id)) for (const l of this.#listeners) l();
   }
 
   get(id: string | undefined): SentImage[] {
@@ -175,7 +202,7 @@ export function shown(refs: readonly AttachmentRef[] | undefined, kept: readonly
 /** sizeLabel is a file's size for a person: bytes, KB or MB. */
 export function sizeLabel(n: number): string {
   if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  if (Math.round(n / 1024) < 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
