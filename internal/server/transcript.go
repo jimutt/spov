@@ -55,6 +55,10 @@ type MessageView struct {
 	//
 	// @decision(DL-212)
 	Skills []SkillRef `json:"skills,omitempty"`
+	// Attachments name the files the message carried, never their bytes.
+	//
+	// @decision(DL-206)
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
 	// Injected says OpenCode or a plugin added this synthetic message,
 	// and what it is.
 	//
@@ -172,6 +176,7 @@ func messageViewOf(m store.Message) MessageView {
 	// @decision(DL-144)
 	v.Report = messageReport(m)
 	v.Skills = messageSkills(m)
+	v.Attachments = messageAttachments(m)
 	// @decision(DL-180)
 	v.Injected, v.Text = messageInjected(m)
 	return v

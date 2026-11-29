@@ -81,6 +81,8 @@ type Service struct {
 	//
 	// @decision(DL-019)
 	messages *messageLimiter
+	// imageSends counts the sends with images being served. @decision(DL-204)
+	imageSends *imageSends
 	// firstSends serialises a session's first messages, which create
 	// its conversation.
 	//
@@ -122,11 +124,12 @@ func newService(deps Deps) *Service {
 	deps = deps.withDefaults()
 	return &Service{deps: deps, live: map[string]*session.Session{}, logs: map[string]*launchLog{},
 		launches: map[string]context.CancelFunc{}, deleted: map[string]bool{},
-		imageUses: map[string]time.Time{},
-		repos:     newRepoCache(deps.Now),
-		passwords: newPasswordCache(DefaultPasswordCacheSize),
-		conns:     newConnCache(DefaultConnectionCacheSize),
-		messages:  newMessageLimiter(MessagesPerMinute)}
+		imageUses:  map[string]time.Time{},
+		repos:      newRepoCache(deps.Now),
+		passwords:  newPasswordCache(DefaultPasswordCacheSize),
+		conns:      newConnCache(DefaultConnectionCacheSize),
+		messages:   newMessageLimiter(MessagesPerMinute),
+		imageSends: newImageSends(ImageSendsPerUser, ImageSendsPerReplica)}
 }
 
 // Create records a session and starts its launch in the background. It

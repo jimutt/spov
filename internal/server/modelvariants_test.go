@@ -206,10 +206,14 @@ func TestTheModelListReadKeepsNothingWaiting(t *testing.T) {
 	release := make(chan struct{})
 	fetch := f.rec.fetchBounded
 	f.rec.fetchBounded = func(ctx context.Context, conn Connection, path string, limit int64) ([]byte, error) {
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		// Only the list hangs: the message pages are bounded reads too.
+		// @decision(DL-205)
+		if path == modelListPath {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		}
 		return fetch(ctx, conn, path, limit)
 	}

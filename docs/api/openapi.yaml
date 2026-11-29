@@ -192,6 +192,24 @@ components:
         - id
         - kind
       type: object
+    AttachmentRef:
+      additionalProperties: false
+      properties:
+        mime:
+          type: string
+        name:
+          type: string
+        sha256:
+          type: string
+        size:
+          format: int64
+          type: integer
+      required:
+        - sha256
+        - name
+        - mime
+        - size
+      type: object
     CancelledMessage:
       additionalProperties: false
       properties:
@@ -1168,6 +1186,12 @@ components:
         at:
           format: date-time
           type: string
+        attachments:
+          items:
+            $ref: "#/components/schemas/AttachmentRef"
+          type:
+            - array
+            - "null"
         call:
           type: string
         child:
@@ -1269,6 +1293,12 @@ components:
         at:
           format: date-time
           type: string
+        attachments:
+          items:
+            $ref: "#/components/schemas/AttachmentRef"
+          type:
+            - array
+            - "null"
         id:
           type: string
         injected:
@@ -1326,6 +1356,12 @@ components:
             - "null"
         have_key:
           type: boolean
+        image_input:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         key_env:
           type: string
         models:
@@ -2935,6 +2971,20 @@ components:
         - id
         - name
       type: object
+    SteerImage:
+      additionalProperties: false
+      properties:
+        data:
+          description: The file's bytes, standard base64; PNG, JPEG, GIF or WebP
+          minLength: 1
+          type: string
+        name:
+          description: The file's name; omitted, the server names it
+          maxLength: 255
+          type: string
+      required:
+        - data
+      type: object
     SteerRequest:
       additionalProperties: false
       properties:
@@ -2964,6 +3014,14 @@ components:
           description: Client-minted msg_ id; also the idempotency key
           maxLength: 128
           type: string
+        images:
+          description: "Images to attach: PNG, JPEG, GIF or WebP, at most 4, each at most 10 MiB and together at most 20 MiB"
+          items:
+            $ref: "#/components/schemas/SteerImage"
+          maxItems: 4
+          type:
+            - array
+            - "null"
         skills:
           description: Skills to attach, by id, with where each one's mention sits in the text
           items:
@@ -2973,9 +3031,8 @@ components:
             - array
             - "null"
         text:
-          description: The message to send
+          description: The message to send; may be empty when images are attached
           maxLength: 16384
-          minLength: 1
           type: string
       required:
         - text

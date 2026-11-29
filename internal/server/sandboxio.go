@@ -2,6 +2,7 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -25,11 +26,12 @@ const (
 	//
 	// @decision(DL-018)
 	SandboxReadTimeout = 30 * time.Second
-	// MaxLogFrameBytes bounds one frame of the event stream, mirroring
-	// the Go client's per-event limit.
+	// MaxLogFrameBytes bounds one frame of the event stream held whole:
+	// one attachment at OpenCode's limit, as base64, with its envelope.
+	// A longer frame is skipped.
 	//
-	// @decision(DL-018)
-	MaxLogFrameBytes = 1 << 20
+	// @decision(DL-018) @decision(DL-205)
+	MaxLogFrameBytes = 32 << 20
 	// DialHeaderTimeout bounds how long the sandbox may take to answer
 	// with headers. The body that follows is unbounded by design.
 	//
@@ -167,45 +169,103 @@ var errSandboxBodyTooLarge = errors.New("the sandbox's answer is too large")
 
 // readSSEFrames delivers each frame's data to fn until the stream ends,
 // fn returns false, or ctx is cancelled. Multi-line data is joined, and
-// comments are skipped.
+// comments are skipped. A frame over MaxLogFrameBytes is not held: the
+// rest of it is discarded as it arrives, skipped is told its start and
+// its size, and the stream goes on.
 //
-// @decision(DL-018) @decision(DL-017)
-func readSSEFrames(ctx context.Context, body io.Reader, fn func(raw string) bool) error {
-	sc := bufio.NewScanner(body)
-	sc.Buffer(make([]byte, 0, 64<<10), MaxLogFrameBytes)
+// @decision(DL-018) @decision(DL-017) @decision(DL-205)
+func readSSEFrames(ctx context.Context, body io.Reader, fn func(raw string) bool, skipped func(head []byte, size int)) error {
+	r := bufio.NewReaderSize(body, 64<<10)
 	var data []string
-	var size int
-	flush := func() bool {
-		size = 0
+	// size counts the frame's data lines; over marks a frame past the
+	// bound, of which only head is kept.
+	size, over := 0, false
+	var head []byte
+	// line is the line being read and lineLen its length, kept even
+	// while the line itself is not.
+	var line []byte
+	lineLen := 0
+	keepHead := func(b []byte) {
+		if room := frameHeadBytes - len(head); room > 0 {
+			head = append(head, b[:min(room, len(b))]...)
+		}
+	}
+	endFrame := func() bool {
+		defer func() { data, size, over, head = nil, 0, false, nil }()
+		if over {
+			if skipped != nil {
+				skipped(head, size)
+			}
+			return true
+		}
 		if len(data) == 0 {
 			return true
 		}
-		raw := strings.Join(data, "\n")
-		data = nil
-		return fn(raw)
+		return fn(strings.Join(data, "\n"))
 	}
-	for sc.Scan() {
+	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		line := sc.Text()
-		switch {
-		case strings.HasPrefix(line, ":"):
-		case strings.HasPrefix(line, "data:"):
-			size += len(line)
-			if size > MaxLogFrameBytes {
-				return fmt.Errorf("an event exceeded %d bytes", MaxLogFrameBytes)
+		chunk, err := r.ReadSlice('\n')
+		lineLen += len(chunk)
+		// The line's data, less its "data: " and its newline.
+		if !over && size+lineLen-len("data: ")-1 > MaxLogFrameBytes {
+			// The frame is past its bound: keep its start, drop the rest.
+			over = true
+			for _, d := range data {
+				keepHead([]byte(d))
 			}
-			data = append(data, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
-		case line == "":
-			if !flush() {
-				return nil
+			keepHead(bytes.TrimPrefix(line, []byte("data:")))
+			data, line = nil, nil
+		}
+		if over {
+			keepHead(chunk)
+		} else {
+			line = append(line, chunk...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		done := err == nil || (errors.Is(err, io.EOF) && lineLen > 0)
+		if done {
+			text := strings.TrimRight(string(line), "\r\n")
+			blank := lineLen <= 2 && strings.TrimRight(string(chunk), "\r\n") == "" && len(text) == 0
+			if over {
+				if blank {
+					if !endFrame() {
+						return nil
+					}
+				} else {
+					size += lineLen
+				}
+			} else {
+				switch {
+				case strings.HasPrefix(text, ":"):
+				case strings.HasPrefix(text, "data:"):
+					size += len(text)
+					data = append(data, strings.TrimPrefix(strings.TrimPrefix(text, "data:"), " "))
+				case text == "":
+					if !endFrame() {
+						return nil
+					}
+				}
+			}
+			line, lineLen = line[:0], 0
+			// A large frame's buffer is not kept for the next one.
+			if cap(line) > 64<<10 {
+				line = nil
 			}
 		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, io.EOF) {
+				endFrame()
+				return nil
+			}
+			return err
+		}
 	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	flush()
-	return sc.Err()
 }

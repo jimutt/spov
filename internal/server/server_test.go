@@ -602,7 +602,8 @@ func TestBodyLimit(t *testing.T) {
 	f := newAPIFixture(t)
 	tooLarge := func(code int) bool { return code == http.StatusRequestEntityTooLarge || code == http.StatusBadRequest }
 	big := strings.Repeat("x", MaxBodyBytes+1)
-	if resp, _ := f.do(http.MethodPost, "/api/v1/sessions/alpha/messages", map[string]string{"text": big}); !tooLarge(resp.StatusCode) {
+	// A message takes its images' room, and no more. @decision(DL-204)
+	if resp, _ := f.do(http.MethodPost, "/api/v1/sessions/alpha/messages", map[string]string{"text": strings.Repeat("x", MaxMessageBodyBytes+1)}); !tooLarge(resp.StatusCode) {
 		t.Errorf("an oversized message: %d", resp.StatusCode)
 	}
 	// A launch or a resume may carry a sync bundle, past huma's own 1 MiB.

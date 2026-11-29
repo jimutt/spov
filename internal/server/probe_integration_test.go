@@ -424,7 +424,7 @@ func followProbeEvents(ctx context.Context, t *testing.T, conn Connection) *prob
 			p.all = append(p.all, probeEvent{LogEvent: e, Raw: []byte(raw), Seq: durableSeq(frame)})
 			p.mu.Unlock()
 			return true
-		})
+		}, nil)
 	}()
 	return p
 }

@@ -146,6 +146,10 @@ type Recorder struct {
 	interval time.Duration
 	// maxPages is MaxMessagePages unless a test lowers it.
 	maxPages int
+	// pageBytes is MaxSandboxReadBytes unless a test lowers it.
+	//
+	// @decision(DL-205)
+	pageBytes int64
 	// openCode is the deployment's pinned OpenCode version: only a run
 	// on it reports its organisation's seen reasoning modes.
 	//
@@ -217,7 +221,7 @@ func NewRecorder(svc *Service, st store.Store, now func() time.Time, warn func(s
 		openCode = svc.deps.Defaults.OpenCodeVersion
 	}
 	return &Recorder{
-		store: st, now: now, warn: warn, interval: ReconcileInterval, metrics: metrics, maxPages: MaxMessagePages, openCode: openCode,
+		store: st, now: now, warn: warn, interval: ReconcileInterval, metrics: metrics, maxPages: MaxMessagePages, pageBytes: MaxSandboxReadBytes, openCode: openCode,
 		maxConversations: MaxSessionConversations, maxRows: MaxSessionRows, maxBytes: DefaultSessionBytes,
 		// A span is a server-side act, so it reuses a cached connection
 		// and a redial usually costs no mint.
@@ -513,6 +517,11 @@ type capture struct {
 	//
 	// @decision(DL-058)
 	warnedNamespace bool
+	// skipNoted names the conversations, by OpenCode id, whose skipped
+	// frame or message this span has noted.
+	//
+	// @decision(DL-205)
+	skipNoted map[string]bool
 	// t0 is when this span opened its event stream. The gap marker is
 	// stamped with it; see markAt.
 	//
@@ -543,15 +552,29 @@ func newCapture(sess store.Session, conn Connection) *capture {
 		known:      map[string]bool{},
 		infoSum:    map[string][sha256.Size]byte{},
 		gapChecked: map[string]bool{},
+		skipNoted:  map[string]bool{},
 		t0:         time.Now(),
 	}
+}
+
+// noteSkipped writes the note that a frame or a message was too large
+// to record, once per conversation and span.
+//
+// @decision(DL-205)
+func (r *Recorder) noteSkipped(ctx context.Context, c *capture, conversation, text string) error {
+	if c.skipNoted[conversation] {
+		return nil
+	}
+	c.skipNoted[conversation] = true
+	r.warn(fmt.Sprintf("recorder %s: %s", c.sess.ID, text))
+	return r.mark(ctx, c.sess, MarkerFrameSkipped, text)
 }
 
 // frameQueue holds frames read from the stream until the span is ready
 // for them, bounded by bytes rather than count.
 type frameQueue struct {
 	mu     sync.Mutex
-	items  []string
+	items  []queued
 	bytes  int
 	closed bool
 	err    error
@@ -560,18 +583,33 @@ type frameQueue struct {
 
 func newFrameQueue() *frameQueue { return &frameQueue{wake: make(chan struct{}, 1)} }
 
+// queued is one frame read off the stream, its attachments' bytes
+// taken out, or the note that one was skipped.
+//
+// @decision(DL-205)
+type queued struct {
+	raw  string
+	skip *skippedFrame
+}
+
+// size is what an item holds, which the bound counts.
+func (q queued) size() int { return len(q.raw) }
+
 // push queues one frame, or reports that the bound was exceeded.
-func (q *frameQueue) push(raw string) bool {
+func (q *frameQueue) push(raw string) bool { return q.pushItem(queued{raw: raw}) }
+
+// pushItem queues one item, or reports that the bound was exceeded.
+func (q *frameQueue) pushItem(item queued) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
 		return true
 	}
-	if q.bytes+len(raw) > RecorderBufferBytes {
+	if q.bytes+item.size() > RecorderBufferBytes {
 		return false
 	}
-	q.items = append(q.items, raw)
-	q.bytes += len(raw)
+	q.items = append(q.items, item)
+	q.bytes += item.size()
 	select {
 	case q.wake <- struct{}{}:
 	default:
@@ -595,25 +633,26 @@ func (q *frameQueue) close(err error) {
 
 // next returns the next frame, blocking until one arrives, the queue is
 // closed (ok false, and the stream's error), or ctx ends.
-func (q *frameQueue) next(ctx context.Context) (raw string, ok bool, err error) {
+func (q *frameQueue) next(ctx context.Context) (item queued, ok bool, err error) {
 	for {
 		q.mu.Lock()
 		if len(q.items) > 0 {
-			raw = q.items[0]
+			item = q.items[0]
+			q.items[0] = queued{}
 			q.items = q.items[1:]
-			q.bytes -= len(raw)
+			q.bytes -= item.size()
 			q.mu.Unlock()
-			return raw, true, nil
+			return item, true, nil
 		}
 		if q.closed {
 			err = q.err
 			q.mu.Unlock()
-			return "", false, err
+			return queued{}, false, err
 		}
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return "", false, ctx.Err()
+			return queued{}, false, ctx.Err()
 		case <-q.wake:
 		}
 	}
@@ -668,12 +707,23 @@ func (r *Recorder) spanOver(ctx context.Context, sess store.Session, conn Connec
 		//
 		// @decision(DL-135)
 		if safego.Do("recorder frame reader", r.warn, func() {
+			outran := func() {
+				queue.close(fmt.Errorf("the sandbox outran the recorder by more than %d bytes", RecorderBufferBytes))
+			}
 			err := readSSEFrames(sctx, body, func(raw string) bool {
-				if !queue.push(raw) {
-					queue.close(fmt.Errorf("the sandbox outran the recorder by more than %d bytes", RecorderBufferBytes))
+				// The bytes leave the frame as soon as it is read.
+				//
+				// @decision(DL-205)
+				if !queue.pushItem(queued{raw: stripFrame(raw)}) {
+					outran()
 					return false
 				}
 				return true
+			}, func(head []byte, size int) {
+				f := skippedFrameOf(head, size)
+				if !queue.pushItem(queued{skip: &f}) {
+					outran()
+				}
 			})
 			if err == nil {
 				err = io.EOF
@@ -693,11 +743,18 @@ func (r *Recorder) spanOver(ctx context.Context, sess store.Session, conn Connec
 		return err
 	}
 	for {
-		raw, ok, err := queue.next(sctx)
+		item, ok, err := queue.next(sctx)
 		if !ok {
 			return fmt.Errorf("the event stream ended: %w", err)
 		}
-		if err := r.frame(sctx, c, raw); err != nil {
+		// @decision(DL-205)
+		if item.skip != nil {
+			if err := r.noteSkipped(sctx, c, item.skip.session, skippedText(item.skip.name, item.skip.size)); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := r.frame(sctx, c, item.raw); err != nil {
 			return err
 		}
 	}
@@ -965,23 +1022,47 @@ func (r *Recorder) conversationRoom(ctx context.Context, c *capture, opencodeID 
 // @decision(DL-017) @decision(DL-069)
 func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conversation) error {
 	path := "/api/session/" + url.PathEscape(conv.OpenCodeID) + "/message?"
-	query := url.Values{"limit": {strconv.Itoa(MessagePageSize)}, "order": {"desc"}}
+	// The page's position: none for the newest, else the cursor the
+	// last page gave. size is how many it asks for, halved past a page
+	// too large to read.
+	//
+	// @decision(DL-069) @decision(DL-205)
+	cursor, size := "", MessagePageSize
 	for page := 0; ; page++ {
 		if page == r.maxPages {
-			r.warn(fmt.Sprintf("recorder %s: read %s to its bound of %d pages, the newest %d messages; any older are not stored", c.sess.ID, conv.OpenCodeID, r.maxPages, r.maxPages*MessagePageSize))
+			r.warn(fmt.Sprintf("recorder %s: read %s to its bound of %d pages; any older messages are not stored", c.sess.ID, conv.OpenCodeID, r.maxPages))
 			return nil
 		}
-		body, err := r.fetch(ctx, c.conn, path+query.Encode())
+		query := url.Values{"limit": {strconv.Itoa(size)}}
+		if cursor == "" {
+			query.Set("order", "desc")
+		} else {
+			query.Set("cursor", cursor)
+		}
+		limit := r.pageBytes
+		if size == 1 {
+			limit = MaxAttachmentMessageBytes
+		}
+		body, err := r.fetchBounded(ctx, c.conn, path+query.Encode(), limit)
+		if errors.Is(err, errSandboxBodyTooLarge) {
+			if size > 1 {
+				size /= 2
+				continue
+			}
+			// One message past its own bound: noted, and nothing older
+			// is read this time.
+			return r.noteSkipped(ctx, c, conv.OpenCodeID, skippedText("a message", MaxAttachmentMessageBytes))
+		}
 		if err != nil {
 			r.warn(fmt.Sprintf("recorder %s: read %s: %s", c.sess.ID, conv.OpenCodeID, redact.Error(err)))
 			return nil
 		}
-		// A page past MaxSandboxReadBytes arrives cut short, and older
-		// pages would be lost without a word.
 		if !json.Valid(body) {
 			r.warn(fmt.Sprintf("recorder %s: a page of %s's messages is not JSON (%d bytes); older messages are not read", c.sess.ID, conv.OpenCodeID, len(body)))
 			return nil
 		}
+		// @decision(DL-205)
+		body = stripMessagePage(body)
 		var msgs []store.Message
 		for _, m := range parseMessages(body) {
 			if m.ID == "" {
@@ -1007,12 +1088,12 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 		// @decision(DL-131)
 		c.count(int64(changed.Added), changed.Bytes)
 		n, next := messagePage(body)
-		if n < MessagePageSize || next == "" || changed.Changed == 0 {
+		if n < size || next == "" || changed.Changed == 0 {
 			return nil
 		}
 		// A cursor keeps the first page's order and refuses an order
 		// beside it.
-		query = url.Values{"limit": {strconv.Itoa(MessagePageSize)}, "cursor": {next}}
+		cursor, size = next, MessagePageSize
 	}
 }
 

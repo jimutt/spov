@@ -51,6 +51,10 @@ func maxBodyBytesFor(path string) int64 {
 	if strings.HasPrefix(path, APIPrefix+"sessions/") && strings.HasSuffix(path, "/resume") {
 		return MaxSessionBodyBytes
 	}
+	// @decision(DL-204)
+	if strings.HasPrefix(path, APIPrefix+"sessions/") && strings.HasSuffix(path, "/messages") {
+		return MaxMessageBodyBytes
+	}
 	return MaxBodyBytes
 }
 

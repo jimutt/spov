@@ -273,6 +273,10 @@ func (s *Service) firstMessage(ctx context.Context, sess store.Session, msg *Ste
 	if msg == nil {
 		return nil, nil
 	}
+	// @decision(DL-204)
+	if len(msg.Images) > 0 {
+		return nil, ErrImagesOnAResume
+	}
 	if _, _, _, _, err := validSteer(*msg); err != nil {
 		return nil, err
 	}

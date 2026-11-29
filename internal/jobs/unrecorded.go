@@ -29,6 +29,9 @@ type SteerRecord struct {
 	Message  string `json:"message,omitempty"`
 	Delivery string `json:"delivery,omitempty"`
 	After    string `json:"after,omitempty"`
+	// Images is how many images the message carried, never their bytes
+	// or names. @decision(DL-204)
+	Images int `json:"images,omitempty"`
 }
 
 // steerRecordOf reads spov's record of a send, or reports that e is not

@@ -65,6 +65,10 @@ func (s *Service) importConversations(ctx context.Context, sess store.Session, l
 		if len(raws) == 0 {
 			continue
 		}
+		// @decision(DL-205)
+		for i, raw := range raws {
+			raws[i] = noteAttachments(raw)
+		}
 		info := infos[conv.ID]
 		if len(info) == 0 {
 			info = builtInfo(conv, sess.Landing)
