@@ -6,8 +6,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -277,5 +280,25 @@ func TestTheSendRouteTakesItsImagesRoom(t *testing.T) {
 	// 20 MiB of images as base64 with room for the rest of the body.
 	if MaxMessageBodyBytes < base64.StdEncoding.EncodedLen(MaxMessageImagesBytes)+MaxMessageBytes+1<<20 {
 		t.Errorf("the body limit %d cannot hold the images", MaxMessageBodyBytes)
+	}
+}
+
+// The browser checks the same limits before it sends: a drift would let
+// it attach what the server refuses, or refuse what it would take.
+//
+// @decision(DL-204) @decision(DL-207)
+func TestTheAttachmentLimitsMatchTheBrowser(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "attachments.ts"))
+	if err != nil {
+		t.Fatalf("reading the browser's copy: %v", err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("export const MaxMessageImages = %d;", MaxMessageImages),
+		fmt.Sprintf("export const MaxMessageImageBytes = %d * 1024 * 1024;", MaxMessageImageBytes>>20),
+		fmt.Sprintf("export const MaxMessageImagesBytes = %d * 1024 * 1024;", MaxMessageImagesBytes>>20),
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("web/src/lib/attachments.ts does not declare %s", want)
+		}
 	}
 }

@@ -1817,3 +1817,36 @@ describe('a message that attached a skill', () => {
     expect(mine(t)?.skills).toEqual(skills);
   });
 });
+
+
+// A person's message may be images alone: it is drawn with its files,
+// from the stored copy, the log event and the echo.
+//
+// @decision(DL-206)
+describe('a message that carried images', () => {
+  const attachments = [{ sha256: 'a'.repeat(64), name: 'shot.png', mime: 'image/png', size: 2048 }];
+  const mine = (entries: ReturnType<typeof buildTimeline>) =>
+    entries.find((e) => e.kind === 'message' && e.role === 'user') as { attachments?: unknown; imageKey?: string; text?: string } | undefined;
+
+  test('is kept with no text from the stored message', () => {
+    const t = buildTimeline([{ id: 'c1', messages: [{ id: 'msg_a', role: 'user', text: '', at: '2026-09-01T12:00:00Z', attachments }] }], []);
+    expect(mine(t)?.attachments).toEqual(attachments);
+  });
+
+  test('is kept with no text from the log event', () => {
+    const t = buildTimeline([], [
+      { pos: 1, source: 'opencode', name: 'session.inbox.enqueued', role: 'user', text: '', message: 'msg_a', at: '2026-09-01T12:00:00Z', attachments },
+    ]);
+    expect(mine(t)?.attachments).toEqual(attachments);
+  });
+
+  test('names where the page kept an echo\'s images', () => {
+    const t = buildTimeline([], [], [{ key: 'msg_k', at: 1, text: '', note: 'Sending…', images: 1 }]);
+    expect(mine(t)?.imageKey).toBe('msg_k');
+  });
+
+  test('a message with no text and no files is still dropped', () => {
+    const t = buildTimeline([{ id: 'c1', messages: [{ id: 'msg_a', role: 'user', text: '', at: '2026-09-01T12:00:00Z' }] }], []);
+    expect(mine(t)).toBeUndefined();
+  });
+});

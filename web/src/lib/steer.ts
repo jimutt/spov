@@ -93,6 +93,8 @@ export interface Echo {
    * @decision(DL-212)
    */
   skills?: SkillName[];
+  /** How many images it carried. @decision(DL-206) */
+  images?: number;
 }
 
 /** A skill a message attached, by id and name. */
@@ -136,8 +138,9 @@ export function dragDismisses(start: { y: number; inDock: boolean; focused: bool
   return Math.abs(y - start.y) >= DismissDistance;
 }
 
-export function draftProblem(text: string): string {
-  return text.trim() ? "" : "a message needs some text";
+export function draftProblem(text: string, images = 0): string {
+  // A message may be images alone. @decision(DL-204)
+  return text.trim() || images > 0 ? "" : "a message needs some text";
 }
 
 /**
@@ -322,8 +325,11 @@ export function toSteerRequest(
   id: string,
   after: After = "continue",
   skills: SteerRequest["skills"] = [],
+  images: readonly { name: string; data: string }[] = [],
 ): SteerRequest {
   const body: SteerRequest = { text: text.trim(), id, delivery, after };
+  // @decision(DL-204)
+  if (images.length > 0) body.images = images.map((img) => ({ name: img.name, data: img.data }));
   // The mention is counted in the text as written, and the text is sent
   // trimmed, so the offsets move by what trimming took off its start
   // here; the server then finds nothing more to take. @decision(DL-210)
@@ -395,13 +401,19 @@ export async function send(
   clock: () => number = Date.now,
   after: After = "continue",
   skills: { attach: SteerRequest["skills"]; names: SkillName[] } = { attach: [], names: [] },
+  images: readonly { name: string; data: string }[] = [],
 ): Promise<string> {
   const body = text.trim();
   const key = replay || mint();
-  track.open({ key, id: key, text: body, at: clock(), sending: true, ...(skills.names.length > 0 ? { skills: skills.names } : {}) });
+  track.open({
+    key, id: key, text: body, at: clock(), sending: true,
+    ...(skills.names.length > 0 ? { skills: skills.names } : {}),
+    // @decision(DL-206)
+    ...(images.length > 0 ? { images: images.length } : {}),
+  });
   let r: Awaited<ReturnType<PostMessage>>;
   try {
-    r = await post(toSteerRequest(text, delivery, key, after, skills.attach));
+    r = await post(toSteerRequest(text, delivery, key, after, skills.attach, images));
   } catch (err) {
     track.failed(key);
     // The request may or may not have arrived, so the same id goes
