@@ -1,3 +1,4 @@
+import type { components } from "./api/types";
 import { ApiError } from "./api/client";
 import type { Problem } from "./api/client";
 import type { JobState } from "./steer";
@@ -80,6 +81,38 @@ export const CancelQuestion =
   " Work that was not pushed is lost.";
 export const EndQuestion =
   "End this session? Its sandbox is terminated, and anything not pushed is lost.";
+
+/** What ending a live session would leave a resume, as the server says. */
+export type Ending = components["schemas"]["EndingView"];
+
+/**
+ * endQuestion is End session's question for what ending this session
+ * would leave a resume: its files from a snapshot kept for a period,
+ * only its conversation over a fresh clone, or, when the server says
+ * nothing (it keeps no sessions), nothing.
+ *
+ * @decision(DL-203)
+ */
+export function endQuestion(ending: Ending | null | undefined): string {
+  switch (ending?.resume) {
+    case "snapshot":
+      return ending.kept_hours
+        ? `End this session? Its sandbox is stopped, and you can resume it with its files as they are for ${keptFor(ending.kept_hours)}.`
+        : "End this session? Its sandbox is stopped, and you can resume it with its files as they are.";
+    case "transcript":
+      return "End this session? Its sandbox is terminated. Resuming it starts from a fresh clone, so anything not pushed is lost.";
+  }
+  return EndQuestion;
+}
+
+/** keptFor words a retention: whole days when it divides into them. */
+function keptFor(hours: number): string {
+  if (hours % 24 === 0) {
+    const days = hours / 24;
+    return days === 1 ? "a day" : `${days} days`;
+  }
+  return hours === 1 ? "an hour" : `${hours} hours`;
+}
 
 /** What `ended` needs of the API client, so a test can supply it. */
 export type Delete = () => Promise<{

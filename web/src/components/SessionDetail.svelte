@@ -93,7 +93,7 @@
   import {
     CancelQuestion,
     DiscardQuestion,
-    EndQuestion,
+    endQuestion,
     cancellable,
     discardable,
     endable,
@@ -1503,12 +1503,12 @@
           {s.name || s.id}
         </h2>
         <StateMark mark={sessionMark(s.state)} word={stateWord(s.state)} />
-        <!-- @decision(DL-057) -->
+        <!-- @decision(DL-057) @decision(DL-203) -->
         {#if endable(s.state, jobs.loaded, job?.state, job?.sync?.held)}
           <div class="mt-3">
             <ConfirmAct
               label="End session"
-              question={EndQuestion}
+              question={endQuestion(s.ending)}
               yes="Yes, end it"
               run={endSession}
               testid="end-session"

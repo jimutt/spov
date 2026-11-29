@@ -376,3 +376,46 @@ func TestAResumedSessionsViewCarriesItsCurrentRunsStart(t *testing.T) {
 		t.Errorf("the listing does not carry the run's start: %s", raw)
 	}
 }
+
+// A live session's view tells its owner what ending it would leave a
+// resume: its files from a snapshot kept for the server's retention, or
+// only its conversation; and nothing where it could not be resumed.
+//
+// @decision(DL-203)
+func TestALiveSessionSaysWhatEndingItWouldKeep(t *testing.T) {
+	ending := func(f *renewFixture) *EndingView {
+		t.Helper()
+		res, raw := f.do(http.MethodGet, "/api/v1/sessions/"+f.id, nil)
+		var view SessionView
+		if err := json.Unmarshal(raw, &view); err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("the view: %d %s", res.StatusCode, raw)
+		}
+		return view.Ending
+	}
+
+	snap := newRecoverFixtureWith(t, func(d *Deps) { withSnapshots(d); d.Persistent = true })
+	retention := DefaultSnapshotRetention
+	if snap.srv.deps.Snapshots != nil {
+		retention = snap.srv.deps.Snapshots.Retention
+	}
+	if got := ending(snap); got == nil || got.Resume != ResumeSnapshot || got.KeptHours != int(retention/time.Hour) {
+		t.Errorf("with an exit snapshot: %+v", got)
+	}
+
+	plain := newRecoverFixtureWith(t, func(d *Deps) { d.Persistent = true })
+	if got := ending(plain); got == nil || got.Resume != ResumeTranscript || got.KeptHours != 0 {
+		t.Errorf("without one: %+v", got)
+	}
+
+	forgetful := newRecoverFixtureWith(t, func(d *Deps) { withSnapshots(d) })
+	if got := ending(forgetful); got != nil {
+		t.Errorf("on a server that keeps no sessions: %+v", got)
+	}
+
+	if res, body := snap.do(http.MethodDelete, "/api/v1/sessions/"+snap.id, nil); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("stop: %d %s", res.StatusCode, body)
+	}
+	if got := ending(snap); got != nil {
+		t.Errorf("a stopped session still says what ending it keeps: %+v", got)
+	}
+}
