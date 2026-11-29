@@ -48,7 +48,7 @@ export const everyKindIsOffered: Exclude<
  * asking.
  */
 export const KIND_BLURB: Record<(typeof KINDS)[number], string> = {
-  pr: "Pushes a branch and opens a pull request (a merge request on GitLab).",
+  pr: "Pushes a branch and opens or adds to a pull request (a merge request on GitLab).",
   report: "Writes a report you read on the session page.",
 };
 
@@ -215,6 +215,12 @@ export interface JobDraft {
    * the opening value on every load and is never remembered (DL-121).
    */
   template: string;
+  /**
+   * Who says how a pr job's branch is made and its pull request opened:
+   * empty is spov, which sends nothing, and "goal" the goal (DL-137).
+   * Sent only on a pr job.
+   */
+  prPolicy: "" | "goal";
 }
 
 /** A git access value the API takes. @decision(DL-043) */
@@ -242,7 +248,7 @@ export function defaultAccessLabel(jobDefault: string | undefined, loaded: boole
  * to choose rather than the one they get by not looking.
  */
 export function emptyDraft(): JobDraft {
-  return { goal: "", kind: "report", repos: [], model: INHERIT, mode: "", check: "", clock: "", access: "", template: "" };
+  return { goal: "", kind: "report", repos: [], model: INHERIT, mode: "", check: "", clock: "", access: "", template: "", prPolicy: "" };
 }
 
 /**
@@ -284,6 +290,8 @@ export function toJobRequest(draft: JobDraft): JobRequest {
   if (draft.access) body.git_access = draft.access;
   // @decision(DL-121)
   if (draft.template) body.template = draft.template;
+  // @decision(DL-202)
+  if (draft.kind === "pr" && draft.prPolicy === "goal") body.pr_policy = "goal";
   return body;
 }
 

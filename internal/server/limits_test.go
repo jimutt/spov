@@ -343,18 +343,18 @@ func TestOneUserSends600RequestsAMinuteAfterABurstOf100(t *testing.T) {
 	mustRefuse(t, f.hit(http.MethodGet, "/api/v1/test/ok", "192.0.2.1:1", "alice", nil), http.StatusTooManyRequests, "the eleventh in that second")
 }
 
-// Session creates, job creates and resumes share one bucket of 20 a
-// minute, apart from the request bucket.
+// Session creates, job creates, resumes and a schedule's run now share
+// one bucket of 20 a minute, apart from the request bucket.
 //
-// @decision(DL-133)
+// @decision(DL-133) @decision(DL-194)
 func TestOneUserStarts20SessionsOrJobsAMinute(t *testing.T) {
 	clock := newLimitClock()
 	f := newLimitServer(t, limitsWith(clock, nil), nil)
-	routes := []string{"/api/v1/sessions", "/api/v1/jobs", "/api/v1/sessions/s1/resume"}
+	routes := []string{"/api/v1/sessions", "/api/v1/jobs", "/api/v1/sessions/s1/resume", "/api/v1/schedules/s1/run"}
 	for i := range 20 {
 		// Not JSON, so huma refuses it before any handler runs; the
 		// limit is taken first either way.
-		if rec := f.hit(http.MethodPost, routes[i%3], "192.0.2.1:1", "alice", strings.NewReader("x")); rec.Code == http.StatusTooManyRequests {
+		if rec := f.hit(http.MethodPost, routes[i%len(routes)], "192.0.2.1:1", "alice", strings.NewReader("x")); rec.Code == http.StatusTooManyRequests {
 			t.Fatalf("create %d was refused: %s", i+1, rec.Body)
 		}
 	}
@@ -763,9 +763,10 @@ func TestABodyMustArriveWithinItsReadTimeout(t *testing.T) {
 }
 
 // Every operation the API document marks as a stream is counted as one,
-// and the creates are exactly the routes that take a bundle.
+// and the creates are exactly the routes that take a bundle, and a
+// schedule's run now, which starts a job's sandbox from a stored request.
 //
-// @decision(DL-133)
+// @decision(DL-133) @decision(DL-194)
 func TestEveryStreamAndCreateRouteIsClassified(t *testing.T) {
 	f := newLimitServer(t, nil, nil)
 	streams, creates := 0, 0
@@ -779,8 +780,8 @@ func TestEveryStreamAndCreateRouteIsClassified(t *testing.T) {
 				t.Errorf("%s: stream %v, classified %v", op.OperationID, stream, class.stream)
 			}
 			bundle := maxBodyBytesFor(strings.ReplaceAll(op.Path, "{ref}", "s1")) > MaxBodyBytes && op.Method == http.MethodPost
-			if bundle != class.create {
-				t.Errorf("%s: takes a bundle %v, classified a create %v", op.OperationID, bundle, class.create)
+			if starts := bundle || op.OperationID == "run-schedule"; starts != class.create {
+				t.Errorf("%s: starts a sandbox %v, classified a create %v", op.OperationID, starts, class.create)
 			}
 			if class.stream {
 				streams++

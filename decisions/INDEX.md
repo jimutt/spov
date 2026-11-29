@@ -2,11 +2,18 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |
 | DL-200 | The new binary finishes its own update: its OpenCode client, the sandbox image and the local server | accepted | cli | self-update |
 | DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | accepted | cli | self-update |
 | DL-198 | The CLI checks for a newer release once a day and says so in one line, unless the user file turns it off | accepted | cli | self-update |
 | DL-197 | spov builds on Go 1.27, the floor sigstore-go v1.4 sets | accepted | server | self-update, toolchain |
+| DL-196 | spov jobs schedule manages schedules from the CLI | accepted | cli | scheduled-jobs |
+| DL-195 | The browser manages schedules on a /schedules page with the job form and a cadence picker | accepted | web | scheduled-jobs |
+| DL-194 | Schedules are served under /api/v1/schedules, walled per owner like jobs | accepted | server | scheduled-jobs |
+| DL-193 | A due slot is skipped while its schedule is busy or at the job limit, and three failed fires in a row pause the schedule | accepted | jobs | scheduled-jobs |
+| DL-192 | Schedules fire from the reconciler replica, each slot once, through the job create path | accepted | jobs | scheduled-jobs |
+| DL-191 | A schedule is a stored job request with a cron cadence, at most hourly | accepted | jobs | scheduled-jobs |
 | DL-190 | spov fly and spov jobs create take --reasoning | accepted | cli | reasoning-before-launch |
 | DL-189 | The job, session and Settings forms offer the chosen model's reasoning modes | accepted | web | reasoning-before-launch |
 | DL-188 | A conversation opens on its mode only when its sandbox offers it, and otherwise on the model's default with a note | accepted | server | reasoning-before-launch |
