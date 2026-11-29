@@ -148,7 +148,13 @@ func TestIntegrationAnAddonVariantIsBuiltOnFirstLaunch(t *testing.T) {
 
 	t.Run("the workspace guide names the add-ons", func(t *testing.T) {
 		_, out := sh("cat " + opencode.AgentsFile)
-		for _, want := range append([]string{"## Toolchain", "Docker is not available"}, "Rust 1.99.0", "PostgreSQL 17", "Redis 8.0", ".NET SDK") {
+		rust := ""
+		for _, a := range sel {
+			if a.Name == "rust" {
+				rust = "Rust " + a.Exact()
+			}
+		}
+		for _, want := range []string{"## Toolchain", "Docker is not available", rust, "PostgreSQL 17", "Redis 8.0", ".NET SDK"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("AGENTS.md does not say %q:\n%s", want, out)
 			}
