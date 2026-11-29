@@ -47,7 +47,8 @@ const (
 	RequestsPerMinute = 600
 	RequestBurst      = 100
 	// CreatesPerMinute and CreateBurst bound one user's session
-	// creates, job creates and session resumes (createOperations).
+	// creates, job creates, session resumes and schedule run-nows
+	// (createOperations).
 	CreatesPerMinute = 20
 	CreateBurst      = 20
 	// MaxStreamsPerUser bounds one user's open event streams.
@@ -83,11 +84,12 @@ const (
 // createOperations are the operations CreatesPerMinute counts: each
 // starts a sandbox.
 //
-// @decision(DL-133)
+// @decision(DL-133) @decision(DL-194)
 var createOperations = map[string]bool{
 	"create-session": true,
 	"create-job":     true,
 	"resume-session": true,
+	"run-schedule":   true,
 }
 
 // Rate is a token bucket: PerMinute tokens a minute, at most Burst held.

@@ -7,8 +7,6 @@
 | DL-199 | spov update verifies the release's signature with sigstore-go, then its checksum, and swaps the binary atomically | accepted | cli | self-update |
 | DL-198 | The CLI checks for a newer release once a day and says so in one line, unless the user file turns it off | accepted | cli | self-update |
 | DL-197 | spov builds on Go 1.27, the floor sigstore-go v1.4 sets | accepted | server | self-update, toolchain |
-| DL-196 | spov jobs schedule manages schedules from the CLI | proposed | cli | scheduled-jobs |
-| DL-195 | The browser manages schedules on a /schedules page with the job form and a cadence picker | proposed | web | scheduled-jobs |
 | DL-196 | spov jobs schedule manages schedules from the CLI | accepted | cli | scheduled-jobs |
 | DL-195 | The browser manages schedules on a /schedules page with the job form and a cadence picker | accepted | web | scheduled-jobs |
 | DL-194 | Schedules are served under /api/v1/schedules, walled per owner like jobs | accepted | server | scheduled-jobs |
