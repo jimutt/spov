@@ -31,18 +31,21 @@ describe("the skill autocomplete", () => {
   it("writes /id in place of the token and remembers it only while it stays as written", () => {
     const { text, picked } = pick("/rev the diff", skills[1]);
     expect(text).toBe("/review the diff");
-    expect(attached(text, picked)).toEqual([{ id: "review", start: 0, end: 7 }]);
-    expect(attached("/review", picked)).toEqual([{ id: "review", start: 0, end: 7 }]);
-    expect(attached("/reviews the diff", picked)).toEqual([]);
-    expect(attached("/revie the diff", picked)).toEqual([]);
-    expect(attached(" /review the diff", picked)).toEqual([]);
-    expect(attached("/review the diff", null)).toEqual([]);
+    const sends = (t: string, p: typeof picked | null) => attached(t, p).attach;
+    expect(sends(text, picked)).toEqual([{ id: "review", start: 0, end: 7 }]);
+    expect(attached(text, picked).names).toEqual([{ id: "review", name: "review" }]);
+    expect(sends("/review", picked)).toEqual([{ id: "review", start: 0, end: 7 }]);
+    expect(sends("/reviews the diff", picked)).toEqual([]);
+    expect(sends("/revie the diff", picked)).toEqual([]);
+    expect(sends(" /review the diff", picked)).toEqual([]);
+    expect(sends("/review the diff", null)).toEqual([]);
     expect(pick("/", skills[0]).text).toBe("/opencode ");
+    expect(pick("/rev\nline two", skills[1]).text).toBe("/review\nline two");
   });
 
   it("counts the mention in UTF-16 units, as the server takes it", () => {
     const { text, picked } = pick("/", { id: "réview😀", name: "r" });
-    expect(attached(text, picked)[0].end).toBe("/réview😀".length);
+    expect(attached(text, picked).attach[0].end).toBe("/réview😀".length);
   });
 
   it("says why there is nothing to pick", () => {

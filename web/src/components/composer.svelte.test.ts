@@ -34,6 +34,7 @@ const stub = vi.hoisted(() => {
   // The session's skills, as GET …/skills answers. @decision(DL-211)
   let skills: unknown[] = [];
   let skillReads = 0;
+  let skillsFail = false;
   const json = (body: unknown, status: number) =>
     new Response(JSON.stringify(body), {
       status,
@@ -43,6 +44,7 @@ const stub = vi.hoisted(() => {
     const req = input instanceof Request ? input : new Request(String(input));
     if (req.method === "GET" && new URL(req.url).pathname.endsWith("/skills")) {
       skillReads++;
+      if (skillsFail) return json({ title: "Bad Gateway", status: 502 }, 502);
       return json({ skills }, 200);
     }
     if (req.method !== "POST") return new Response(null, { status: 404 });
@@ -89,12 +91,14 @@ const stub = vi.hoisted(() => {
       sessionResume = "ok";
       skills = [];
       skillReads = 0;
+      skillsFail = false;
       bodies.splice(0, bodies.length);
       urls.splice(0, urls.length);
     },
     /** What the sandbox lists, and how often it was asked. @decision(DL-211) */
     offerSkills: (list: unknown[]) => (skills = list),
     skillReads: () => skillReads,
+    failSkills: (on: boolean) => (skillsFail = on),
     /** The request never arrives at all, which is not an ApiError. */
     breakTheNetwork: () => (breaks = true),
     mendTheNetwork: () => (breaks = false),
@@ -939,6 +943,24 @@ describe("Enter on a touch screen", () => {
     flushSync();
   }
 
+  it("leaves Enter to write a new line while the skill list is open", async () => {
+    coarse(true);
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    c.box()!.value = "/re";
+    c.box()!.setSelectionRange(3, 3);
+    c.box()!.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(c.target.querySelectorAll('[data-testid="composer-skill"]')).toHaveLength(1);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    c.box()!.dispatchEvent(enter);
+    await settle();
+    expect(enter.defaultPrevented).toBe(false);
+    expect(c.box()!.value).toBe("/re");
+    expect(stub.bodies()).toHaveLength(0);
+    c.done();
+  });
+
   it("leaves Enter to write a new line, and sends from the button", async () => {
     coarse(true);
     const c = draw("running");
@@ -1141,6 +1163,64 @@ describe("the skill autocomplete", () => {
     await typeIn(c, "");
     await typeIn(c, "/");
     expect(stub.skillReads()).toBe(2);
+    c.done();
+  });
+
+  it("says a failed read and reads again on the next slash", async () => {
+    stub.failSkills(true);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/");
+    expect(c.target.querySelector('[data-testid="composer-skills-note"]')?.textContent).toContain("could not be read");
+    stub.failSkills(false);
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    await typeIn(c, "");
+    await typeIn(c, "/");
+    expect(stub.skillReads()).toBe(2);
+    expect(options(c)).toHaveLength(1);
+    c.done();
+  });
+
+  it("leaves Enter to an input method that is composing", async () => {
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/re");
+    const enter = new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true });
+    c.box()!.dispatchEvent(enter);
+    await settle();
+    expect(enter.defaultPrevented).toBe(false);
+    expect(c.box()!.value).toBe("/re");
+    c.done();
+  });
+
+  it("keeps a skill picked while the previous message is in flight", async () => {
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "first");
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    await typeIn(c, "/");
+    await key(c, "Enter");
+    expect(c.box()!.value).toBe("/review ");
+    stub.answer();
+    await settle();
+    await typeIn(c, "/review it");
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    expect(stub.bodies().at(-1)!.skills).toEqual([{ id: "review", start: 0, end: 7 }]);
+    c.done();
+  });
+
+  it("opens again after a send that left the list dismissed", async () => {
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/nothing");
+    await key(c, "Escape");
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    stub.answer();
+    await settle();
+    await typeIn(c, "/");
+    expect(options(c)).toHaveLength(1);
     c.done();
   });
 

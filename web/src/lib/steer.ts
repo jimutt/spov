@@ -324,8 +324,9 @@ export function toSteerRequest(
   skills: SteerRequest["skills"] = [],
 ): SteerRequest {
   const body: SteerRequest = { text: text.trim(), id, delivery, after };
-  // The mention is counted in the text as written; the server takes off
-  // what trimming took. @decision(DL-210)
+  // The mention is counted in the text as written, and the text is sent
+  // trimmed, so the offsets move by what trimming took off its start
+  // here; the server then finds nothing more to take. @decision(DL-210)
   if (skills && skills.length > 0) {
     const lead = text.length - text.trimStart().length;
     body.skills = skills.map((s) => (s.start === undefined || s.end === undefined ? s : { ...s, start: s.start - lead, end: s.end - lead }));

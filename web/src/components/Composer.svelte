@@ -145,9 +145,12 @@
   let active = $state(0);
   let dismissed = $state(false);
   let wasOpen = false;
-  const query = $derived(resume || !sandbox ? null : slashQuery(text, caret));
+  const skillsOn = $derived(!resume && sandbox !== '');
+  const query = $derived(skillsOn ? slashQuery(text, caret) : null);
   const listOpen = $derived(query !== null && !dismissed);
   const offered = $derived(query !== null && listState === 'ready' ? matches(skillList, query) : []);
+  // The highlighted option, never past the end of a narrowed list.
+  const current = $derived(Math.min(active, Math.max(offered.length - 1, 0)));
   const said = $derived(query === null || listState === 'idle' ? '' : listNote(listState, skillList, query));
 
   async function readSkills() {
@@ -157,6 +160,12 @@
     try {
       const got = await unwrap(await api.GET('/api/v1/sessions/{ref}/skills', { params: { path: { ref } } }));
       if (listFor !== forSandbox) return;
+      // An answer for a sandbox the session has since left is read
+      // again on the next slash.
+      if (sandbox !== forSandbox) {
+        listState = 'idle';
+        return;
+      }
       skillList = got.skills ?? [];
       listState = 'ready';
     } catch {
@@ -166,10 +175,14 @@
 
   // Where the caret is, and whether a list just opened, from the box's
   // own value: read on every input, caret move and press in it.
+  let lastQuery: string | null = null;
   function onCaret(event: Event) {
     const area = event.currentTarget as HTMLTextAreaElement;
     caret = area.selectionStart ?? 0;
-    const q = resume || !sandbox ? null : slashQuery(area.value, caret);
+    const q = skillsOn ? slashQuery(area.value, caret) : null;
+    // A narrowed list starts at its first option again.
+    if (q !== lastQuery) active = 0;
+    lastQuery = q;
     const opening = q !== null && !wasOpen;
     wasOpen = q !== null;
     if (!opening) return;
@@ -194,6 +207,20 @@
   // A press on an option keeps the box's focus, so a phone's keyboard
   // stays up. @decision(DL-155)
   const keepBoxFocus = (event: Event) => event.preventDefault();
+
+  // The box was written from script (a send cleared it, a refusal gave
+  // the words back): the next slash opens the list afresh.
+  function rewritten() {
+    wasOpen = false;
+    dismissed = false;
+    lastQuery = null;
+  }
+
+  // The highlighted option stays in view as the arrows move.
+  $effect(() => {
+    if (!listOpen) return;
+    document.getElementById(`composer-skill-${current}`)?.scrollIntoView?.({ block: 'nearest' });
+  });
 
   let text = $state('');
   // What follows this message on a running job. Back to continue after
@@ -399,23 +426,25 @@
     replayAct = act;
     sending = true;
     failure = undefined;
+    // The skill goes with these words, and a pick made while they are
+    // in flight belongs to the next message. @decision(DL-211)
+    const sentPick = picked;
+    picked = null;
     // Cleared at once, as a chat app does, and the box is never
     // disabled, so it keeps its focus and a phone keeps its keyboard up.
     // The words are in the transcript as the echo meanwhile.
     //
     // @decision(DL-155)
     text = '';
+    rewritten();
     try {
       // @decision(DL-210) @decision(DL-211)
-      const attach = attached(words, picked);
-      const names = attach.length > 0 && picked ? [{ id: picked.id, name: picked.name }] : [];
       await send(words, delivery, (body) => api.POST('/api/v1/sessions/{ref}/messages', {
         params: { path: { ref } },
         body,
-      }), onEcho, replay, undefined, undefined, following, { attach, names });
+      }), onEcho, replay, undefined, undefined, following, attached(words, sentPick));
       replay = '';
       after = 'continue';
-      picked = null;
     } catch (err) {
       failure = err instanceof Failed ? err.cause : err;
       replay = err instanceof Failed ? err.replay : '';
@@ -423,6 +452,8 @@
       //
       // @decision(DL-059) @decision(DL-155)
       text = restoredDraft(words, text);
+      rewritten();
+      if (!picked) picked = sentPick;
     } finally {
       sending = false;
     }
@@ -442,6 +473,7 @@
     sending = true;
     failure = undefined;
     text = '';
+    rewritten();
     try {
       // No conversation named, as a send names none: the server steers an
       // omitted one into the session's oldest. @decision(DL-019)
@@ -465,12 +497,15 @@
   const touch = touchFirst();
 
   function onKeydown(event: KeyboardEvent) {
-    // The open list takes the arrows, Tab, Escape, and on a keyboard
-    // Enter; a touch screen's Enter still writes a new line.
+    // The open list takes the arrows, Tab, Escape, and on a keyboard a
+    // plain Enter; a touch screen's Enter still writes a new line, and
+    // Ctrl or Cmd-Enter still sends. Nothing is taken while an input
+    // method composes.
     //
     // @decision(DL-211) @decision(DL-106)
+    if (event.isComposing || event.keyCode === 229) return;
     if (listOpen && offered.length > 0) {
-      const enter = event.key === 'Enter' && !event.shiftKey && !touch;
+      const enter = event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !touch;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const n = offered.length;
@@ -479,7 +514,7 @@
       }
       if (enter || event.key === 'Tab') {
         event.preventDefault();
-        void choose(offered[Math.min(active, offered.length - 1)]);
+        void choose(offered[current]);
         return;
       }
     }
@@ -562,15 +597,19 @@
     <!-- The skills a slash at the start of the message offers: one
          element above the form, never a second copy, drawn as text.
          @decision(DL-211) -->
-    <div class="mb-2 max-w-full rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm" data-testid="composer-skills">
+    <div class="mb-2 max-h-[40vh] max-w-full overflow-y-auto rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm" data-testid="composer-skills">
       {#if offered.length > 0}
         <ul id="composer-skills" role="listbox" aria-label="Skills" class="m-0 list-none p-0">
           {#each offered as skill, i (skill.id)}
+            <!-- Picked by a press; the keyboard is the box's, through
+                 aria-activedescendant. -->
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <li
               id="composer-skill-{i}"
               role="option"
-              aria-selected={i === active}
-              class="cursor-pointer px-3 py-1.5 text-md {i === active ? 'bg-sunk' : ''} hover:bg-sunk"
+              tabindex="-1"
+              aria-selected={i === current}
+              class="cursor-pointer px-3 py-1.5 text-md {i === current ? 'bg-sunk' : ''} hover:bg-sunk"
               data-testid="composer-skill"
               onmousedown={keepBoxFocus}
               onclick={() => void choose(skill)}
@@ -582,7 +621,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="m-0 px-3 py-1.5 text-sm text-soft" data-testid="composer-skills-note">{said}</p>
+        <p class="m-0 px-3 py-1.5 text-sm text-soft" role="status" data-testid="composer-skills-note">{said}</p>
       {/if}
     </div>
   {/if}
@@ -609,11 +648,12 @@
         oninput={onCaret}
         onkeyup={onCaret}
         onclick={onCaret}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={listOpen && offered.length > 0}
+        onselect={onCaret}
+        role={skillsOn ? 'combobox' : undefined}
+        aria-autocomplete={skillsOn ? 'list' : undefined}
+        aria-expanded={skillsOn ? listOpen && offered.length > 0 : undefined}
         aria-controls={listOpen && offered.length > 0 ? 'composer-skills' : undefined}
-        aria-activedescendant={listOpen && offered.length > 0 ? `composer-skill-${active}` : undefined}
+        aria-activedescendant={listOpen && offered.length > 0 ? `composer-skill-${current}` : undefined}
         rows="1"
         enterkeyhint={touch ? 'enter' : 'send'}
         aria-busy={sending}

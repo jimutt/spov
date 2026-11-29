@@ -67,8 +67,11 @@ export interface Picked {
  */
 export function pick(text: string, skill: Skill): { text: string; picked: Picked } {
   const token = `/${skill.id}`;
-  const rest = text.slice(tokenEnd(text)).replace(/^\s*/, "");
-  return { text: `${token} ${rest}`, picked: { id: skill.id, name: skill.name, token } };
+  const rest = text.slice(tokenEnd(text));
+  // A space after the token, unless the person already wrote one (a
+  // line break stays a line break).
+  const joined = /^\s/.test(rest) ? rest : ` ${rest}`;
+  return { text: token + joined, picked: { id: skill.id, name: skill.name, token } };
 }
 
 /**
@@ -77,11 +80,12 @@ export function pick(text: string, skill: Skill): { text: string; picked: Picked
  * the end, so what is sent always matches what is written. The mention
  * is counted in UTF-16 units, as the server takes it.
  */
-export function attached(text: string, picked: Picked | null): SteerSkill[] {
-  if (!picked || !text.startsWith(picked.token)) return [];
+export function attached(text: string, picked: Picked | null): { attach: SteerSkill[]; names: { id: string; name: string }[] } {
+  const none = { attach: [], names: [] };
+  if (!picked || !text.startsWith(picked.token)) return none;
   const after = text.charAt(picked.token.length);
-  if (after !== "" && !/\s/.test(after)) return [];
-  return [{ id: picked.id, start: 0, end: picked.token.length }];
+  if (after !== "" && !/\s/.test(after)) return none;
+  return { attach: [{ id: picked.id, start: 0, end: picked.token.length }], names: [{ id: picked.id, name: picked.name }] };
 }
 
 /**
