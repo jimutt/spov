@@ -21,11 +21,11 @@ type Tool struct {
 //
 // @decision(DL-032)
 var Defaults = []Tool{
-	{"python", "3.14.8"},
-	{"uv", "0.12.22"},
-	{"node", "24.21.0"},
-	{"bun", "1.4.2"},
-	{"go", "1.27.1"},
+	{"python", "3.14.10"},
+	{"uv", "0.13.10"},
+	{"node", "24.22.3"},
+	{"bun", "1.4.5"},
+	{"go", "1.27.4"},
 }
 
 // CorepackVersion is installed from npm, since Node 25 and later no
@@ -37,15 +37,15 @@ const CorepackVersion = "0.36.0"
 // MiseVersion is the pinned mise release.
 //
 // @decision(DL-032)
-const MiseVersion = "2026.10.0"
+const MiseVersion = "2026.11.15"
 
 // miseTargets maps a Debian architecture to mise's release target and
 // the sha256 of that binary, from the release's SHASUMS256.txt.
 //
 // @decision(DL-032)
 var miseTargets = []struct{ Arch, Target, SHA256 string }{
-	{"amd64", "x64", "57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a"},
-	{"arm64", "arm64", "4b8cacffac83e8493fc5d1eef25f6365edba73ccbed5a1f3987b7cb3f5079656"},
+	{"amd64", "x64", "e73c31d180fce11e0852f354f112b1b0d7412f666d725fe3fbb39d1dfb147676"},
+	{"arm64", "arm64", "db26d03190c2b49d6f625f95dce2ce637f534fb50b4aff2ad8432cce6ae3d411"},
 }
 
 // The directories tools live in. Everything installed globally lands in

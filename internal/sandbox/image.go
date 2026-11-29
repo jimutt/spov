@@ -157,30 +157,31 @@ func (s ImageSpec) release() openCodeRelease {
 // @decision(DL-032)
 const (
 	// TeaVersion is the Forgejo/Gitea CLI.
-	TeaVersion = "0.15.1"
+	TeaVersion = "0.16.0"
 	// GhVersion is the GitHub CLI.
-	GhVersion = "2.98.0"
+	GhVersion = "2.106.0"
 	// GlabVersion is the GitLab CLI.
-	GlabVersion = "1.120.0"
+	GlabVersion = "1.133.0"
 )
 
 // cliSHA256 is each CLI's release artefact's sha256 per Debian
-// architecture, from the release's own checksums file: tea's binary,
-// gh's and glab's tarball.
+// architecture, from the release's own checksums file: gh's and glab's
+// tarball, and tea's binary, which from 0.16.0 tea checksums only as
+// its .xz, so the binary's is taken from the .xz that matched.
 //
 // @decision(DL-032)
 var cliSHA256 = map[string]map[string]string{
 	"tea": {
-		"amd64": "aac99cc6e650a81ae7b5061f8c75bc0eade4509c828d97b6072e1f0a3bd24357",
-		"arm64": "0db109df6696bfe01f9203402f503404692404d4ea9c16a540ecaeecc8e6bab2",
+		"amd64": "9c142c8a0b31485eea2387031c1c404f12b7141075eb4ffbd7ced49441590636",
+		"arm64": "0e14a036322eeb1fc55e266acafeb8490e523ed99f9232034ae74861e2339879",
 	},
 	"gh": {
-		"amd64": "3b8ac6b30336802fc1a858d7c084e11cdf24ac1a761ca90b68022d7d729208de",
-		"arm64": "cf689084f3a3618f7eae4a2420d335d74626d65f5e594b9828d125d69f800d86",
+		"amd64": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
+		"arm64": "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67",
 	},
 	"glab": {
-		"amd64": "4e6c59de9f7ed2f304bf93aad01ea8f8a69584f0450ce90ad696ef81f69c69aa",
-		"arm64": "c60ebb4cb36f276714847a118845b9b4e69f46a8080c68b21ca63f158722cdea",
+		"amd64": "b17f858b8d700f1607f8ec02fe092a455da6a8dd18dac3eb6ccb09db1befd4bf",
+		"arm64": "a529fd254824b0f3f8d2350080c9b46633b67ff3e2b11455836d7a680c498b09",
 	},
 }
 
