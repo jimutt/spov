@@ -54,6 +54,10 @@ const (
 	aJobTitle          = "A's private job title"
 	// @decision(DL-160)
 	aReasoningMode = "a-private-reasoning-mode"
+	// aSkillText is the instructions a skill added to A's message.
+	//
+	// @decision(DL-212)
+	aSkillText = "A's private skill instructions"
 	// @decision(DL-194)
 	aScheduleGoal = "A's private goal that runs every day"
 	aSchedule     = "a-sched"
@@ -157,6 +161,8 @@ func (w *tenantWorld) markers() []string {
 		aConversationTitle, aJobTitle,
 		// @decision(DL-160)
 		aReasoningMode,
+		// @decision(DL-212)
+		aSkillText,
 		// @decision(DL-194)
 		aScheduleGoal,
 		w.webSessionID, w.tokenID, w.attempt,
@@ -277,6 +283,12 @@ func newTenantWorld(t *testing.T) *tenantWorld {
 		OrgID: w.run.OrgID, SessionID: w.run.ID, ConversationID: conv.ID, Source: store.SourceOpenCode, Seq: 30,
 		Name: jobs.EventInboxEnqueued, Text: aMessageText, At: recordedAt,
 		Raw: []byte(strings.Replace(realInboxFrame, "reply with ok", aMessageText, 1)),
+	})
+	// A message of A's that attached a skill. @decision(DL-212)
+	seedEvent(t, f, store.Event{
+		OrgID: w.run.OrgID, SessionID: w.run.ID, ConversationID: conv.ID, Source: store.SourceOpenCode, Seq: 31,
+		Name: jobs.EventInboxEnqueued, Text: "/review the diff", At: recordedAt,
+		Raw: []byte(strings.Replace(realSkillInboxFrame, "Read the diff, then list what is risky.", aSkillText, 1)),
 	})
 	// The reasoning modes A's sandbox listed.
 	//
@@ -597,6 +609,10 @@ func (w *tenantWorld) byRef() []route {
 		{op: "POST /api/v1/sessions/{ref}/model", refs: sess, body: map[string]string{"model": "openrouter/some-model"}},
 		// @decision(DL-160)
 		{op: "GET /api/v1/sessions/{ref}/model-variants", refs: sess},
+		// @decision(DL-209) @decision(DL-212)
+		{op: "GET /api/v1/sessions/{ref}/skills", refs: sess},
+		{op: "GET /api/v1/sessions/{ref}/messages/{message}/skills/{skill}", refs: sess,
+			ids: map[string]string{"message": realSkillMessageID, "skill": "review"}},
 		{op: "POST /api/v1/sessions/{ref}/sync-export", refs: sess},
 		{op: "POST /api/v1/sessions/{ref}/sync-archive", refs: sess},
 		{op: "POST /api/v1/sessions/{ref}/connect", refs: sess},

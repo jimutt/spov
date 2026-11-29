@@ -50,6 +50,11 @@ type MessageView struct {
 	//
 	// @decision(DL-144)
 	Report *SubagentReport `json:"report,omitempty"`
+	// Skills are the skills a person's message attached, by id and
+	// name, never their text.
+	//
+	// @decision(DL-212)
+	Skills []SkillRef `json:"skills,omitempty"`
 	// Injected says OpenCode or a plugin added this synthetic message,
 	// and what it is.
 	//
@@ -166,6 +171,7 @@ func messageViewOf(m store.Message) MessageView {
 	}
 	// @decision(DL-144)
 	v.Report = messageReport(m)
+	v.Skills = messageSkills(m)
 	// @decision(DL-180)
 	v.Injected, v.Text = messageInjected(m)
 	return v

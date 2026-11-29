@@ -63,6 +63,8 @@ var Used = []Operation{
 	{"POST", "/api/session/{sessionID}/model"},
 	// @decision(DL-159)
 	{"GET", "/api/model"},
+	// @decision(DL-209)
+	{"GET", "/api/skill"},
 	{"POST", "/api/session/{sessionID}/command"},
 	{"GET", "/api/fs/read/*"},
 	{"GET", "/api/fs/list"},

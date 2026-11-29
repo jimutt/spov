@@ -122,6 +122,12 @@ type SteerRequest struct {
 	//
 	// @decision(DL-059)
 	ID string `json:"id,omitempty" maxLength:"128" doc:"Client-minted msg_ id; also the idempotency key"`
+	// Skills are OpenCode skills the message attaches, each with where
+	// its `/id` mention sits in Text. OpenCode refuses one it does not
+	// have.
+	//
+	// @decision(DL-210)
+	Skills []SteerSkill `json:"skills,omitempty" maxItems:"5" doc:"Skills to attach, by id, with where each one's mention sits in the text"`
 }
 
 // SteeredMessage is what the sandbox admitted.
@@ -159,6 +165,11 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 	if err != nil {
 		return SteeredMessage{}, err
 	}
+	// @decision(DL-210)
+	skills, err := skillAttachments(req.Text, text, req.Skills)
+	if err != nil {
+		return SteeredMessage{}, err
+	}
 	sess, err := s.Get(ctx, p, ref)
 	if err != nil {
 		return SteeredMessage{}, err
@@ -192,7 +203,7 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 		return SteeredMessage{}, ErrTooManyMessages
 	}
 
-	body, err := json.Marshal(steerBody(id, text, delivery, after))
+	body, err := json.Marshal(steerBody(id, text, delivery, after, skills))
 	if err != nil {
 		return SteeredMessage{}, fmt.Errorf("encoding the message: %w", err)
 	}
@@ -212,7 +223,8 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 		return err
 	})
 	if err != nil {
-		return SteeredMessage{}, err
+		// @decision(DL-210)
+		return SteeredMessage{}, skillRefusal(err)
 	}
 
 	sent := SteeredMessage{ID: promptedID(answer, id), Conversation: conversation, Delivery: delivery, After: after}
@@ -232,10 +244,14 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 // prompt's metadata, never in its text; an empty after carries none.
 //
 // @decision(DL-019) @decision(DL-052)
-func steerBody(id, text, delivery, after string) map[string]any {
+func steerBody(id, text, delivery, after string, skills []map[string]any) map[string]any {
 	body := map[string]any{"text": text, "resume": true, "delivery": delivery}
 	if id != "" {
 		body["id"] = id
+	}
+	// @decision(DL-210)
+	if len(skills) > 0 {
+		body["skills"] = skills
 	}
 	if after != "" {
 		body["metadata"] = map[string]any{"spov": map[string]any{"after": after}}
@@ -628,6 +644,9 @@ func toSteerHumaError(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrJobNotSteerable):
 		return huma.Error409Conflict(err.Error())
+	// @decision(DL-210)
+	case errors.Is(err, ErrSkillNotLoaded):
+		return huma.Error502BadGateway(err.Error())
 	}
 	return toHumaError(err)
 }

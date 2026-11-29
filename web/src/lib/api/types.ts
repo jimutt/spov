@@ -840,6 +840,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/{ref}/messages/{message}/skills/{skill}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The instructions a skill added to a message */
+        get: operations["get-message-skill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/{ref}/model": {
         parameters: {
             query?: never;
@@ -902,6 +919,23 @@ export interface paths {
         put?: never;
         /** Reopen a stopped session in a new sandbox */
         post: operations["resume-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{ref}/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The skills a running session's sandbox offers, read from it now */
+        get: operations["list-skills"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1648,6 +1682,7 @@ export interface components {
             report?: components["schemas"]["SubagentReport"];
             role?: string;
             session?: string;
+            skills?: components["schemas"]["SkillRef"][] | null;
             /** @enum {string} */
             source: "opencode" | "ephemeral" | "spov";
             text?: string;
@@ -1685,6 +1720,7 @@ export interface components {
             report?: components["schemas"]["SubagentReport"];
             /** @description Who spoke: user or assistant */
             role?: string;
+            skills?: components["schemas"]["SkillRef"][] | null;
             text?: string;
         };
         MessagesOutputBody: {
@@ -2482,6 +2518,36 @@ export interface components {
             /** @description OpenCode kept only part of the command's output */
             truncated?: boolean;
         };
+        SkillList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SkillList.json
+             */
+            readonly $schema?: string;
+            skills: components["schemas"]["SkillView"][] | null;
+        };
+        SkillRef: {
+            id: string;
+            name: string;
+        };
+        SkillText: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/SkillText.json
+             */
+            readonly $schema?: string;
+            id: string;
+            name: string;
+            text: string;
+            truncated?: boolean;
+        };
+        SkillView: {
+            description?: string;
+            id: string;
+            name: string;
+        };
         SteerRequest: {
             /**
              * Format: uri
@@ -2503,8 +2569,24 @@ export interface components {
             delivery?: "steer" | "queue";
             /** @description Client-minted msg_ id; also the idempotency key */
             id?: string;
+            /** @description Skills to attach, by id, with where each one's mention sits in the text */
+            skills?: components["schemas"]["SteerSkill"][] | null;
             /** @description The message to send */
             text: string;
+        };
+        SteerSkill: {
+            /**
+             * Format: int64
+             * @description Where it ends
+             */
+            end?: number;
+            /** @description The skill's id, as the skill list gives it */
+            id: string;
+            /**
+             * Format: int64
+             * @description Where the skill's mention starts in the text as sent, in UTF-16 code units
+             */
+            start?: number;
         };
         SteeredMessage: {
             /**
@@ -7383,6 +7465,79 @@ export interface operations {
             };
         };
     };
+    "get-message-skill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id or name */
+                ref: string;
+                /** @description The message's id */
+                message: string;
+                /** @description The skill's id */
+                skill: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillText"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "switch-model": {
         parameters: {
             query?: never;
@@ -7672,6 +7827,93 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "list-skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id or name */
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

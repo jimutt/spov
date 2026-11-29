@@ -54,7 +54,7 @@ func TestIntegrationSTR1TranscriptImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	seqA := watchSeqs(ctx, t, a, id)
-	body, _ := json.Marshal(steerBody(MessageIDPrefix+"str1a", "Remember the word PINEAPPLE.", "steer", ""))
+	body, _ := json.Marshal(steerBody(MessageIDPrefix+"str1a", "Remember the word PINEAPPLE.", "steer", "", nil))
 	if _, err := sandboxPostJSON(ctx, a, promptURL(a, id), body); err != nil {
 		t.Fatalf("prompting: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestIntegrationSTR1TranscriptImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	seqB := watchSeqs(ctx, t, b, newID)
-	body, _ = json.Marshal(steerBody(MessageIDPrefix+"str1b", "Which word did I ask you to remember?", "steer", ""))
+	body, _ = json.Marshal(steerBody(MessageIDPrefix+"str1b", "Which word did I ask you to remember?", "steer", "", nil))
 	if _, err := sandboxPostJSON(ctx, b, promptURL(b, newID), body); err != nil {
 		t.Fatalf("prompting the imported conversation: %v", err)
 	}
@@ -176,7 +176,7 @@ func TestIntegrationSTR1TranscriptImport(t *testing.T) {
 	if err := setConversationModel(ctx, c, id, "probe/m"); err != nil {
 		t.Fatal(err)
 	}
-	body, _ = json.Marshal(steerBody(MessageIDPrefix+"str1c", "And now?", "steer", ""))
+	body, _ = json.Marshal(steerBody(MessageIDPrefix+"str1c", "And now?", "steer", "", nil))
 	if _, err := sandboxPostJSON(ctx, c, promptURL(c, id), body); err != nil {
 		t.Fatalf("prompting spov's import: %v", err)
 	}

@@ -214,8 +214,13 @@ func runSSK1(t *testing.T, bin string, job bool) {
 		"skills": []map[string]any{{"id": "no-such-skill"}},
 	})
 	t.Logf("RESULT a prompt attaching an unknown id -> %d %s", code, clip(string(out), 400))
-	if code != http.StatusBadRequest || !strings.Contains(string(out), "Skill not found") {
-		t.Errorf("an unknown skill id is not refused as DL-210 relays it: %d %s", code, out)
+	var refusal struct {
+		Tag   string `json:"_tag"`
+		Field string `json:"field"`
+	}
+	_ = json.Unmarshal(out, &refusal)
+	if code != http.StatusBadRequest || refusal.Tag != "InvalidRequestError" || refusal.Field != "skills" {
+		t.Errorf("an unknown skill id is not refused as readRefusal reads it (DL-210): %d %s", code, out)
 	}
 }
 

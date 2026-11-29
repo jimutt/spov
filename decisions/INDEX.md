@@ -4,8 +4,8 @@
 |----|-------|--------|-----------|------|
 | DL-212 | A message that attached a skill shows it, its instructions folded | proposed | web | skills |
 | DL-211 | The composer offers skills after a slash at the start of a message | proposed | web | skills |
-| DL-210 | A message can attach skills, relayed on the prompt route like any message | proposed | server | skills |
-| DL-209 | The skill list is a live read spov proxies when someone asks, never stored | proposed | server | skills |
+| DL-210 | A message can attach skills, relayed on the prompt route like any message | accepted | server | skills |
+| DL-209 | The skill list is a live read spov proxies when someone asks, never stored | accepted | server | skills |
 | DL-203 | Ending a session asks what a resume would bring back | accepted | web | resume, web, sessions |
 | DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |

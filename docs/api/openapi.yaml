@@ -1193,6 +1193,12 @@ components:
           type: string
         session:
           type: string
+        skills:
+          items:
+            $ref: "#/components/schemas/SkillRef"
+          type:
+            - array
+            - "null"
         source:
           enum:
             - opencode
@@ -1272,6 +1278,12 @@ components:
         role:
           description: "Who spoke: user or assistant"
           type: string
+        skills:
+          items:
+            $ref: "#/components/schemas/SkillRef"
+          type:
+            - array
+            - "null"
         text:
           type: string
       type: object
@@ -2857,6 +2869,72 @@ components:
       required:
         - command
       type: object
+    SkillList:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SkillList.json
+          format: uri
+          readOnly: true
+          type: string
+        skills:
+          items:
+            $ref: "#/components/schemas/SkillView"
+          type:
+            - array
+            - "null"
+      required:
+        - skills
+      type: object
+    SkillRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    SkillText:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/SkillText.json
+          format: uri
+          readOnly: true
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        text:
+          type: string
+        truncated:
+          type: boolean
+      required:
+        - id
+        - name
+        - text
+      type: object
+    SkillView:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
     SteerRequest:
       additionalProperties: false
       properties:
@@ -2886,6 +2964,14 @@ components:
           description: Client-minted msg_ id; also the idempotency key
           maxLength: 128
           type: string
+        skills:
+          description: Skills to attach, by id, with where each one's mention sits in the text
+          items:
+            $ref: "#/components/schemas/SteerSkill"
+          maxItems: 5
+          type:
+            - array
+            - "null"
         text:
           description: The message to send
           maxLength: 16384
@@ -2893,6 +2979,27 @@ components:
           type: string
       required:
         - text
+      type: object
+    SteerSkill:
+      additionalProperties: false
+      properties:
+        end:
+          description: Where it ends
+          format: int64
+          minimum: 1
+          type: integer
+        id:
+          description: The skill's id, as the skill list gives it
+          maxLength: 200
+          minLength: 1
+          type: string
+        start:
+          description: Where the skill's mention starts in the text as sent, in UTF-16 code units
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - id
       type: object
     SteeredMessage:
       additionalProperties: false
@@ -7122,6 +7229,77 @@ paths:
       summary: Cancel a message the session has not read yet
       tags:
         - sessions
+  /api/v1/sessions/{ref}/messages/{message}/skills/{skill}:
+    get:
+      operationId: get-message-skill
+      parameters:
+        - description: Session id or name
+          in: path
+          name: ref
+          required: true
+          schema:
+            description: Session id or name
+            type: string
+        - description: The message's id
+          in: path
+          name: message
+          required: true
+          schema:
+            description: The message's id
+            type: string
+        - description: The skill's id
+          in: path
+          name: skill
+          required: true
+          schema:
+            description: The skill's id
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillText"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearer: []
+      summary: The instructions a skill added to a message
+      tags:
+        - sessions
   /api/v1/sessions/{ref}/model:
     post:
       operationId: switch-model
@@ -7375,6 +7553,75 @@ paths:
       security:
         - bearer: []
       summary: Reopen a stopped session in a new sandbox
+      tags:
+        - sessions
+  /api/v1/sessions/{ref}/skills:
+    get:
+      operationId: list-skills
+      parameters:
+        - description: Session id or name
+          in: path
+          name: ref
+          required: true
+          schema:
+            description: Session id or name
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillList"
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Gateway
+      security:
+        - bearer: []
+      summary: The skills a running session's sandbox offers, read from it now
       tags:
         - sessions
   /api/v1/sessions/{ref}/sync-archive:
