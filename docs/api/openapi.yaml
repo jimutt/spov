@@ -476,6 +476,22 @@ components:
         - reason
         - at
       type: object
+    EndingView:
+      additionalProperties: false
+      properties:
+        kept_hours:
+          description: With a snapshot, the longest it is kept after the end, in hours
+          format: int64
+          type: integer
+        resume:
+          description: snapshot keeps the workspace as it is; transcript keeps the conversation, and a resume clones the repositories afresh
+          enum:
+            - snapshot
+            - transcript
+          type: string
+      required:
+        - resume
+      type: object
     ErrorDetail:
       additionalProperties: false
       properties:
@@ -2696,6 +2712,8 @@ components:
             - "null"
         egress:
           type: string
+        ending:
+          $ref: "#/components/schemas/EndingView"
         env:
           additionalProperties:
             type: string

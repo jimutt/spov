@@ -1252,6 +1252,18 @@ export interface components {
              */
             reason: "lifetime" | "stopped";
         };
+        EndingView: {
+            /**
+             * Format: int64
+             * @description With a snapshot, the longest it is kept after the end, in hours
+             */
+            kept_hours?: number;
+            /**
+             * @description snapshot keeps the workspace as it is; transcript keeps the conversation, and a resume clones the repositories afresh
+             * @enum {string}
+             */
+            resume: "snapshot" | "transcript";
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -2398,6 +2410,7 @@ export interface components {
             /** @description What the sandbox holds for each platform */
             credentials?: components["schemas"]["SandboxCredentialView"][] | null;
             egress?: string;
+            ending?: components["schemas"]["EndingView"];
             /** @description The environment variables set in the sandbox beside spov's own, as name to value */
             env?: {
                 [key: string]: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api/client";
-import { CANCELLABLE, cancellable, discardable, endable, ended } from "./jobcontrols";
+import { CANCELLABLE, EndQuestion, cancellable, discardable, endable, endQuestion, ended } from "./jobcontrols";
 import { KNOWN_JOB_STATES } from "./steer";
 
 describe("which job can be cancelled from the page", () => {
@@ -98,5 +98,31 @@ describe("sending the act", () => {
     await expect(
       ended(async () => ({ response: { ok: true, status: 204 } })),
     ).resolves.toBeUndefined();
+  });
+});
+
+// The question says what a resume would bring back, as the server says
+// ending this session would leave it.
+//
+// @decision(DL-203)
+describe("End session's question", () => {
+  it("promises the files back only with a snapshot, for its period", () => {
+    expect(endQuestion({ resume: "snapshot", kept_hours: 168 })).toBe(
+      "End this session? Its sandbox is stopped, and you can resume it with its files as they are for 7 days.",
+    );
+    expect(endQuestion({ resume: "snapshot", kept_hours: 24 })).toContain("for a day.");
+    expect(endQuestion({ resume: "snapshot", kept_hours: 36 })).toContain("for 36 hours.");
+    expect(endQuestion({ resume: "snapshot", kept_hours: 1 })).toContain("for an hour.");
+    expect(endQuestion({ resume: "snapshot" })).toBe(
+      "End this session? Its sandbox is stopped, and you can resume it with its files as they are.",
+    );
+  });
+
+  it("says unpushed work is lost when a resume clones afresh, or nothing can resume", () => {
+    expect(endQuestion({ resume: "transcript" })).toBe(
+      "End this session? Its sandbox is terminated. Resuming it starts from a fresh clone, so anything not pushed is lost.",
+    );
+    expect(endQuestion(undefined)).toBe(EndQuestion);
+    expect(endQuestion(null)).toBe(EndQuestion);
   });
 });
