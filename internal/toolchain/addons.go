@@ -221,7 +221,7 @@ func language(t Tool) Addon {
 var addons = append([]Addon{
 	{
 		Name:     "dotnet",
-		Default:  "10.0.401",
+		Default:  "10.0.404",
 		versions: semverish,
 		exact:    exactSemver,
 		index:    mise("dotnet"),
@@ -236,7 +236,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:    "java",
-		Default: "21.0.12+101.0.LTS",
+		Default: "21.0.13+9.0.LTS",
 		// A Temurin version: a major, or a full release with its build.
 		versions: regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(\+[0-9]+(\.[0-9]+)*(\.LTS)?)?$`),
 		exact:    regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}\+[0-9]+(\.[0-9]+)*(\.LTS)?$`),
@@ -281,7 +281,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "playwright",
-		Default:  "1.63.0",
+		Default:  "1.65.1",
 		versions: exactSemver,
 		exact:    exactSemver,
 		layer: func(s Selection) []string {
@@ -341,7 +341,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "ruby",
-		Default:  "3.4.11",
+		Default:  "3.4.13",
 		versions: semverish,
 		exact:    exactSemver,
 		index:    mise("ruby"),
@@ -354,7 +354,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "rust",
-		Default:  "1.99.0",
+		Default:  "1.100.1",
 		versions: regexp.MustCompile(`^(stable|[0-9]+\.[0-9]+(\.[0-9]+)?)$`),
 		exact:    exactSemver,
 		index:    mise("rust"),
@@ -483,7 +483,7 @@ func (s Selection) Resolve(exact string) (Selection, error) {
 }
 
 // extends reports whether exact is a release of the partial version v:
-// `22` covers `22.23.3`, `21` covers `21.0.12+101.0.LTS`, and `stable`
+// `22` covers `22.23.3`, `21` covers `21.0.13+9.0.LTS`, and `stable`
 // covers any release.
 func extends(exact, v string) bool {
 	return v == "stable" || strings.HasPrefix(exact, v+".") || strings.HasPrefix(exact, v+"+")
