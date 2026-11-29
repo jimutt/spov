@@ -2363,7 +2363,7 @@
     "name": "Nemotron 3 Ultra 550B A55B",
     "released": "2026-06-04",
     "context": 262144,
-    "output": 16384
+    "output": 128000
    },
    {
     "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -3168,7 +3168,7 @@
     "name": "GPT OSS 20B",
     "released": "2025-08-05",
     "context": 131072,
-    "output": 131072
+    "output": 65536
    },
    {
     "id": "qwen/qwen3-coder-30b-a3b-instruct",
@@ -3225,13 +3225,6 @@
     "released": "2025-07-15",
     "context": 32768,
     "output": 26214
-   },
-   {
-    "id": "moonshotai/kimi-k2",
-    "name": "Kimi K2 0711",
-    "released": "2025-07-11",
-    "context": 131072,
-    "output": 98304
    },
    {
     "id": "mistralai/mistral-small-3.2-24b-instruct",
@@ -3736,5 +3729,5 @@
    "z-ai/glm-4.5"
   ]
  },
- "as_of": "2026-11-28T00:00:00Z"
+ "as_of": "2026-11-29T00:00:00Z"
 }
