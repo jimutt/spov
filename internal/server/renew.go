@@ -202,7 +202,9 @@ func (s *Service) inUse(ctx context.Context, sess store.Session) (bool, error) {
 	// @decision(DL-021)
 	ev, err := s.deps.Store.Conversations().LastEventExcept(ctx, sess.OrgID, sess.ID, []string{MarkerGap, MarkerStopped, MarkerConversationLimit, MarkerRenewalFailed,
 		// @decision(DL-075)
-		MarkerRoutedLeftOut})
+		MarkerRoutedLeftOut,
+		// @decision(DL-205)
+		MarkerFrameSkipped})
 	switch {
 	case err == nil && ev.CreatedAt.After(since):
 		return true, nil

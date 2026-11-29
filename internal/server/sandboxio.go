@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/jimutt/spov/internal/proxy"
@@ -169,90 +168,122 @@ var errSandboxBodyTooLarge = errors.New("the sandbox's answer is too large")
 
 // readSSEFrames delivers each frame's data to fn until the stream ends,
 // fn returns false, or ctx is cancelled. Multi-line data is joined, and
-// comments are skipped. A frame over MaxLogFrameBytes is not held: the
-// rest of it is discarded as it arrives, skipped is told its start and
-// its size, and the stream goes on.
+// comments and other fields are skipped. A frame whose data is over
+// MaxLogFrameBytes is not held: the rest of it is discarded as it
+// arrives, skipped is told its start and its size, and the stream goes
+// on. A line that is not data is never held, whatever its length.
 //
 // @decision(DL-018) @decision(DL-017) @decision(DL-205)
 func readSSEFrames(ctx context.Context, body io.Reader, fn func(raw string) bool, skipped func(head []byte, size int)) error {
+	const (
+		kindNone = iota
+		kindData
+		kindBlank
+		kindOther
+	)
 	r := bufio.NewReaderSize(body, 64<<10)
-	var data []string
-	// size counts the frame's data lines; over marks a frame past the
-	// bound, of which only head is kept.
-	size, over := 0, false
+	// The frame: its data lines joined, how many, their size, and
+	// whether it went past the bound, of which only head is kept.
+	var data bytes.Buffer
+	lines, size, over := 0, 0, false
 	var head []byte
-	// line is the line being read and lineLen its length, kept even
-	// while the line itself is not.
+	// The line being read: its kind, decided by its first bytes, and,
+	// for a data line within the bound, its bytes.
 	var line []byte
-	lineLen := 0
+	kind, lineLen := kindNone, 0
 	keepHead := func(b []byte) {
 		if room := frameHeadBytes - len(head); room > 0 {
 			head = append(head, b[:min(room, len(b))]...)
 		}
 	}
+	goOver := func(b []byte) {
+		over = true
+		keepHead(data.Bytes())
+		keepHead(b)
+		data = bytes.Buffer{}
+		line = nil
+	}
 	endFrame := func() bool {
-		defer func() { data, size, over, head = nil, 0, false, nil }()
-		if over {
+		wasOver, n, h, sz := over, lines, head, size
+		var raw string
+		if !over && n > 0 {
+			raw = data.String()
+		}
+		if data.Cap() > 64<<10 {
+			data = bytes.Buffer{}
+		} else {
+			data.Reset()
+		}
+		lines, size, over, head = 0, 0, false, nil
+		switch {
+		case wasOver:
 			if skipped != nil {
-				skipped(head, size)
+				skipped(h, sz)
 			}
 			return true
-		}
-		if len(data) == 0 {
+		case n == 0:
 			return true
 		}
-		return fn(strings.Join(data, "\n"))
+		return fn(raw)
 	}
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		chunk, err := r.ReadSlice('\n')
-		lineLen += len(chunk)
-		// The line's data, less its "data: " and its newline.
-		if !over && size+lineLen-len("data: ")-1 > MaxLogFrameBytes {
-			// The frame is past its bound: keep its start, drop the rest.
-			over = true
-			for _, d := range data {
-				keepHead([]byte(d))
+		if kind == kindNone && len(chunk) > 0 {
+			switch {
+			case bytes.Equal(chunk, []byte("\n")) || bytes.Equal(chunk, []byte("\r\n")):
+				kind = kindBlank
+			case bytes.HasPrefix(chunk, []byte("data:")):
+				kind = kindData
+			default:
+				kind = kindOther
 			}
-			keepHead(bytes.TrimPrefix(line, []byte("data:")))
-			data, line = nil, nil
 		}
-		if over {
-			keepHead(chunk)
-		} else {
-			line = append(line, chunk...)
+		lineLen += len(chunk)
+		if kind == kindData {
+			switch {
+			case over:
+				keepHead(chunk)
+				size += len(chunk)
+			case size+len(line)+len(chunk) > MaxLogFrameBytes+len("data: \r\n"):
+				// Past the bound whatever its ending: drop it now.
+				goOver(append(bytes.TrimPrefix(line, []byte("data:")), chunk...))
+				size += lineLen
+			default:
+				line = append(line, chunk...)
+			}
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		done := err == nil || (errors.Is(err, io.EOF) && lineLen > 0)
-		if done {
-			text := strings.TrimRight(string(line), "\r\n")
-			blank := lineLen <= 2 && strings.TrimRight(string(chunk), "\r\n") == "" && len(text) == 0
-			if over {
-				if blank {
-					if !endFrame() {
-						return nil
-					}
-				} else {
-					size += lineLen
+		if lineLen > 0 && (err == nil || errors.Is(err, io.EOF)) {
+			switch kind {
+			case kindBlank:
+				if !endFrame() {
+					return nil
 				}
-			} else {
-				switch {
-				case strings.HasPrefix(text, ":"):
-				case strings.HasPrefix(text, "data:"):
-					size += len(text)
-					data = append(data, strings.TrimPrefix(strings.TrimPrefix(text, "data:"), " "))
-				case text == "":
-					if !endFrame() {
-						return nil
+			case kindData:
+				if !over {
+					// One "\n", then one "\r", then "data:" and one space.
+					content := bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r"))
+					content = bytes.TrimPrefix(bytes.TrimPrefix(content, []byte("data:")), []byte(" "))
+					if size+len(content) > MaxLogFrameBytes {
+						goOver(content)
+						size += len(content)
+					} else {
+						if lines > 0 {
+							data.WriteByte('\n')
+						}
+						data.Write(content)
+						size += len(content)
+						lines++
 					}
 				}
 			}
-			line, lineLen = line[:0], 0
-			// A large frame's buffer is not kept for the next one.
+			line, kind, lineLen = line[:0], kindNone, 0
+			// A large line's buffer is not kept for the next one.
 			if cap(line) > 64<<10 {
 				line = nil
 			}

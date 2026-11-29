@@ -26,6 +26,9 @@ const (
 	// MarkerFrameSkipped is the note a frame or a message too large to
 	// read leaves, once per conversation and span.
 	MarkerFrameSkipped = "spov.recorder.frame.skipped"
+	// MaxStoredFrameBytes bounds a frame once its attachments' bytes are
+	// out: what a row was built to hold. A longer one is skipped.
+	MaxStoredFrameBytes = 1 << 20
 	// frameHeadBytes is how much of a skipped frame's start is kept to
 	// name it.
 	frameHeadBytes = 4 << 10
@@ -36,9 +39,10 @@ const (
 )
 
 // stripFiles takes the bytes out of each entry of a files list that has
-// a string data and a mime: the entry keeps every other field and gains
-// the digest and the size of the bytes it held. It reports whether
-// anything changed.
+// a string data: the entry keeps every other field and gains the digest
+// and the size of the bytes it held. A digest or size the sandbox wrote
+// itself is removed from every entry, so only this function names one.
+// It reports whether anything changed.
 //
 // @decision(DL-205)
 func stripFiles(files json.RawMessage) (json.RawMessage, bool) {
@@ -52,8 +56,17 @@ func stripFiles(files json.RawMessage) (json.RawMessage, bool) {
 		if json.Unmarshal(entry, &fields) != nil {
 			continue
 		}
-		var data, mime string
-		if json.Unmarshal(fields["data"], &data) != nil || json.Unmarshal(fields["mime"], &mime) != nil || mime == "" {
+		_, forgedSHA := fields[attachmentSHAKey]
+		_, forgedSize := fields[attachmentSizeKey]
+		delete(fields, attachmentSHAKey)
+		delete(fields, attachmentSizeKey)
+		var data string
+		if json.Unmarshal(fields["data"], &data) != nil {
+			if forgedSHA || forgedSize {
+				if out, err := marshalRaw(fields); err == nil {
+					entries[i], changed = out, true
+				}
+			}
 			continue
 		}
 		delete(fields, "data")
@@ -63,7 +76,7 @@ func stripFiles(files json.RawMessage) (json.RawMessage, bool) {
 			fields[attachmentSHAKey], _ = json.Marshal(hex.EncodeToString(sum[:]))
 			fields[attachmentSizeKey], _ = json.Marshal(len(raw))
 		}
-		out, err := json.Marshal(fields)
+		out, err := marshalRaw(fields)
 		if err != nil {
 			continue
 		}
@@ -73,11 +86,23 @@ func stripFiles(files json.RawMessage) (json.RawMessage, bool) {
 	if !changed {
 		return files, false
 	}
-	out, err := json.Marshal(entries)
+	out, err := marshalRaw(entries)
 	if err != nil {
 		return files, false
 	}
 	return out, true
+}
+
+// marshalRaw encodes without escaping HTML, so the sandbox's text keeps
+// its bytes; json.Marshal would turn a "<" into "\u003c".
+func marshalRaw(v any) (json.RawMessage, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
 // stripAt replaces the files list at path inside obj, a JSON object.
@@ -102,7 +127,7 @@ func stripAt(obj json.RawMessage, path ...string) (json.RawMessage, bool) {
 		return obj, false
 	}
 	fields[path[0]] = out
-	whole, err := json.Marshal(fields)
+	whole, err := marshalRaw(fields)
 	if err != nil {
 		return obj, false
 	}
@@ -125,7 +150,8 @@ func stripFrame(raw string) string {
 }
 
 // stripMessagePage takes the attachments out of a page of stored
-// messages: each message's own files.
+// messages, each message's own files, in either shape parseMessages
+// reads: a {data} envelope or a bare list.
 //
 // @decision(DL-205)
 func stripMessagePage(body []byte) []byte {
@@ -133,12 +159,11 @@ func stripMessagePage(body []byte) []byte {
 		return body
 	}
 	var page map[string]json.RawMessage
-	if json.Unmarshal(body, &page) != nil {
-		return body
-	}
 	var msgs []json.RawMessage
-	if json.Unmarshal(page["data"], &msgs) != nil {
-		return body
+	if json.Unmarshal(body, &msgs) != nil {
+		if json.Unmarshal(body, &page) != nil || json.Unmarshal(page["data"], &msgs) != nil {
+			return body
+		}
 	}
 	changed := false
 	for i, m := range msgs {
@@ -149,8 +174,15 @@ func stripMessagePage(body []byte) []byte {
 	if !changed {
 		return body
 	}
-	page["data"], _ = json.Marshal(msgs)
-	out, err := json.Marshal(page)
+	if page == nil {
+		out, err := marshalRaw(msgs)
+		if err != nil {
+			return body
+		}
+		return out
+	}
+	page["data"], _ = marshalRaw(msgs)
+	out, err := marshalRaw(page)
 	if err != nil {
 		return body
 	}
@@ -159,7 +191,8 @@ func stripMessagePage(body []byte) []byte {
 
 // mayCarryFiles is a cheap test before a frame is parsed for files.
 func mayCarryFiles(b []byte) bool {
-	return bytes.Contains(b, []byte(`"files"`)) && bytes.Contains(b, []byte(`"data"`))
+	return bytes.Contains(b, []byte(`"files"`)) &&
+		(bytes.Contains(b, []byte(`"data"`)) || bytes.Contains(b, []byte(`"spov_`)))
 }
 
 // skippedFrame is a frame the stream reader did not hold: its type and
@@ -202,13 +235,14 @@ func skippedText(what string, size int) string {
 // @decision(DL-205)
 const missingAttachmentNote = "[an attachment spov did not keep]"
 
-// noteAttachments puts a text note in place of each attachment whose
-// bytes were taken out of a stored message, so OpenCode takes the
-// message back whole and the agent is told a file was there.
+// noteAttachments puts a text note in place of each file of a stored
+// message that has no bytes, which is every file spov stripped, so
+// OpenCode takes the message back whole and the agent is told a file
+// was there.
 //
 // @decision(DL-205) @decision(DL-089)
 func noteAttachments(raw json.RawMessage) json.RawMessage {
-	if !bytes.Contains(raw, []byte(attachmentSHAKey)) {
+	if !bytes.Contains(raw, []byte(`"files"`)) {
 		return raw
 	}
 	var msg map[string]json.RawMessage
@@ -221,20 +255,26 @@ func noteAttachments(raw json.RawMessage) json.RawMessage {
 	}
 	note, _ := json.Marshal(base64.StdEncoding.EncodeToString([]byte(missingAttachmentNote)))
 	plain, _ := json.Marshal("text/plain")
+	changed := false
 	for _, fields := range entries {
-		if _, ok := fields[attachmentSHAKey]; !ok {
+		var data string
+		if json.Unmarshal(fields["data"], &data) == nil {
 			continue
 		}
 		delete(fields, attachmentSHAKey)
 		delete(fields, attachmentSizeKey)
 		fields["data"], fields["mime"] = note, plain
+		changed = true
 	}
-	files, err := json.Marshal(entries)
+	if !changed {
+		return raw
+	}
+	files, err := marshalRaw(entries)
 	if err != nil {
 		return raw
 	}
 	msg["files"] = files
-	out, err := json.Marshal(msg)
+	out, err := marshalRaw(msg)
 	if err != nil {
 		return raw
 	}

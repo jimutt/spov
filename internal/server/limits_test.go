@@ -164,6 +164,8 @@ func TestTheDefaultLimitsAreTheDecidedValues(t *testing.T) {
 		PendingLogins: 10_000, PendingDeviceCode: 10_000, PendingPerNetwork: 500,
 		Requests: Rate{600, 100}, Creates: Rate{20, 20},
 		Streams: 20, InFlight: 32,
+		// @decision(DL-204)
+		ImageSends: 2, ImageSendsReplica: 8,
 		ReadTimeout: 30 * time.Second, BundleReadTimeout: 5 * time.Minute,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {

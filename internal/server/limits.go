@@ -111,7 +111,12 @@ type Limits struct {
 	PendingPerNetwork                int
 	Requests, Creates                Rate
 	Streams, InFlight                int
-	ReadTimeout, BundleReadTimeout   time.Duration
+	// ImageSends and ImageSendsReplica bound the sends with a large
+	// body being served, per user and on this replica; zero is none.
+	//
+	// @decision(DL-204)
+	ImageSends, ImageSendsReplica  int
+	ReadTimeout, BundleReadTimeout time.Duration
 	// Now is the limiters' clock; nil means time.Now. It is not
 	// Deps.Now, which tests pin to a fixed instant a bucket would never
 	// refill at.
@@ -134,6 +139,8 @@ func DefaultLimits() Limits {
 		Creates:           Rate{CreatesPerMinute, CreateBurst},
 		Streams:           MaxStreamsPerUser,
 		InFlight:          MaxInFlightPerUser,
+		ImageSends:        ImageSendsPerUser,
+		ImageSendsReplica: ImageSendsPerReplica,
 		ReadTimeout:       ReadTimeout,
 		BundleReadTimeout: BundleReadTimeout,
 	}
@@ -149,6 +156,7 @@ type limiter struct {
 	requests, creates        *buckets
 	logins, deviceCodes      *window
 	streams, inFlight        *counts
+	images                   *imageSends
 	trusted                  []netip.Prefix
 	warn                     func(string)
 	metrics                  *telemetry.Metrics
@@ -177,6 +185,7 @@ func newLimiter(l Limits, trusted []netip.Prefix, warn func(string), m *telemetr
 		deviceCodes: newWindow(l.PendingDeviceCode, l.PendingPerNetwork, DeviceCodeLifetime),
 		streams:     &counts{max: l.Streams, m: map[string]int{}},
 		inFlight:    &counts{max: l.InFlight, m: map[string]int{}},
+		images:      newImageSends(l.ImageSends, l.ImageSendsReplica),
 		trusted:     trusted,
 		warn:        warn,
 		metrics:     m,
@@ -344,8 +353,33 @@ func (l *limiter) perUser(next http.Handler) http.Handler {
 			return
 		}
 		defer held.release(key)
+		// A send that may carry images takes its place before its body
+		// is read. @decision(DL-204)
+		if l.imageSend(r) {
+			release, ok := l.images.take(key)
+			if !ok {
+				l.tooMany(w, r, telemetry.LimitInFlight, imageSendRetryAfter,
+					"You are sending as many messages with images at once as this server allows")
+				return
+			}
+			defer release()
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// sendRoute is the route a message, and its images, is sent on.
+const sendRoute = http.MethodPost + " /api/v1/sessions/{ref}/messages"
+
+// imageSend reports whether a request is a send whose body may hold
+// images: one larger than any other route's, or of no declared length.
+//
+// @decision(DL-204)
+func (l *limiter) imageSend(r *http.Request) bool {
+	if r.ContentLength == 0 || l.routeOf == nil || l.routeOf(r) != sendRoute {
+		return false
+	}
+	return r.ContentLength < 0 || r.ContentLength > MaxBodyBytes
 }
 
 func (l *limiter) tooMany(w http.ResponseWriter, r *http.Request, limit telemetry.RequestLimit, wait time.Duration, detail string) {

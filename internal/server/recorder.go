@@ -518,10 +518,15 @@ type capture struct {
 	// @decision(DL-058)
 	warnedNamespace bool
 	// skipNoted names the conversations, by OpenCode id, whose skipped
-	// frame or message this span has noted.
+	// frame or message this span has noted; "" stands for any the
+	// capture does not know. pageSize is the page each conversation's
+	// messages were last read in, and tooLarge the cursor of a message
+	// too large to read, which this capture does not ask for again.
 	//
 	// @decision(DL-205)
 	skipNoted map[string]bool
+	pageSize  map[string]int
+	tooLarge  map[string]string
 	// t0 is when this span opened its event stream. The gap marker is
 	// stamped with it; see markAt.
 	//
@@ -553,6 +558,8 @@ func newCapture(sess store.Session, conn Connection) *capture {
 		infoSum:    map[string][sha256.Size]byte{},
 		gapChecked: map[string]bool{},
 		skipNoted:  map[string]bool{},
+		pageSize:   map[string]int{},
+		tooLarge:   map[string]string{},
 		t0:         time.Now(),
 	}
 }
@@ -562,6 +569,10 @@ func newCapture(sess store.Session, conn Connection) *capture {
 //
 // @decision(DL-205)
 func (r *Recorder) noteSkipped(ctx context.Context, c *capture, conversation, text string) error {
+	// A frame's own id is the sandbox's to choose.
+	if _, ok := c.convs[conversation]; !ok && !c.known[conversation] {
+		conversation = ""
+	}
 	if c.skipNoted[conversation] {
 		return nil
 	}
@@ -714,7 +725,15 @@ func (r *Recorder) spanOver(ctx context.Context, sess store.Session, conn Connec
 				// The bytes leave the frame as soon as it is read.
 				//
 				// @decision(DL-205)
-				if !queue.pushItem(queued{raw: stripFrame(raw)}) {
+				stripped := stripFrame(raw)
+				item := queued{raw: stripped}
+				// Only an attachment's bytes may take a frame past what a
+				// row was built for.
+				if len(stripped) > MaxStoredFrameBytes {
+					f := skippedFrameOf([]byte(stripped[:min(len(stripped), frameHeadBytes)]), len(raw))
+					item = queued{skip: &f}
+				}
+				if !queue.pushItem(item) {
 					outran()
 					return false
 				}
@@ -1028,7 +1047,10 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 	//
 	// @decision(DL-069) @decision(DL-205)
 	cursor, size := "", MessagePageSize
-	for page := 0; ; page++ {
+	if n := c.pageSize[conv.OpenCodeID]; n > 0 {
+		size = n
+	}
+	for page := 0; ; {
 		if page == r.maxPages {
 			r.warn(fmt.Sprintf("recorder %s: read %s to its bound of %d pages; any older messages are not stored", c.sess.ID, conv.OpenCodeID, r.maxPages))
 			return nil
@@ -1041,6 +1063,11 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 		}
 		limit := r.pageBytes
 		if size == 1 {
+			// A message this capture already found too large is not
+			// downloaded again.
+			if at, ok := c.tooLarge[conv.OpenCodeID]; ok && at == cursor && cursor != "" {
+				return nil
+			}
 			limit = MaxAttachmentMessageBytes
 		}
 		body, err := r.fetchBounded(ctx, c.conn, path+query.Encode(), limit)
@@ -1051,8 +1078,10 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 			}
 			// One message past its own bound: noted, and nothing older
 			// is read this time.
+			c.tooLarge[conv.OpenCodeID] = cursor
 			return r.noteSkipped(ctx, c, conv.OpenCodeID, skippedText("a message", MaxAttachmentMessageBytes))
 		}
+		page++
 		if err != nil {
 			r.warn(fmt.Sprintf("recorder %s: read %s: %s", c.sess.ID, conv.OpenCodeID, redact.Error(err)))
 			return nil
@@ -1081,6 +1110,10 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 		if err := r.room(ctx, c); err != nil {
 			return err
 		}
+		// The size that worked starts the next read. @decision(DL-205)
+		if size < MessagePageSize {
+			c.pageSize[conv.OpenCodeID] = size
+		}
 		changed, err := r.store.Conversations().PutMessages(ctx, msgs)
 		if err != nil {
 			return fmt.Errorf("write the store: %w", err)
@@ -1093,7 +1126,10 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 		}
 		// A cursor keeps the first page's order and refuses an order
 		// beside it.
-		cursor, size = next, MessagePageSize
+		cursor = next
+		if size < MessagePageSize {
+			size = min(size*2, MessagePageSize)
+		}
 	}
 }
 

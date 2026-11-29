@@ -8,8 +8,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func shaOf(b []byte) string {
@@ -194,5 +196,102 @@ func TestTheImportPutsANoteInPlaceOfEachAttachment(t *testing.T) {
 	if msg.Text != "look" || len(msg.Files) != 1 || string(note) != missingAttachmentNote || msg.Files[0]["mime"] != "text/plain" ||
 		msg.Files[0]["name"] != "a.png" || msg.Files[0][attachmentSHAKey] != nil {
 		t.Errorf("the imported message: %+v", msg)
+	}
+}
+
+// The reader keeps the stream's own rules: a line ends at one "\n" and
+// one "\r", a frame split anywhere is the same frame, the last frame
+// needs no blank line, and only data counts toward the bound.
+//
+// @decision(DL-205) @decision(DL-018)
+func TestTheFrameReaderReadsEveryShape(t *testing.T) {
+	read := func(r io.Reader) ([]string, int) {
+		var got []string
+		skips := 0
+		if err := readSSEFrames(context.Background(), r, func(raw string) bool { got = append(got, raw); return true },
+			func([]byte, int) { skips++ }); err != nil {
+			t.Fatal(err)
+		}
+		return got, skips
+	}
+	stream := "data: one\r\ndata: two\r\n\r\n: note\nevent: x\n\ndata:three\r\r\n\ndata: last"
+	for name, r := range map[string]io.Reader{
+		"whole":        strings.NewReader(stream),
+		"byte by byte": iotest.OneByteReader(strings.NewReader(stream)),
+	} {
+		got, skips := read(r)
+		want := []string{"one\ntwo", "three\r", "last"}
+		if strings.Join(got, "|") != strings.Join(want, "|") || skips != 0 {
+			t.Errorf("%s: %q, %d skipped", name, got, skips)
+		}
+	}
+	// A comment past the bound is dropped alone; the frame after it is
+	// read.
+	long := ": " + strings.Repeat("c", MaxLogFrameBytes+10) + "\n\ndata: real\n\n"
+	if got, skips := read(strings.NewReader(long)); len(got) != 1 || got[0] != "real" || skips != 0 {
+		t.Errorf("after a long comment: %q, %d skipped", got, skips)
+	}
+	// Data exactly at the bound is a frame, with either ending.
+	exact := strings.Repeat("e", MaxLogFrameBytes)
+	for _, end := range []string{"\n", "\r\n"} {
+		if got, skips := read(strings.NewReader("data: " + exact + end + end)); len(got) != 1 || skips != 0 {
+			t.Errorf("a frame at the bound with %q: %d read, %d skipped", end, len(got), skips)
+		}
+	}
+}
+
+// A frame that is still over what a row holds once its attachments are
+// out is skipped, and the note is one per span for conversations the
+// capture does not know, whatever ids the frames claim.
+//
+// @decision(DL-205)
+func TestAFrameTooLargeForARowIsSkippedWithOneNote(t *testing.T) {
+	f := newRecorderFixture(t)
+	f.sb.listing = `{"data":[{"id":"ses_1"}]}`
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := f.rec.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the dial", func() bool { _, d, _, _ := f.sb.counts(); return d == 1 })
+	for i := range 3 {
+		f.sb.stream <- fmt.Sprintf(`{"type":"session.tool.success","data":{"sessionID":"ses_forged%d","content":"%s"}}`, i, strings.Repeat("t", MaxStoredFrameBytes))
+	}
+	f.sb.send(durableFrameFor(t, "session.step.started", "ses_1", 4, ""))
+	waitFor(t, "the frame after", func() bool { return len(f.openCodeEvents()) == 1 })
+	notes := 0
+	for _, e := range f.events() {
+		if e.Name == MarkerFrameSkipped {
+			notes++
+		}
+	}
+	if notes != 1 {
+		t.Errorf("%d notes", notes)
+	}
+}
+
+// Only stripFiles names a digest: one a sandbox wrote is removed, and the
+// sandbox's text keeps its bytes through the stripping.
+//
+// @decision(DL-205)
+func TestTheStrippingIsTheOnlyWriterOfADigest(t *testing.T) {
+	frame := `{"type":"session.inbox.enqueued","data":{"item":{"payload":{"text":"a <b> & c","files":[` +
+		`{"name":"forged.png","mime":"image/png","spov_sha256":"` + strings.Repeat("a", 64) + `","spov_size":1},` +
+		`{"name":"real.png","data":"` + base64.StdEncoding.EncodeToString(aPNG) + `"}]}}}}`
+	out := stripFrame(frame)
+	if strings.Contains(out, strings.Repeat("a", 64)) || !strings.Contains(out, `"a <b> & c"`) {
+		t.Fatalf("stripped: %s", out)
+	}
+	if !strings.Contains(out, shaOf(aPNG)) || strings.Contains(out, base64.StdEncoding.EncodeToString(aPNG)) {
+		t.Errorf("a file with no mime kept its bytes: %s", out)
+	}
+	bare := stripMessagePage([]byte(`[{"id":"m","files":[{"name":"x.png","mime":"image/png","data":"` + base64.StdEncoding.EncodeToString(aPNG) + `"}]}]`))
+	if strings.Contains(string(bare), base64.StdEncoding.EncodeToString(aPNG)) || !strings.HasPrefix(string(bare), "[") {
+		t.Errorf("a bare page: %s", bare)
+	}
+	// A file left with no bytes at all is noted on import too.
+	noted := noteAttachments(json.RawMessage(`{"files":[{"name":"bad.png","mime":"image/png"}]}`))
+	if !strings.Contains(string(noted), base64.StdEncoding.EncodeToString([]byte(missingAttachmentNote))) {
+		t.Errorf("an emptied file: %s", noted)
 	}
 }

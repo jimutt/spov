@@ -3,7 +3,6 @@ package server
 import (
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"math/big"
 	"strconv"
@@ -48,12 +47,6 @@ type SteerImage struct {
 	Data string `json:"data" minLength:"1" doc:"The file's bytes, standard base64; PNG, JPEG, GIF or WebP"`
 }
 
-// ErrTooManyImageSends is a send with images past the in-flight count,
-// the user's or the replica's. A 429.
-//
-// @decision(DL-204)
-var ErrTooManyImageSends = errors.New("server: too many messages with images are being sent at once; try again shortly")
-
 // ErrImagesOnAResume is a resume's message with images. A 422.
 //
 // @decision(DL-204)
@@ -95,8 +88,10 @@ func validImages(images []SteerImage) ([]messageImage, error) {
 		if base64.StdEncoding.DecodedLen(len(img.Data)) > MaxMessageImageBytes+2 {
 			return nil, fmt.Errorf("%w: %s is over %d MiB", ErrInvalidRequest, label, MaxMessageImageBytes>>20)
 		}
-		raw, err := base64.StdEncoding.DecodeString(img.Data)
-		if err != nil {
+		// Strict and on one line, so the caller's text is the canonical
+		// encoding and is sent as it came, with no second copy.
+		raw, err := base64.StdEncoding.Strict().DecodeString(img.Data)
+		if err != nil || strings.ContainsAny(img.Data, "\r\n") {
 			return nil, fmt.Errorf("%w: %s is not standard base64", ErrInvalidRequest, label)
 		}
 		if len(raw) > MaxMessageImageBytes {
@@ -113,7 +108,7 @@ func validImages(images []SteerImage) ([]messageImage, error) {
 		if name == "" {
 			name = "image-" + strconv.Itoa(i+1) + "." + imageExtensions[mime]
 		}
-		out = append(out, messageImage{name: name, mime: mime, data: base64.StdEncoding.EncodeToString(raw)})
+		out = append(out, messageImage{name: name, mime: mime, data: img.Data})
 	}
 	return out, nil
 }
@@ -166,29 +161,28 @@ func mintMessageID(now time.Time) string {
 }
 
 // imageSends counts the sends with images being served, per user and on
-// this replica.
+// this replica. A maximum of zero or less is no bound.
 //
 // @decision(DL-204)
 type imageSends struct {
-	mu            sync.Mutex
-	perUser       int
-	perReplica    int
-	byUser        map[string]int
-	total         int
-	retryAfterFor time.Duration
+	mu         sync.Mutex
+	perUser    int
+	perReplica int
+	byUser     map[string]int
+	total      int
 }
 
 func newImageSends(perUser, perReplica int) *imageSends {
-	return &imageSends{perUser: perUser, perReplica: perReplica, byUser: map[string]int{}, retryAfterFor: imageSendRetryAfter}
+	return &imageSends{perUser: perUser, perReplica: perReplica, byUser: map[string]int{}}
 }
 
-// take admits one send for user, or refuses with ErrTooManyImageSends.
+// take admits one send for user, or reports that it may not run now.
 // The release it returns must be called once the send is done.
-func (c *imageSends) take(user string) (func(), error) {
+func (c *imageSends) take(user string) (func(), bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.byUser[user] >= c.perUser || c.total >= c.perReplica {
-		return nil, ErrTooManyImageSends
+	if (c.perUser > 0 && c.byUser[user] >= c.perUser) || (c.perReplica > 0 && c.total >= c.perReplica) {
+		return nil, false
 	}
 	c.byUser[user]++
 	c.total++
@@ -202,5 +196,5 @@ func (c *imageSends) take(user string) (func(), error) {
 				delete(c.byUser, user)
 			}
 		})
-	}, nil
+	}, true
 }

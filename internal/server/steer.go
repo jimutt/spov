@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -220,14 +219,10 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 	if !s.messages.take(sess.ID, s.deps.Now()) {
 		return SteeredMessage{}, ErrTooManyMessages
 	}
+	// The in-flight count was taken before the body was read
+	// (limiter.imageSend). @decision(DL-204)
 	timeout := OpenTimeout
 	if len(images) > 0 {
-		// @decision(DL-204)
-		release, err := s.imageSends.take(p.UserID)
-		if err != nil {
-			return SteeredMessage{}, err
-		}
-		defer release()
 		timeout = ImagePromptTimeout
 	}
 
@@ -674,10 +669,6 @@ func toSteerHumaError(err error) error {
 		return nil
 	case errors.Is(err, ErrTooManyMessages):
 		return huma.Error429TooManyRequests(err.Error())
-	// @decision(DL-204)
-	case errors.Is(err, ErrTooManyImageSends):
-		return huma.ErrorWithHeaders(huma.Error429TooManyRequests(err.Error()),
-			http.Header{"Retry-After": []string{retryAfter(imageSendRetryAfter)}})
 	case errors.Is(err, ErrNoConversation):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrJobNotSteerable):

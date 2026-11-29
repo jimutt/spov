@@ -13,8 +13,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/danielgtaylor/huma/v2"
-
 	"github.com/jimutt/spov/internal/auth"
 	"github.com/jimutt/spov/internal/jobs"
 	"github.com/jimutt/spov/internal/store"
@@ -198,40 +196,56 @@ func TestTheSteerMarkerCountsImagesAndHoldsNothingOfThem(t *testing.T) {
 }
 
 // At most two sends with images per user and eight per replica are
-// served at once, and a refusal says when to come back.
+// served at once, counted before the body is read, and only a send
+// whose body may hold images counts.
 //
 // @decision(DL-204)
 func TestSendsWithImagesInFlightAreCapped(t *testing.T) {
 	c := newImageSends(ImageSendsPerUser, ImageSendsPerReplica)
 	var held []func()
 	for range ImageSendsPerUser {
-		release, err := c.take("u1")
-		if err != nil {
-			t.Fatal(err)
+		release, ok := c.take("u1")
+		if !ok {
+			t.Fatal("refused within the user's count")
 		}
 		held = append(held, release)
 	}
-	if _, err := c.take("u1"); !errors.Is(err, ErrTooManyImageSends) {
-		t.Fatalf("a third for one user: %v", err)
+	if _, ok := c.take("u1"); ok {
+		t.Fatal("a third for one user was admitted")
 	}
 	held[0]()
 	held[0]()
-	if _, err := c.take("u1"); err != nil {
-		t.Fatalf("after a release: %v", err)
+	if _, ok := c.take("u1"); !ok {
+		t.Fatal("refused after a release")
 	}
 	for i := range ImageSendsPerReplica - ImageSendsPerUser {
-		if _, err := c.take("user-" + string(rune('a'+i))); err != nil {
-			t.Fatal(err)
+		if _, ok := c.take("user-" + string(rune('a'+i))); !ok {
+			t.Fatal("refused within the replica's count")
 		}
 	}
-	if _, err := c.take("another"); !errors.Is(err, ErrTooManyImageSends) {
-		t.Fatalf("past the replica's eight: %v", err)
+	if _, ok := c.take("another"); ok {
+		t.Fatal("past the replica's eight was admitted")
 	}
-	herr := toSteerHumaError(ErrTooManyImageSends)
-	se, _ := errors.AsType[huma.StatusError](herr)
-	he, _ := errors.AsType[huma.HeadersError](herr)
-	if se == nil || he == nil || se.GetStatus() != http.StatusTooManyRequests || he.GetHeaders().Get("Retry-After") == "" {
-		t.Errorf("the refusal %#v", herr)
+
+	l := newLimiter(DefaultLimits(), nil, func(string) {}, nil)
+	l.routeOf = func(r *http.Request) string { return r.Method + " " + r.URL.Path }
+	req := func(method, path string, length int64) *http.Request {
+		r, _ := http.NewRequest(method, "http://x"+path, nil)
+		r.ContentLength = length
+		return r
+	}
+	for _, tc := range []struct {
+		r    *http.Request
+		want bool
+	}{
+		{req(http.MethodPost, "/api/v1/sessions/{ref}/messages", MaxBodyBytes+1), true},
+		{req(http.MethodPost, "/api/v1/sessions/{ref}/messages", -1), true},
+		{req(http.MethodPost, "/api/v1/sessions/{ref}/messages", 200), false},
+		{req(http.MethodPost, "/api/v1/sessions", MaxBodyBytes+1), false},
+	} {
+		if got := l.imageSend(tc.r); got != tc.want {
+			t.Errorf("%s %s of %d: %v", tc.r.Method, tc.r.URL.Path, tc.r.ContentLength, got)
+		}
 	}
 }
 
