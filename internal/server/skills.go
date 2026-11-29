@@ -128,13 +128,15 @@ func skillsOf(raw []byte) (SkillList, error) {
 		return SkillList{}, fmt.Errorf("%w: its answer is not a skill list", ErrSkillsUnread)
 	}
 	list := SkillList{Skills: []SkillView{}}
+	seen := map[string]bool{}
 	for _, sk := range answer.Data {
 		if len(list.Skills) == MaxSkills {
 			break
 		}
-		if !skillField(sk.ID) || !skillField(sk.Name) {
+		if !skillField(sk.ID) || !skillField(sk.Name) || seen[sk.ID] {
 			continue
 		}
+		seen[sk.ID] = true
 		list.Skills = append(list.Skills, SkillView{ID: sk.ID, Name: sk.Name, Description: clipRunes(strings.TrimSpace(sk.Description), MaxSkillDescription)})
 	}
 	return list, nil
@@ -253,11 +255,13 @@ type skillsJSON []struct {
 
 func (sk skillsJSON) refs() []SkillRef {
 	var out []SkillRef
+	seen := map[string]bool{}
 	for _, s := range sk {
 		if len(out) == MaxSkillsPerMessage {
 			break
 		}
-		if skillField(s.ID) && skillField(s.Name) {
+		if skillField(s.ID) && skillField(s.Name) && !seen[s.ID] {
+			seen[s.ID] = true
 			out = append(out, SkillRef{ID: s.ID, Name: s.Name})
 		}
 	}
