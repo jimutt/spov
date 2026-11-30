@@ -898,6 +898,43 @@ var cases = map[string]func(t *testing.T, s store.Store){
 			t.Errorf("another org set the generation: %v", err)
 		}
 	},
+	// @decision(DL-216)
+	"a session's heartbeat is its own write and moves nothing else": func(t *testing.T, s store.Store) {
+		ctx := context.Background()
+		in := session(store.NewID(t0), "org", "u1", "gamma", store.StateRunning)
+		beat := t0.Add(-time.Hour)
+		in.LastHeartbeatAt = &beat // Create ignores it.
+		if err := s.Sessions().Create(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		stale, err := s.Sessions().Get(ctx, "org", in.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stale.LastHeartbeatAt != nil {
+			t.Errorf("a new session holds a heartbeat: %v", stale.LastHeartbeatAt)
+		}
+		at := t0.Add(5 * time.Minute)
+		if err := s.Sessions().SetHeartbeat(ctx, "org", in.ID, at); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := s.Sessions().Get(ctx, "org", in.ID)
+		if got.LastHeartbeatAt == nil || !got.LastHeartbeatAt.Equal(at) {
+			t.Errorf("heartbeat = %v, want %v", got.LastHeartbeatAt, at)
+		}
+		if !got.UpdatedAt.Equal(stale.UpdatedAt) {
+			t.Errorf("a heartbeat moved updated_at from %v to %v", stale.UpdatedAt, got.UpdatedAt)
+		}
+		if err := s.Sessions().Update(ctx, stale); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Sessions().Get(ctx, "org", in.ID); got.LastHeartbeatAt == nil || !got.LastHeartbeatAt.Equal(at) {
+			t.Errorf("an update from an older copy undid the heartbeat: %v", got.LastHeartbeatAt)
+		}
+		if err := s.Sessions().SetHeartbeat(ctx, "other", in.ID, at); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("another org set the heartbeat: %v", err)
+		}
+	},
 	// @decision(DL-015)
 	"a credential lock is taken inside a transaction": func(t *testing.T, s store.Store) {
 		ctx := context.Background()

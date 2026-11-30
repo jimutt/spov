@@ -73,6 +73,12 @@ update sessions
 set opencode_grant = $3, updated_at = $4
 where id = $1 and org_id = $2;
 
+-- name: SetSessionHeartbeat :execrows
+-- @decision(DL-216)
+update sessions
+set last_heartbeat_at = $3
+where id = $1 and org_id = $2;
+
 -- name: SessionsByIDs :many
 -- @decision(DL-101)
 select * from sessions where org_id = $1 and id = any(sqlc.arg(ids)::text[]);

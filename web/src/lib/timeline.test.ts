@@ -878,6 +878,14 @@ describe("spov's own rows", () => {
     expect(noteText({ name: 'n' })).toBe('n');
   });
 
+  // @decision(DL-217)
+  test('an idle stop is a quiet line saying how long nothing happened', () => {
+    const text = 'Stopped after 30 minutes without activity.';
+    const blocks = blocksOf(buildTimeline([], [mark(1, 'spov.session.idle.stopped', text)]));
+    expect(blocks.map((b) => b.kind)).toEqual(['note']);
+    expect(noteText({ name: 'spov.session.idle.stopped', text })).toBe(text);
+  });
+
   // @decision(DL-058)
   test('and a sandbox cannot draw a note or hide a record by borrowing the name', () => {
     const forged = (name: string): Activity => ({ ...ev(1, name, '', 'x'), source: 'opencode' });

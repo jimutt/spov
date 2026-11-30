@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/jimutt/spov/internal/opencode"
@@ -28,10 +29,16 @@ type liveSession struct {
 	// Health is what the OpenCode server reported through the proxy.
 	Health opencode.Health
 	proxy  *proxy.Proxy
+	// beat sends spov the heartbeat while the session is attached.
+	//
+	// @decision(DL-216)
+	beat *heartbeat
 }
 
-// Detach stops the proxy and leaves the session running.
+// Detach stops the proxy and the heartbeat and leaves the session
+// running.
 func (s *liveSession) Detach() error {
+	s.beat.stop()
 	if s.proxy == nil {
 		return nil
 	}
@@ -55,6 +62,15 @@ func (s *liveSession) Name() string {
 //
 // @decision(DL-030)
 func (e *Env) connectSession(ctx context.Context, c *client.Client, view server.SessionView) (*liveSession, error) {
+	// The idle timeout the server applies, from its connect answer,
+	// which paces spov's heartbeat. Written by the first mint, which the
+	// proxy makes before it returns.
+	//
+	// @decision(DL-216)
+	var (
+		idleMu sync.Mutex
+		idle   time.Duration
+	)
 	connector := session.ConnectorFunc(func(ctx context.Context) (session.Connection, error) {
 		// The current client each time: an earlier mint may have
 		// replaced it. The proxy calls this from its own goroutines,
@@ -79,6 +95,9 @@ func (e *Env) connectSession(ctx context.Context, c *client.Client, view server.
 		if err != nil {
 			return session.Connection{}, err
 		}
+		idleMu.Lock()
+		idle = time.Duration(conn.IdleTimeoutSecs) * time.Second
+		idleMu.Unlock()
 		return session.Connection{
 			URL: conn.URL, Token: conn.Token, User: conn.User, Password: conn.Password,
 			IdleTimeout: time.Duration(conn.IdleTimeoutSecs) * time.Second,
@@ -100,7 +119,12 @@ func (e *Env) connectSession(ctx context.Context, c *client.Client, view server.
 		_ = prox.Close()
 		return nil, fmt.Errorf("the session is running but cannot be reached through the local proxy: %w", err)
 	}
-	return &liveSession{View: view, URL: prox.URL, Health: health, proxy: prox}, nil
+	// @decision(DL-216)
+	idleMu.Lock()
+	paced := idle
+	idleMu.Unlock()
+	beat := e.startHeartbeat(ctx, view, paced)
+	return &liveSession{View: view, URL: prox.URL, Health: health, proxy: prox, beat: beat}, nil
 }
 
 func (e *Env) startClientProxy(ctx context.Context, c session.Connector) (*proxy.Proxy, error) {

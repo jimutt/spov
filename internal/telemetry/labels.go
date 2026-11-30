@@ -84,6 +84,8 @@ const (
 	TerminationFailed  Termination = "failed"
 	// @decision(DL-101)
 	TerminationReleased Termination = "released"
+	// @decision(DL-214)
+	TerminationIdle Termination = "idle"
 )
 
 // LaunchStep is where a launch failed: one of the launcher's steps, or
@@ -125,7 +127,7 @@ var (
 	}()
 	sessionKindNames = names(KindInteractive, KindJob)
 	launchSteps      = names(StepSetup, StepTokens, StepSandbox, StepServer)
-	terminations     = names(TerminationStopped, TerminationEnded, TerminationReaped, TerminationFailed, TerminationReleased)
+	terminations     = names(TerminationStopped, TerminationEnded, TerminationReaped, TerminationFailed, TerminationReleased, TerminationIdle)
 	renewalOutcomes  = names(OutcomeRenewed, OutcomeSkipped, OutcomeFailed)
 	recoveryOutcomes = names(OutcomeRecreated, OutcomeFailed)
 

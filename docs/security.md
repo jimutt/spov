@@ -220,9 +220,9 @@ jobs make five sandboxes at once. A user who relaunches each as it ends keeps al
 five running around the clock: 5 × 24 = **120 sandbox-hours a day**. If each asks
 for the most it may, that is 4 CPUs and 16 GiB, which is 20 CPUs and 80 GiB
 continuously, or 480 core-hours a day. Multiply by the number of people on the
-allowlist. A sandbox idles out after 30 minutes by default, but a script that
-keeps talking to it does not idle, and a job never idles out, so do not count on
-that. Modal bills a sandbox for its wall-clock life, at the larger of what it requested
+allowlist. spov stops an interactive session after 30 minutes without activity
+by default, but a script that keeps sending it messages or holds a TUI attached
+is activity, and a job never idles out, so do not count on that. Modal bills a sandbox for its wall-clock life, at the larger of what it requested
 and what it used. Read the current rates at Modal; spov does not state a price.
 
 Model tokens are paid through the keys the sandbox runs with, which spov does not
@@ -284,6 +284,8 @@ Do each of these before a server is reachable by people you do not know.
    give you, and never set `SPOV_TOKENS_IN_SANDBOX`.
 5. **Protect the database and its backups.** Postgres holds sealed credentials
    and, in clear, every session's transcript and events and every job's reports.
+   An image attached to a message is not kept: the row names the file by its
+   name, type, size and SHA-256 digest, never its bytes.
    Browser session tokens and CLI tokens are stored only as hashes, so reading
    the tables does not give a working login. Give the database its own credentials
    and TLS, restrict who can read it and its backups, and size its disk. One

@@ -70,10 +70,17 @@ allowlist.
   - the job's state, time limit, verdict gate by gate, and its pull request or
     report;
   - a message box to steer it, a model switch, and answers to the agent's
-    permission questions;
+    permission questions. A `/` at the start of a message picks one of the
+    sandbox's skills to attach. The **+** button, a paste or a file dropped on
+    the page attaches up to four images (PNG, JPEG, GIF or WebP; 10 MiB each,
+    20 MiB together), with a note when the model does not take images. spov
+    keeps no copy of them: the page shows them until it is reloaded, and after
+    that a message names its files;
   - **Interrupt** to stop the current turn, **Resume** to hand a paused job
     back or reopen a stopped session, **Cancel job** and **End session**. The
-    last two act only on a second press;
+    last two act only on a second press, and End session's question says what
+    a resume would bring back. A session spov stopped for going without
+    activity ([Cost](sandbox.md#cost)) says so in its transcript;
   - what credentials and environment variables the sandbox was given.
 - **Usage**: sessions, sandbox hours and estimated sandbox cost this month.
   Model token cost is marked as not yet tracked.
@@ -176,8 +183,9 @@ which the CLI prints and the dashboard shows.
 | Session creates, job creates and session resumes per user | 20 a minute | 429 |
 | Open live views (event streams) per user | 20 | 429 on the next |
 | Requests in progress per user, streams not counted | 32 | 429 |
-| Request body | 1 MiB; 24 MiB on session create, job create and resume, which carry a sync bundle | 413 |
-| Time to send a request body | 30 s; 5 minutes on those three routes | the request fails (408 on the API) |
+| Request body | 1 MiB; 24 MiB on session create, job create and resume, which carry a sync bundle; 28 MiB on a message, which may carry images | 413 |
+| Time to send a request body | 30 s; 5 minutes on those four routes | the request fails (408 on the API) |
+| Messages with images in progress | 2 per user, 8 per replica | 429 |
 | Time to send the headers | 10 s | the connection is closed |
 | An idle keep-alive connection | closed after 2 minutes | |
 

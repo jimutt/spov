@@ -472,8 +472,13 @@ func (w *tenantWorld) snapshot() string {
 		msgs, _ := st.Conversations().ListMessages(ctx, s.OrgID, s.ID)
 		// @decision(DL-160)
 		variants, _ := st.Sessions().ModelVariants(ctx, s.OrgID, s.ID)
-		rows = append(rows, fmt.Sprintf("%s %s %s sandbox=%s events=%d messages=%d variants=%v", s.ID, s.Name, s.State, s.SandboxID,
-			len(evs), len(msgs), variants))
+		// @decision(DL-216)
+		beat := "none"
+		if s.LastHeartbeatAt != nil {
+			beat = s.LastHeartbeatAt.UTC().Format(time.RFC3339Nano)
+		}
+		rows = append(rows, fmt.Sprintf("%s %s %s sandbox=%s events=%d messages=%d variants=%v heartbeat=%s", s.ID, s.Name, s.State, s.SandboxID,
+			len(evs), len(msgs), variants, beat))
 	}
 	sort.Strings(rows)
 	out["sessions"] = rows
@@ -601,6 +606,8 @@ func (w *tenantWorld) byRef() []route {
 		{op: "POST /api/v1/sessions/{ref}/messages", refs: sess, body: map[string]string{"text": "hello from B"}},
 		{op: "DELETE /api/v1/sessions/{ref}/messages/{id}", refs: sess, ids: msg},
 		{op: "POST /api/v1/sessions/{ref}/interrupt", refs: sess, body: map[string]any{}},
+		// @decision(DL-216)
+		{op: "POST /api/v1/sessions/{ref}/heartbeat", refs: sess},
 		{op: "POST /api/v1/sessions/{ref}/permissions/{id}", refs: sess, ids: map[string]string{"id": w.askID},
 			body: map[string]string{"decision": "once"}},
 		{op: "POST /api/v1/sessions/{ref}/forms/{id}", refs: sess, ids: map[string]string{"id": w.formID},

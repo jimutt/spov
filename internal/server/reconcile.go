@@ -56,6 +56,16 @@ type Reconciler struct {
 	//
 	// @decision(DL-011)
 	Metrics *telemetry.Metrics
+	// StopIdle stops the interactive sessions that went without
+	// activity for their idle timeout, after each pass, given when this
+	// reconciler began; nil skips it.
+	//
+	// @decision(DL-214)
+	StopIdle func(ctx context.Context, since time.Time)
+	// watching is when Run began, or the first Once before it: the idle
+	// stop counts no session idle for longer, since what happened before
+	// it, while this replica recorded nothing, may not be stored yet.
+	watching time.Time
 }
 
 // orphanGrace is added to LaunchTimeout before a starting session is
@@ -93,6 +103,10 @@ func (r *Reconciler) warn(format string, args ...any) {
 // Run reconciles once immediately, then every ReconcileInterval with
 // jitter, until ctx ends.
 func (r *Reconciler) Run(ctx context.Context) {
+	// A replica that takes the lock again starts watching again.
+	//
+	// @decision(DL-214)
+	r.watching = r.now()
 	for {
 		start := r.now()
 		err := r.Once(ctx)
@@ -119,7 +133,8 @@ func (r *Reconciler) Run(ctx context.Context) {
 //   - a running sandbox the store does not know is adopted as a running
 //     session owned by the defaults;
 //   - a session left starting by a previous server is marked failed
-//     unless its sandbox is running, in which case it becomes running.
+//     unless its sandbox is running, in which case it becomes running;
+//   - an interactive session idle past its idle timeout is stopped.
 func (r *Reconciler) Once(ctx context.Context) error {
 	infos, err := r.Provider.List(ctx, map[string]string{sandbox.TagSpov: "1"})
 	if err != nil {
@@ -254,6 +269,13 @@ func (r *Reconciler) Once(ctx context.Context) error {
 		if err := r.adopt(ctx, info, now); err != nil {
 			r.warn("reconcile: adopt %s: %v", id, err)
 		}
+	}
+	// @decision(DL-214)
+	if r.StopIdle != nil {
+		if r.watching.IsZero() {
+			r.watching = now
+		}
+		r.StopIdle(ctx, r.watching)
 	}
 	return nil
 }

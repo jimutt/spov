@@ -29,8 +29,10 @@ import (
 // question: does traffic through the connect endpoint reset IdleTimeout? Three
 // sandboxes with IdleTimeout 2m run in parallel for 4½ minutes: a
 // no-traffic control, a plain request every 30 s, and a held-open SSE
-// stream. Requests count and an open stream does not, which is why the
-// proxy heartbeats (DL-030); the test fails if either changes.
+// stream. Requests count, which is why the proxy heartbeats (DL-030),
+// and the test fails if that changes. Whether an open stream counts is
+// recorded either way (DL-214): it did not when this was written, and
+// it did on 2026-11-30.
 func TestIntegrationIdleTimeoutCountsConnectTraffic(t *testing.T) {
 	const (
 		idle    = 2 * time.Minute
@@ -42,6 +44,10 @@ func TestIntegrationIdleTimeoutCountsConnectTraffic(t *testing.T) {
 		name    string
 		traffic func(ctx context.Context, t *testing.T, c *http.Client, url string, cookie *http.Cookie, password string)
 		wantDie bool
+		// either records the outcome without judging it.
+		//
+		// @decision(DL-214)
+		either bool
 	}{
 		{name: "no traffic", wantDie: true},
 		{name: "one request every 30s", traffic: func(ctx context.Context, t *testing.T, c *http.Client, url string, cookie *http.Cookie, password string) {
@@ -64,7 +70,7 @@ func TestIntegrationIdleTimeoutCountsConnectTraffic(t *testing.T) {
 				}
 			}
 		}},
-		{name: "SSE stream held open", wantDie: true, traffic: func(ctx context.Context, t *testing.T, c *http.Client, url string, cookie *http.Cookie, password string) {
+		{name: "SSE stream held open", either: true, traffic: func(ctx context.Context, t *testing.T, c *http.Client, url string, cookie *http.Cookie, password string) {
 			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/event", nil)
 			req.AddCookie(cookie)
 			req.SetBasicAuth("opencode", password)
@@ -117,6 +123,10 @@ func TestIntegrationIdleTimeoutCountsConnectTraffic(t *testing.T) {
 			stopTraffic()
 
 			switch {
+			case tc.either && died == 0:
+				t.Logf("RESULT alive after %s: this traffic shape counts as activity", observe)
+			case tc.either:
+				t.Logf("RESULT died after %s: this traffic shape does not count as activity", died)
 			case tc.wantDie && died == 0:
 				t.Errorf("still alive after %s with IdleTimeout %s: idle detection changed, so a heartbeat may no longer be needed", observe, idle)
 			case tc.wantDie:

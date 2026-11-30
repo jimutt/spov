@@ -37,6 +37,9 @@ Each record is the stored row whole. A later record for the same conversation
 or message ID replaces an earlier one, which is how a message updated at the
 end of a turn is kept without editing the file. A byte field (`raw`, `info`) is
 `{"json": ...}` when it holds compact JSON, and `{"base64": "..."}` otherwise.
+An image attached to a message is not kept: its entry in the message's or the
+event's `files` keeps the name and type, and `spov_sha256` and `spov_size` in
+place of the bytes.
 
 ## Reading it
 

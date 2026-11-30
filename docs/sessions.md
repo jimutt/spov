@@ -187,9 +187,11 @@ the `spov attach` that `spov jobs create` prints works straight away. Ctrl-C
 stops only the wait; the session or job carries on. `--timeout 10m` bounds the
 wait, and `--no-wait` fails at once instead.
 
-An attached TUI or `--web` browser keeps a sandbox alive. Nobody attached, it
-stops itself after its idle timeout (30 minutes by default). See
-[Cost](sandbox.md#cost).
+spov stops a session that goes without activity for its idle timeout (30
+minutes by default). Your messages, the agent's work and an attached TUI or
+`--web` browser all count; a dashboard tab watching it does not. If it stops
+while you are attached, the CLI says so when you quit the TUI, with the
+`spov resume` command that brings it back. See [Cost](sandbox.md#cost).
 
 ## Resuming a stopped session
 

@@ -1430,7 +1430,7 @@ func (q *Queries) GetJobSeed(ctx context.Context, arg GetJobSeedParams) ([]byte,
 }
 
 const getLiveSessionByName = `-- name: GetLiveSessionByName :one
-select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials from sessions
+select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials, last_heartbeat_at from sessions
 where org_id = $1 and name = $2 and state in ('starting', 'running')
 `
 
@@ -1463,6 +1463,7 @@ func (q *Queries) GetLiveSessionByName(ctx context.Context, arg GetLiveSessionBy
 		&i.OpencodeGrant,
 		&i.Booted,
 		&i.RoutedCredentials,
+		&i.LastHeartbeatAt,
 	)
 	return i, err
 }
@@ -1597,7 +1598,7 @@ func (q *Queries) GetScheduleByName(ctx context.Context, arg GetScheduleByNamePa
 }
 
 const getSessionByID = `-- name: GetSessionByID :one
-select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials from sessions where id = $1 and org_id = $2
+select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials, last_heartbeat_at from sessions where id = $1 and org_id = $2
 `
 
 type GetSessionByIDParams struct {
@@ -1629,12 +1630,13 @@ func (q *Queries) GetSessionByID(ctx context.Context, arg GetSessionByIDParams) 
 		&i.OpencodeGrant,
 		&i.Booted,
 		&i.RoutedCredentials,
+		&i.LastHeartbeatAt,
 	)
 	return i, err
 }
 
 const getSessionBySandbox = `-- name: GetSessionBySandbox :one
-select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials from sessions where sandbox_id = $1 and sandbox_id <> ''
+select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials, last_heartbeat_at from sessions where sandbox_id = $1 and sandbox_id <> ''
 `
 
 func (q *Queries) GetSessionBySandbox(ctx context.Context, sandboxID string) (Session, error) {
@@ -1661,6 +1663,7 @@ func (q *Queries) GetSessionBySandbox(ctx context.Context, sandboxID string) (Se
 		&i.OpencodeGrant,
 		&i.Booted,
 		&i.RoutedCredentials,
+		&i.LastHeartbeatAt,
 	)
 	return i, err
 }
@@ -2774,7 +2777,7 @@ func (q *Queries) ListLiveJobs(ctx context.Context) ([]Job, error) {
 }
 
 const listLiveSessions = `-- name: ListLiveSessions :many
-select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials from sessions where state in ('starting', 'running') order by id
+select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials, last_heartbeat_at from sessions where state in ('starting', 'running') order by id
 `
 
 func (q *Queries) ListLiveSessions(ctx context.Context) ([]Session, error) {
@@ -2807,6 +2810,7 @@ func (q *Queries) ListLiveSessions(ctx context.Context) ([]Session, error) {
 			&i.OpencodeGrant,
 			&i.Booted,
 			&i.RoutedCredentials,
+			&i.LastHeartbeatAt,
 		); err != nil {
 			return nil, err
 		}
@@ -4259,7 +4263,7 @@ func (q *Queries) SessionCancelRequested(ctx context.Context, arg SessionCancelR
 }
 
 const sessionsByIDs = `-- name: SessionsByIDs :many
-select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials from sessions where org_id = $1 and id = any($2::text[])
+select id, org_id, owner_id, name, state, sandbox_id, request, clones, landing, error, created_at, updated_at, stopped_at, cancel_requested_at, credentials, git_token_minted_at, git_token_expires_at, opencode_grant, booted, routed_credentials, last_heartbeat_at from sessions where org_id = $1 and id = any($2::text[])
 `
 
 type SessionsByIDsParams struct {
@@ -4298,6 +4302,7 @@ func (q *Queries) SessionsByIDs(ctx context.Context, arg SessionsByIDsParams) ([
 			&i.OpencodeGrant,
 			&i.Booted,
 			&i.RoutedCredentials,
+			&i.LastHeartbeatAt,
 		); err != nil {
 			return nil, err
 		}
@@ -4411,6 +4416,27 @@ func (q *Queries) SetSessionGitToken(ctx context.Context, arg SetSessionGitToken
 		arg.GitTokenExpiresAt,
 		arg.UpdatedAt,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setSessionHeartbeat = `-- name: SetSessionHeartbeat :execrows
+update sessions
+set last_heartbeat_at = $3
+where id = $1 and org_id = $2
+`
+
+type SetSessionHeartbeatParams struct {
+	ID              string
+	OrgID           string
+	LastHeartbeatAt pgtype.Timestamptz
+}
+
+// @decision(DL-216)
+func (q *Queries) SetSessionHeartbeat(ctx context.Context, arg SetSessionHeartbeatParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSessionHeartbeat, arg.ID, arg.OrgID, arg.LastHeartbeatAt)
 	if err != nil {
 		return 0, err
 	}
