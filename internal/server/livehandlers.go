@@ -231,6 +231,20 @@ func (s *Server) registerLive() {
 		return out, nil
 	})
 
+	// A time on the row, never an event: nothing draws a heartbeat.
+	//
+	// @decision(DL-216)
+	register(s.api, huma.Operation{
+		OperationID: "session-heartbeat", Method: http.MethodPost, Path: "/api/v1/sessions/{ref}/heartbeat",
+		Summary: "Say a person is reading the session in an attached client", DefaultStatus: http.StatusNoContent,
+		Tags: []string{"sessions"}, Errors: []int{http.StatusConflict, http.StatusTooManyRequests},
+	}, func(ctx context.Context, in *refInput) (*struct{}, error) {
+		if err := s.svc.Heartbeat(ctx, principal(ctx), in.Ref); err != nil {
+			return nil, toHumaError(err)
+		}
+		return nil, nil
+	})
+
 	register(s.api, huma.Operation{
 		OperationID: "session-messages", Method: http.MethodGet, Path: "/api/v1/sessions/{ref}/messages",
 		Summary: "The session's conversation so far", Tags: []string{"sessions"},

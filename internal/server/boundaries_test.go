@@ -86,6 +86,7 @@ var unscopedQueries = map[string]map[string]string{
 		"internal/server/reconcile.go":       "background: the reconciler",
 		"internal/server/recorder.go":        "background: the recorder attaches to live sessions",
 		"internal/server/renew.go":           "background: git token renewal",
+		"internal/server/idle.go":            "background: the idle stop, on the reconciler's pass (DL-214)",
 		"internal/server/metrics.go":         "background: the metrics snapshot",
 		"internal/jobs/supervisor_sweep.go":  "background: the supervisor's sweeps",
 		"internal/cli/image.go":              "operator command `spov serve image prune`, run at a terminal on the server",

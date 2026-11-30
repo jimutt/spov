@@ -212,6 +212,8 @@ const NoteMarkers = new Set<string>([
   "spov.session.model.mode.dropped",
   // @decision(DL-205)
   "spov.recorder.frame.skipped",
+  // @decision(DL-217)
+  "spov.session.idle.stopped",
 ]);
 
 /**

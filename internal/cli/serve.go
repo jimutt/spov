@@ -1154,6 +1154,8 @@ func (e *Env) newReconciler(deps server.Deps, provider sandbox.Provider, srv *se
 		MaxSessionAge: deps.Quotas.MaxSessionAge(),
 		// @decision(DL-011)
 		Metrics: deps.Metrics,
+		// @decision(DL-214)
+		StopIdle: srv.Service().StopIdleSessions,
 	}
 }
 

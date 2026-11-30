@@ -328,6 +328,15 @@ func (c *Client) DeleteSession(ctx context.Context, ref string) error {
 	return c.do(ctx, http.MethodDelete, "sessions/"+url.PathEscape(ref), nil, nil)
 }
 
+// Heartbeat tells the server a person is reading the session in an
+// attached client. A session that stopped is IsSessionStopped, with the
+// server's words for why in the error's detail.
+//
+// @decision(DL-216)
+func (c *Client) Heartbeat(ctx context.Context, ref string) error {
+	return c.do(ctx, http.MethodPost, "sessions/"+url.PathEscape(ref)+"/heartbeat", nil, nil)
+}
+
 // ListTokens lists the caller's CLI tokens.
 //
 // @decision(DL-006)

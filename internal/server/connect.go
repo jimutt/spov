@@ -154,7 +154,7 @@ func (s *Service) Connect(ctx context.Context, p auth.Principal, ref string) (Co
 	}
 	return Connection{
 		URL: conn.URL, Token: conn.Token, User: opencode.BasicAuthUser, Password: password,
-		ExpiresAt: expires, IdleTimeout: sess.Request.Sandbox.IdleTimeout, sandbox: sess.SandboxID,
+		ExpiresAt: expires, IdleTimeout: s.idleTimeoutOf(sess), sandbox: sess.SandboxID,
 	}, nil
 }
 

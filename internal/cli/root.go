@@ -229,6 +229,11 @@ type Env struct {
 	//
 	// @decision(DL-025)
 	WaitForInterrupt func(ctx context.Context) error
+	// ServerHeartbeat replaces the gap between an attached session's
+	// heartbeats to spov; zero derives it from the idle timeout.
+	//
+	// @decision(DL-216)
+	ServerHeartbeat time.Duration
 	// StartClientProxy brings up the loopback proxy fronting a session,
 	// minting through the server. Nil means the real one.
 	//

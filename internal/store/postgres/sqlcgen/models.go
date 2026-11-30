@@ -282,6 +282,7 @@ type Session struct {
 	OpencodeGrant     int32
 	Booted            []byte
 	RoutedCredentials []byte
+	LastHeartbeatAt   pgtype.Timestamptz
 }
 
 type SessionModelVariant struct {

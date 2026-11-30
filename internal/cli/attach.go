@@ -172,6 +172,10 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 			detach(env, sess)
 			return err
 		}
+		// @decision(DL-217)
+		if sayStoppedUnderTUI(ctx, env, sess) {
+			return nil
+		}
 		if opts.Sync {
 			if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
 				printReachHintMode(env, ref, opts.Sync)
@@ -190,6 +194,10 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 		printReachHintMode(env, ref, opts.Sync)
 		detach(env, sess)
 		return err
+	}
+	// @decision(DL-217)
+	if sayStoppedUnderTUI(ctx, env, sess) {
+		return nil
 	}
 
 	// @decision(DL-027)

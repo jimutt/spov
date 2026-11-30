@@ -128,7 +128,8 @@ func readFrames(ctx context.Context, r io.Reader, max int) (frames []sseFrame, e
 // with IdleTimeout 2m run in parallel for 4½ minutes: a no-traffic
 // control, a held-open log?follow=true stream, a log?follow=false poll
 // every 30 s, and a plain /api/info request every 30 s as the
-// calibration arm. It fails if any arm stops behaving as measured.
+// calibration arm. It fails if the control or a plain-request arm stops
+// behaving as measured, and records the held-open follow either way.
 func TestIntegrationLogReadingAndIdleTimeout(t *testing.T) {
 	const (
 		idle    = 2 * time.Minute
@@ -247,10 +248,16 @@ func TestIntegrationLogReadingAndIdleTimeout(t *testing.T) {
 					t.Errorf("the calibration arm died after %s: phase 0 found plain requests count as activity, so the harness is no longer measuring what it did", died)
 				}
 			case "log follow held open":
-				// Measured: a held-open follow does not count as
-				// activity, so DL-018's watcher may hold one open.
+				// Either outcome is recorded, not failed: whether a held
+				// stream counts has changed under spov before, and spov
+				// stops an idle session on its own clock (DL-214). Since
+				// 2026-11-30 it is measured to count.
+				//
+				// @decision(DL-214)
 				if died == 0 {
-					t.Errorf("a held-open follow now keeps the sandbox alive past %s: DL-018's watcher can no longer hold one open, and the relay must move to a poll slower than IdleTimeout", observe)
+					t.Logf("RESULT a held-open follow keeps the sandbox alive: only spov's idle stop ends an idle session")
+				} else {
+					t.Logf("RESULT a held-open follow does not keep the sandbox alive: Modal's idle timeout ends an idle session too")
 				}
 			case "log poll every 30s":
 				// Measured: a poll is a plain request and resets the

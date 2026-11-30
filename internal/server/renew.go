@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jimutt/spov/internal/auth"
 	"github.com/jimutt/spov/internal/credproxy"
 	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/opencode"
@@ -176,12 +175,11 @@ func (s *Service) renewalFor(id string) *renewal {
 
 // inUse reports whether anything happened in a session since its current
 // token was minted and since the last re-mint was tried: an unfinished
-// job, a stored event other than the recorder's own markers, or a
-// connect minted for someone other than the recorder. A re-mint writes
-// into the sandbox, which resets its idle clock, so an idle session is
-// never re-minted.
+// job, or an act by the rule the idle stop shares (lastAct). A
+// re-mint writes into the sandbox, which resets its idle clock, so an
+// idle session is never re-minted.
 //
-// @decision(DL-021)
+// @decision(DL-021) @decision(DL-215)
 func (s *Service) inUse(ctx context.Context, sess store.Session) (bool, error) {
 	job, err := s.deps.Store.Jobs().BySession(ctx, sess.OrgID, sess.ID)
 	switch {
@@ -199,28 +197,11 @@ func (s *Service) inUse(ctx context.Context, sess store.Session) (bool, error) {
 		since = r.attempted
 	}
 	s.mu.Unlock()
-	// @decision(DL-021)
-	ev, err := s.deps.Store.Conversations().LastEventExcept(ctx, sess.OrgID, sess.ID, []string{MarkerGap, MarkerStopped, MarkerConversationLimit, MarkerRenewalFailed,
-		// @decision(DL-075)
-		MarkerRoutedLeftOut,
-		// @decision(DL-205)
-		MarkerFrameSkipped})
-	switch {
-	case err == nil && ev.CreatedAt.After(since):
-		return true, nil
-	case err != nil && !errors.Is(err, store.ErrNotFound):
-		return false, err
-	}
-	mints, err := s.deps.Store.Mints().ListBySession(ctx, sess.OrgID, sess.ID)
+	last, err := s.lastAct(ctx, sess)
 	if err != nil {
 		return false, err
 	}
-	for _, m := range mints {
-		if m.UserID != auth.RecorderID && m.CreatedAt.After(since) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return last.After(since), nil
 }
 
 // renewGitToken mints a new token for each of the session's renewable

@@ -158,6 +158,10 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 		detach(env, sess)
 		return err
 	}
+	// @decision(DL-217)
+	if sayStoppedUnderTUI(ctx, env, sess) {
+		return nil
+	}
 	printSessionSummary(env, sess)
 	if opts.Keep {
 		printAttachHintMode(env, sess.Name(), synced)

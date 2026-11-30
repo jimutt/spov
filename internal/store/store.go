@@ -148,6 +148,12 @@ type SessionStore interface {
 	//
 	// @decision(DL-015)
 	SetOpenCodeGrant(ctx context.Context, orgID, id string, generation int) error
+	// SetHeartbeat records when an attached client last said a person
+	// is reading the session. A write of its own, as SetGitToken is, and
+	// one that leaves UpdatedAt alone, so nothing a listing draws moves.
+	//
+	// @decision(DL-216)
+	SetHeartbeat(ctx context.Context, orgID, id string, at time.Time) error
 	// SetProxyCA keeps the session's proxy CA, sealed by the caller, so a
 	// recreated sidecar can reuse it; a second write replaces the first,
 	// and MarkStopped deletes it. ProxyCA reads it back, or ErrNotFound.
@@ -296,6 +302,12 @@ type Session struct {
 	//
 	// @decision(DL-015)
 	OpenCodeGrant int
+	// LastHeartbeatAt is when an attached CLI last sent its heartbeat,
+	// or nil. Written only by SetHeartbeat; Update keeps the stored
+	// value.
+	//
+	// @decision(DL-216)
+	LastHeartbeatAt *time.Time
 	// Booted is the image the sandbox was created from and the add-ons
 	// it installs. Written by the launch, with Clones.
 	//

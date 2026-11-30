@@ -381,6 +381,25 @@ func (p pgSessions) SetGitToken(ctx context.Context, orgID, id string, minted, e
 	return nil
 }
 
+// SetHeartbeat records an attached client's heartbeat. updated_at is
+// left alone.
+//
+// @decision(DL-216)
+func (p pgSessions) SetHeartbeat(ctx context.Context, orgID, id string, at time.Time) error {
+	n, err := p.s.q.SetSessionHeartbeat(ctx, sqlcgen.SetSessionHeartbeatParams{
+		ID:              id,
+		OrgID:           orgID,
+		LastHeartbeatAt: ts(at),
+	})
+	if err != nil {
+		return mapErr("set session heartbeat", err)
+	}
+	if n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // SetOpenCodeGrant records which OpenCode Console grant generation the
 // session holds. Update leaves the column alone.
 //

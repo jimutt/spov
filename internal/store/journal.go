@@ -680,7 +680,11 @@ type sessionRecord struct {
 	GitTokenMintedAt  *time.Time                `json:"git_token_minted_at,omitempty"`
 	GitTokenExpiresAt *time.Time                `json:"git_token_expires_at,omitempty"`
 	OpenCodeGrant     int                       `json:"opencode_grant,omitempty"`
-	Booted            BootedImage               `json:"booted"`
+	// Optional, so a journal written before it reads as no heartbeat.
+	//
+	// @decision(DL-216)
+	LastHeartbeatAt *time.Time  `json:"last_heartbeat_at,omitempty"`
+	Booted          BootedImage `json:"booted"`
 }
 
 // sessionRecordOf and session convert, which needs the record to have

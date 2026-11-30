@@ -66,6 +66,8 @@ func sessionFromRow(r sqlcgen.Session) (store.Session, error) {
 		GitTokenMintedAt:  goTimePtr(r.GitTokenMintedAt),
 		GitTokenExpiresAt: goTimePtr(r.GitTokenExpiresAt),
 		OpenCodeGrant:     int(r.OpencodeGrant),
+		// @decision(DL-216)
+		LastHeartbeatAt: goTimePtr(r.LastHeartbeatAt),
 	}
 	if len(r.Request) > 0 {
 		if err := json.Unmarshal(r.Request, &s.Request); err != nil {

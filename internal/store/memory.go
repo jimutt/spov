@@ -404,6 +404,8 @@ func (s memSessions) Create(_ context.Context, sess Session) error {
 	// @decision(DL-021)
 	sess.GitTokenMintedAt, sess.GitTokenExpiresAt = nil, nil
 	sess.OpenCodeGrant = 0
+	// @decision(DL-216)
+	sess.LastHeartbeatAt = nil
 	s.m.sessions[sess.ID] = copySession(sess)
 	s.m.emitRow(sess.ID)
 	return nil
@@ -534,6 +536,8 @@ func (s memSessions) Update(_ context.Context, sess Session) error {
 	sess.GitTokenMintedAt, sess.GitTokenExpiresAt = cur.GitTokenMintedAt, cur.GitTokenExpiresAt
 	// @decision(DL-015)
 	sess.OpenCodeGrant = cur.OpenCodeGrant
+	// @decision(DL-216)
+	sess.LastHeartbeatAt = cur.LastHeartbeatAt
 	s.m.sessions[sess.ID] = copySession(sess)
 	s.m.emitRow(sess.ID)
 	return nil
@@ -627,6 +631,23 @@ func (s memSessions) SetOpenCodeGrant(_ context.Context, orgID, id string, gener
 	}
 	cur.OpenCodeGrant = generation
 	cur.UpdatedAt = s.m.now()
+	s.m.sessions[id] = cur
+	s.m.emitRow(id)
+	return nil
+}
+
+// SetHeartbeat records an attached client's heartbeat. UpdatedAt is
+// left alone.
+//
+// @decision(DL-216)
+func (s memSessions) SetHeartbeat(_ context.Context, orgID, id string, at time.Time) error {
+	defer s.m.lock()()
+	cur, ok := s.m.sessions[id]
+	if !ok || cur.OrgID != orgID {
+		return ErrNotFound
+	}
+	t := at
+	cur.LastHeartbeatAt = &t
 	s.m.sessions[id] = cur
 	s.m.emitRow(id)
 	return nil
@@ -761,6 +782,11 @@ func copySession(s Session) Session {
 	if s.GitTokenExpiresAt != nil {
 		t := *s.GitTokenExpiresAt
 		s.GitTokenExpiresAt = &t
+	}
+	// @decision(DL-216)
+	if s.LastHeartbeatAt != nil {
+		t := *s.LastHeartbeatAt
+		s.LastHeartbeatAt = &t
 	}
 	return s
 }

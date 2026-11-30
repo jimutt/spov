@@ -339,6 +339,10 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 			detach(env, sess)
 			return err
 		}
+		// @decision(DL-217)
+		if sayStoppedUnderTUI(ctx, env, sess) {
+			return nil
+		}
 		if opts.Keep {
 			printAttachHintMode(env, name, syncMode)
 			detach(env, sess)
@@ -378,6 +382,10 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		printAttachHintMode(env, name, syncMode)
 		detach(env, sess)
 		return err
+	}
+	// @decision(DL-217)
+	if sayStoppedUnderTUI(ctx, env, sess) {
+		return nil
 	}
 
 	// Printed after the TUI exits rather than before it starts: this is
