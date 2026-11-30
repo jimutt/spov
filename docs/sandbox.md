@@ -180,12 +180,14 @@ spov therefore:
   `--keep`;
 - ends a job's sandbox when the job finishes, and bounds its unattended time;
 - caps `timeout` at 12 hours and defaults it to 4;
-- sets an idle timeout (30 minutes by default) as the safety net for an
-  interactive session nobody is attached to. An attached TUI or `--web`
-  browser keeps a sandbox alive, because the CLI's proxy pings it. The
-  dashboard does not. A job is not idled out: its idle timeout equals its
-  sandbox timeout, so it ends when it delivers, reaches its time limit or is
-  cancelled;
+- stops an interactive session that goes without activity for its idle
+  timeout (30 minutes by default). A message or answer you send, the agent's
+  work, and an attached TUI or `--web` browser all count, since the CLI tells
+  spov someone is reading. A dashboard tab left open on the session does not.
+  The stop is the ordinary one, so the session can be resumed (from its
+  snapshot where it keeps one), and its transcript says why it stopped. A job
+  is not idled out: its idle timeout equals its sandbox timeout, so it ends
+  when it delivers, reaches its time limit or is cancelled;
 - shows each sandbox's age in `spov ls`, and an estimated cost at launch and
   in the dashboard.
 
