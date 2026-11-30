@@ -668,7 +668,7 @@ func TestTheRecordSurvivesACancelledRequest(t *testing.T) {
 	// itself and would be measuring the transport.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	f.svc.recordSteer(ctx, f.p, f.sess, SteeredMessage{ID: "msg_mine", Delivery: DeliverySteer})
+	f.svc.recordSteer(ctx, f.p, f.sess, SteeredMessage{ID: "msg_mine", Delivery: DeliverySteer}, 0)
 
 	evs, err := real.Conversations().ListEvents(
 		context.Background(), f.sess.OrgID, f.sess.ID, 0, 100)

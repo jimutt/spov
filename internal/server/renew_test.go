@@ -222,6 +222,8 @@ func TestAnIdleSessionIsNeverReminted(t *testing.T) {
 
 	// The recorder's own markers and its own connects are not activity.
 	f.act(MarkerGap, store.SourceSpov)
+	// @decision(DL-205)
+	f.act(MarkerFrameSkipped, store.SourceSpov)
 	if err := f.store.Mints().Create(context.Background(), store.Mint{
 		ID: store.NewID(time.Now()), OrgID: auth.LocalID, SessionID: f.id, UserID: auth.RecorderID,
 		Port: 4096, ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),

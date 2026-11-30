@@ -1044,7 +1044,7 @@ func TestAFloodDuringCatchUpIsABreak(t *testing.T) {
 		t.Fatal("a frame past the bound was accepted")
 	}
 	q.close(nil)
-	if raw, ok, _ := q.next(context.Background()); !ok || raw != big {
+	if item, ok, _ := q.next(context.Background()); !ok || item.raw != big {
 		t.Error("the queued frame was lost")
 	}
 	if _, ok, err := q.next(context.Background()); ok || err != nil {

@@ -8,9 +8,9 @@
 | DL-209 | The skill list is a live read spov proxies when someone asks, never stored | accepted | server | skills |
 | DL-208 | The composer is one rounded container at every width, with its toolbar always shown from md | proposed | web | image-attachments, web, composer |
 | DL-207 | The composer attaches images through a small round plus beside the model chip, by paste and by drop, and warns when the model may not read them | proposed | web | image-attachments, web, composer, phone |
-| DL-206 | A message's attachments are served from the store by hash and drawn beside it, outside the Markdown renderer | proposed | web | image-attachments, web, security |
-| DL-205 | The recorder reads frames and message pages that carry attachments, and stores each attachment's bytes once, apart from the rows | proposed | server | image-attachments, recorder, storage, limits |
-| DL-204 | A message may carry images, sent to OpenCode as data: URLs in the prompt's files | proposed | server | image-attachments, steering, messages, limits |
+| DL-206 | A message names its attachments, and the page shows the images it sent while it is open and a chip otherwise | proposed | web | image-attachments, web, security |
+| DL-205 | The recorder reads frames and message pages that carry attachments, and keeps none of their bytes | accepted | server | image-attachments, recorder, limits |
+| DL-204 | A message may carry images, sent to OpenCode as data: URLs in the prompt's files | accepted | server | image-attachments, steering, messages, limits |
 | DL-203 | Ending a session asks what a resume would bring back | accepted | web | resume, web, sessions |
 | DL-202 | The browser's job form offers the pull-request policy on a pr job | accepted | web | pull-request, jobs, web |
 | DL-201 | spov update settles its local server before the swap, and asks before replacing one with live sessions | accepted | cli | self-update |

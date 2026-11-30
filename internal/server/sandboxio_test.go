@@ -182,7 +182,7 @@ func TestTheFrameReaderParsesARealisticStream(t *testing.T) {
 			texts = append(texts, ev.Text)
 		}
 		return true
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestTheFrameReaderParsesARealisticStream(t *testing.T) {
 }
 
 // A caller that stops reading stops the parser, and a frame past the
-// limit is an error rather than an unbounded buffer.
+// limit is skipped rather than held in an unbounded buffer.
 //
 // @decision(DL-018)
 func TestTheFrameReaderStopsAndIsBounded(t *testing.T) {
@@ -201,16 +201,20 @@ func TestTheFrameReaderStopsAndIsBounded(t *testing.T) {
 	if err := readSSEFrames(context.Background(), strings.NewReader(stream), func(string) bool {
 		seen++
 		return false
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if seen != 1 {
 		t.Errorf("read %d frames after asking to stop at one", seen)
 	}
 
-	huge := "data: " + strings.Repeat("x", MaxLogFrameBytes+1) + "\n\n"
-	if err := readSSEFrames(context.Background(), strings.NewReader(huge), func(string) bool { return true }); err == nil {
-		t.Error("an oversized frame was accepted")
+	// A frame past the limit is never held whole: it is skipped and
+	// the stream goes on. @decision(DL-205)
+	huge := "data: " + strings.Repeat("x", MaxLogFrameBytes+1) + "\n\n" + "data: {\"n\":3}\n\n"
+	var delivered, skipped int
+	if err := readSSEFrames(context.Background(), strings.NewReader(huge), func(string) bool { delivered++; return true },
+		func([]byte, int) { skipped++ }); err != nil || delivered != 1 || skipped != 1 {
+		t.Errorf("an oversized frame: %v, %d delivered, %d skipped", err, delivered, skipped)
 	}
 }
 

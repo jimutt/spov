@@ -616,7 +616,7 @@ func boundedReader(ctx context.Context, t *testing.T, conn Connection) *boundedR
 			b.frames++
 			b.mu.Unlock()
 			return true
-		})
+		}, nil)
 		b.mu.Lock()
 		b.err, b.done = err, true
 		b.mu.Unlock()

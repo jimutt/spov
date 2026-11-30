@@ -105,8 +105,11 @@ type SteerRequest struct {
 	// the session's oldest: the person's own, since anything later is
 	// the agent's own or a race stray.
 	Conversation string `json:"conversation,omitempty" doc:"OpenCode conversation id; omitted, the session's oldest"`
-	// Text is what the person typed.
-	Text string `json:"text" minLength:"1" maxLength:"16384" doc:"The message to send"`
+	// Text is what the person typed. It may be empty when the message
+	// carries an image.
+	//
+	// @decision(DL-204)
+	Text string `json:"text,omitempty" maxLength:"16384" doc:"The message to send; may be empty or left out when images are attached"`
 	// Delivery is steer or queue; omitted means steer.
 	//
 	// @decision(DL-019)
@@ -128,6 +131,11 @@ type SteerRequest struct {
 	//
 	// @decision(DL-210)
 	Skills []SteerSkill `json:"skills,omitempty" maxItems:"5" doc:"Skills to attach, by id, with where each one's mention sits in the text"`
+	// Images are what the person attached, sent to OpenCode as the
+	// prompt's files.
+	//
+	// @decision(DL-204)
+	Images []SteerImage `json:"images,omitempty" maxItems:"4" doc:"Images to attach: PNG, JPEG, GIF or WebP, at most 4, each at most 10 MiB and together at most 20 MiB"`
 }
 
 // SteeredMessage is what the sandbox admitted.
@@ -170,6 +178,15 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 	if err != nil {
 		return SteeredMessage{}, err
 	}
+	// The answer to a send with images echoes them, past what is read
+	// of it, so the id is always spov's own. @decision(DL-204)
+	images, err := validImages(req.Images)
+	if err != nil {
+		return SteeredMessage{}, err
+	}
+	if len(images) > 0 && id == "" {
+		id = mintMessageID(s.deps.Now())
+	}
 	sess, err := s.Get(ctx, p, ref)
 	if err != nil {
 		return SteeredMessage{}, err
@@ -202,8 +219,18 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 	if !s.messages.take(sess.ID, s.deps.Now()) {
 		return SteeredMessage{}, ErrTooManyMessages
 	}
+	// The in-flight count was taken before the body was read
+	// (limiter.imageSend). @decision(DL-204)
+	timeout := OpenTimeout
+	if len(images) > 0 {
+		timeout = ImagePromptTimeout
+	}
 
-	body, err := json.Marshal(steerBody(id, text, delivery, after, skills))
+	prompt := steerBody(id, text, delivery, after, skills)
+	if len(images) > 0 {
+		prompt["files"] = imageFiles(images)
+	}
+	body, err := json.Marshal(prompt)
 	if err != nil {
 		return SteeredMessage{}, fmt.Errorf("encoding the message: %w", err)
 	}
@@ -218,7 +245,7 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 			}
 			conversation = id
 		}
-		out, err := sandboxPostJSON(ctx, conn, promptURL(conn, conversation), body)
+		out, err := sandboxPostJSONWithin(ctx, conn, promptURL(conn, conversation), body, timeout)
 		answer = out
 		return err
 	})
@@ -228,7 +255,7 @@ func (s *Service) Steer(ctx context.Context, p auth.Principal, ref string, req S
 	}
 
 	sent := SteeredMessage{ID: promptedID(answer, id), Conversation: conversation, Delivery: delivery, After: after}
-	s.recordSteer(ctx, p, sess, sent)
+	s.recordSteer(ctx, p, sess, sent, len(images))
 	// Nudge the recorder now rather than at its next poll. Best-effort and
 	// non-blocking; the poll remains the mechanism.
 	//
@@ -294,8 +321,9 @@ func promptedID(answer []byte, minted string) string {
 func validSteer(req SteerRequest) (text, delivery, after, id string, err error) {
 	text = strings.TrimSpace(req.Text)
 	switch {
-	case text == "":
-		return "", "", "", "", fmt.Errorf("%w: a message needs some text", ErrInvalidRequest)
+	// @decision(DL-204)
+	case text == "" && len(req.Images) == 0:
+		return "", "", "", "", fmt.Errorf("%w: a message needs some text or an image", ErrInvalidRequest)
 	// Measured on the trimmed text, which is what is sent.
 	case len(text) > MaxMessageBytes:
 		return "", "", "", "", fmt.Errorf("%w: the message is %d bytes; the limit is %d",
@@ -520,7 +548,7 @@ func (k *keyedLocks) lock(id string) func() {
 // warns: failing a delivered message would invite a duplicate retry.
 //
 // @decision(DL-019)
-func (s *Service) recordSteer(ctx context.Context, p auth.Principal, sess store.Session, sent SteeredMessage) {
+func (s *Service) recordSteer(ctx context.Context, p auth.Principal, sess store.Session, sent SteeredMessage, images int) {
 	// Detached, so a caller hanging up after the send cannot skip the record.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), SandboxReadTimeout)
 	defer cancel()
@@ -538,7 +566,8 @@ func (s *Service) recordSteer(ctx context.Context, p auth.Principal, sess store.
 		note += ": " + sent.ID
 	}
 	// @decision(DL-131)
-	raw, err := json.Marshal(jobs.SteerRecord{Message: sent.ID, Delivery: sent.Delivery, After: sent.After})
+	// @decision(DL-204): the count of images, never their bytes or names.
+	raw, err := json.Marshal(jobs.SteerRecord{Message: sent.ID, Delivery: sent.Delivery, After: sent.After, Images: images})
 	if err != nil {
 		raw = nil
 	}

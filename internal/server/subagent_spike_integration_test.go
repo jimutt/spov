@@ -332,7 +332,7 @@ func captureFrames(ctx context.Context, t *testing.T, conn Connection) *captured
 			c.all = append(c.all, capturedFrame{At: time.Since(c.start).Seconds(), Name: name, Session: find(frame, sessionKeys), Raw: json.RawMessage(raw)})
 			c.mu.Unlock()
 			return true
-		})
+		}, nil)
 	}()
 	return c
 }

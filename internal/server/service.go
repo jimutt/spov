@@ -126,7 +126,8 @@ func newService(deps Deps) *Service {
 		repos:     newRepoCache(deps.Now),
 		passwords: newPasswordCache(DefaultPasswordCacheSize),
 		conns:     newConnCache(DefaultConnectionCacheSize),
-		messages:  newMessageLimiter(MessagesPerMinute)}
+		messages:  newMessageLimiter(MessagesPerMinute),
+	}
 }
 
 // Create records a session and starts its launch in the background. It

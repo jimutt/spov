@@ -363,7 +363,13 @@ func sandboxPost(ctx context.Context, conn Connection, url string, body []byte) 
 //
 // @decision(DL-045) @decision(DL-046)
 func sandboxPostJSON(ctx context.Context, conn Connection, url string, body []byte) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, OpenTimeout)
+	return sandboxPostJSONWithin(ctx, conn, url, body, OpenTimeout)
+}
+
+// sandboxPostJSONWithin is sandboxPostJSON with its own timeout, for a
+// send whose body is large. @decision(DL-204)
+func sandboxPostJSONWithin(ctx context.Context, conn Connection, url string, body []byte, timeout time.Duration) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
@@ -377,7 +383,7 @@ func sandboxPostJSON(ctx context.Context, conn Connection, url string, body []by
 	// them: they are the one way this credential could be carried to a
 	// host it was not minted for.
 	client := &http.Client{
-		Timeout:       OpenTimeout,
+		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	resp, err := client.Do(req)

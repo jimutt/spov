@@ -105,6 +105,11 @@ type LogEvent struct {
 	//
 	// @decision(DL-212)
 	Skills []SkillRef `json:"skills,omitempty"`
+	// Attachments name the files an inbox item carried, on its enqueue
+	// frame, never their bytes.
+	//
+	// @decision(DL-206)
+	Attachments []AttachmentRef `json:"attachments,omitempty"`
 	// Injected says a synthetic item or frame was added by OpenCode or a
 	// plugin, never by spov, and what it is; its Text is then what the
 	// page draws.
@@ -175,6 +180,8 @@ func (s *Server) registerLive() {
 		OperationID: "send-message", Method: http.MethodPost, Path: "/api/v1/sessions/{ref}/messages",
 		Summary: "Send a message into a running session", DefaultStatus: http.StatusAccepted,
 		Tags: []string{"sessions"}, Errors: []int{http.StatusConflict, http.StatusTooManyRequests},
+		// @decision(DL-204)
+		MaxBodyBytes: MaxMessageBodyBytes,
 	}, func(ctx context.Context, in *steerInput) (*steerOutput, error) {
 		sent, err := s.svc.Steer(ctx, principal(ctx), in.Ref, in.Body)
 		if err != nil {
@@ -335,11 +342,13 @@ func (s *Server) logEvent(ctx context.Context, names *conversationNames, ev stor
 		Child:    storedChild(ev),
 		Report:   storedReport(ev, role),
 		Skills:   storedSkills(ev, role),
-		Injected: injected,
-		Ask:      storedAsk(ev),
-		Model:    storedModel(ev),
-		At:       ev.At,
-		Pos:      ev.Pos,
+		// @decision(DL-206)
+		Attachments: storedAttachments(ev),
+		Injected:    injected,
+		Ask:         storedAsk(ev),
+		Model:       storedModel(ev),
+		At:          ev.At,
+		Pos:         ev.Pos,
 	}
 }
 

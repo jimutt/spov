@@ -1116,6 +1116,13 @@ export interface components {
             resources?: string[] | null;
             title?: string;
         };
+        AttachmentRef: {
+            mime: string;
+            name: string;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+        };
         CancelledMessage: {
             /**
              * Format: uri
@@ -1669,6 +1676,7 @@ export interface components {
             ask?: components["schemas"]["AskEvent"];
             /** Format: date-time */
             at: string;
+            attachments?: components["schemas"]["AttachmentRef"][] | null;
             call?: string;
             child?: string;
             delivery?: string;
@@ -1715,6 +1723,7 @@ export interface components {
         MessageView: {
             /** Format: date-time */
             at?: string;
+            attachments?: components["schemas"]["AttachmentRef"][] | null;
             id?: string;
             injected?: components["schemas"]["Injected"];
             report?: components["schemas"]["SubagentReport"];
@@ -1738,6 +1747,7 @@ export interface components {
         ModelProviderView: {
             beta?: string[] | null;
             have_key: boolean;
+            image_input?: string[] | null;
             key_env: string;
             models: string[] | null;
             name: string;
@@ -2548,6 +2558,12 @@ export interface components {
             id: string;
             name: string;
         };
+        SteerImage: {
+            /** @description The file's bytes, standard base64; PNG, JPEG, GIF or WebP */
+            data: string;
+            /** @description The file's name; omitted, the server names it */
+            name?: string;
+        };
         SteerRequest: {
             /**
              * Format: uri
@@ -2569,10 +2585,12 @@ export interface components {
             delivery?: "steer" | "queue";
             /** @description Client-minted msg_ id; also the idempotency key */
             id?: string;
+            /** @description Images to attach: PNG, JPEG, GIF or WebP, at most 4, each at most 10 MiB and together at most 20 MiB */
+            images?: components["schemas"]["SteerImage"][] | null;
             /** @description Skills to attach, by id, with where each one's mention sits in the text */
             skills?: components["schemas"]["SteerSkill"][] | null;
-            /** @description The message to send */
-            text: string;
+            /** @description The message to send; may be empty or left out when images are attached */
+            text?: string;
         };
         SteerSkill: {
             /**

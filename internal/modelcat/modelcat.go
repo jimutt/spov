@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,6 +40,10 @@ type Model struct {
 	Beta     bool   `json:"beta,omitempty"`
 	Context  int    `json:"context,omitempty"`
 	Output   int    `json:"output,omitempty"`
+	// Image says models.dev lists image among the model's inputs.
+	//
+	// @decision(DL-207)
+	Image bool `json:"image,omitempty"`
 }
 
 // List is the models of every provider spov carries, newest first, and
@@ -208,6 +213,7 @@ func Parse(raw []byte) (List, error) {
 			out.Providers[p.ID] = append(out.Providers[p.ID], Model{
 				ID: id, Name: clip(m.Name, maxNameBytes), Released: released, Beta: m.Status == "beta",
 				Context: max(m.Limit.Context, 0), Output: max(m.Limit.Output, 0),
+				Image: slices.Contains(m.Modalities.Input, "image"),
 			})
 		}
 	}

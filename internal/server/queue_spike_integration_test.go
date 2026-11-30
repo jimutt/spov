@@ -536,7 +536,7 @@ func followRawFrames(ctx context.Context, t *testing.T, conn Connection) *rawFra
 			p.all = append(p.all, rawFrame{at: time.Now(), name: name, session: session, durable: isDurable(frame), detail: detail})
 			p.mu.Unlock()
 			return true
-		})
+		}, nil)
 	}()
 	return p
 }
@@ -1155,7 +1155,7 @@ func followRawFramesAll(ctx context.Context, t *testing.T, conn Connection) *raw
 			p.all = append(p.all, rawFrame{at: time.Now(), name: name, session: session, durable: isDurable(frame), detail: detail})
 			p.mu.Unlock()
 			return true
-		})
+		}, nil)
 	}()
 	return p
 }

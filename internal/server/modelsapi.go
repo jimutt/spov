@@ -44,6 +44,11 @@ type ModelProviderView struct {
 	//
 	// @decision(DL-187)
 	Variants map[string][]string `json:"variants,omitempty"`
+	// ImageInput are the references among Models that models.dev lists
+	// as taking image input.
+	//
+	// @decision(DL-207)
+	ImageInput []string `json:"image_input,omitempty"`
 }
 
 // CatalogueView says where the model list came from.
@@ -98,13 +103,17 @@ func (s *Server) registerModels() {
 		for _, provider := range prep.Catalogue() {
 			models := list.Providers[provider.ID]
 			refs := make([]string, 0, len(models))
-			var beta []string
+			var beta, images []string
 			var variants map[string][]string
 			for _, m := range models {
 				ref := provider.Ref(m.ID)
 				refs = append(refs, ref)
 				if m.Beta {
 					beta = append(beta, ref)
+				}
+				// @decision(DL-207)
+				if m.Image {
+					images = append(images, ref)
 				}
 				if v := modes(ref); len(v) > 0 {
 					if variants == nil {
@@ -114,14 +123,15 @@ func (s *Server) registerModels() {
 				}
 			}
 			out.Body.Providers = append(out.Body.Providers, ModelProviderView{
-				Provider: provider.ID,
-				Name:     provider.Name,
-				KeyEnv:   provider.KeyEnv,
-				HaveKey:  held[provider.KeyEnv],
-				SignIn:   s.svc.signInFor(provider.KeyEnv),
-				Models:   refs,
-				Beta:     beta,
-				Variants: variants,
+				Provider:   provider.ID,
+				Name:       provider.Name,
+				KeyEnv:     provider.KeyEnv,
+				HaveKey:    held[provider.KeyEnv],
+				SignIn:     s.svc.signInFor(provider.KeyEnv),
+				Models:     refs,
+				Beta:       beta,
+				ImageInput: images,
+				Variants:   variants,
 			})
 		}
 		return out, nil

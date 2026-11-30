@@ -164,6 +164,8 @@ func TestTheDefaultLimitsAreTheDecidedValues(t *testing.T) {
 		PendingLogins: 10_000, PendingDeviceCode: 10_000, PendingPerNetwork: 500,
 		Requests: Rate{600, 100}, Creates: Rate{20, 20},
 		Streams: 20, InFlight: 32,
+		// @decision(DL-204)
+		ImageSends: 2, ImageSendsReplica: 8,
 		ReadTimeout: 30 * time.Second, BundleReadTimeout: 5 * time.Minute,
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -779,7 +781,10 @@ func TestEveryStreamAndCreateRouteIsClassified(t *testing.T) {
 			if stream, _ := op.Metadata[streamMetadata].(bool); stream != class.stream {
 				t.Errorf("%s: stream %v, classified %v", op.OperationID, stream, class.stream)
 			}
-			bundle := maxBodyBytesFor(strings.ReplaceAll(op.Path, "{ref}", "s1")) > MaxBodyBytes && op.Method == http.MethodPost
+			// A send's body is as large as a bundle's, and it starts no
+			// sandbox: a create is named, never read off the limit.
+			// @decision(DL-204)
+			bundle := maxBodyBytesFor(strings.ReplaceAll(op.Path, "{ref}", "s1")) > MaxBodyBytes && op.Method == http.MethodPost && op.OperationID != "send-message"
 			if starts := bundle || op.OperationID == "run-schedule"; starts != class.create {
 				t.Errorf("%s: starts a sandbox %v, classified a create %v", op.OperationID, starts, class.create)
 			}
