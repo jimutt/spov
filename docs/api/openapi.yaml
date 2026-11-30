@@ -3667,12 +3667,12 @@ paths:
             type:
               - array
               - "null"
-        - description: Keep only the job of this session
+        - description: Keep only the job of this session, by its ID or name
           explode: false
           in: query
           name: session
           schema:
-            description: Keep only the job of this session
+            description: Keep only the job of this session, by its ID or name
             type: string
         - description: "How many to return, newest first: 50 when unset, at most 200"
           explode: false

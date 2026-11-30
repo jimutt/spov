@@ -48,8 +48,11 @@ type heartbeat struct {
 	env    *Env
 	view   server.SessionView
 	cancel context.CancelFunc
-	done   chan struct{}
-	mu     sync.Mutex
+	// quit ends the loop between beats; done closes once it has ended.
+	quit     chan struct{}
+	quitOnce sync.Once
+	done     chan struct{}
+	mu       sync.Mutex
 	// stopped is what the server said became of the session, once a
 	// heartbeat found it no longer running.
 	stopped string
@@ -71,7 +74,7 @@ func (e *Env) startHeartbeat(ctx context.Context, view server.SessionView, idle 
 		return nil
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	b := &heartbeat{env: e, view: view, cancel: cancel, done: make(chan struct{})}
+	b := &heartbeat{env: e, view: view, cancel: cancel, quit: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(b.done)
 		ticker := time.NewTicker(interval)
@@ -79,6 +82,8 @@ func (e *Env) startHeartbeat(ctx context.Context, view server.SessionView, idle 
 		for {
 			select {
 			case <-ctx.Done():
+				return
+			case <-b.quit:
 				return
 			case <-ticker.C:
 			}
@@ -134,8 +139,16 @@ func (b *heartbeat) stop() {
 	if b == nil {
 		return
 	}
+	// A beat in flight is let finish, briefly: its answer may be the
+	// one that says the session stopped.
+	b.quitOnce.Do(func() { close(b.quit) })
+	select {
+	case <-b.done:
+	case <-time.After(finalHeartbeatTimeout):
+		b.cancel()
+		<-b.done
+	}
 	b.cancel()
-	<-b.done
 }
 
 // finish ends the heartbeats with one more, so a TUI that exited

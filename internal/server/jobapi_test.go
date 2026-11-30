@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1375,5 +1377,81 @@ func TestTheSessionBadgeSaysASuccessWasPartial(t *testing.T) {
 				t.Errorf("Partial = %v, want %v", v.Partial, tc.want)
 			}
 		})
+	}
+}
+
+// A job's session page may be opened by the session's name, job-<id>, as
+// a schedule's runs link to it: the page's job lookup takes that name,
+// and the name reaches an admin as the job does. A stranger's lookup
+// keeps nothing.
+//
+// @decision(DL-218)
+func TestAJobsSessionIsFoundByItsName(t *testing.T) {
+	w := newTenantWorld(t)
+	name := w.jobSession.Name
+	if name != jobSessionName(w.job.ID) {
+		t.Fatalf("the job's session is named %q", name)
+	}
+	listed := func(p auth.Principal, ref string) []string {
+		t.Helper()
+		code, body := w.send(p, http.MethodGet, "/api/v1/jobs?session="+url.QueryEscape(ref), nil)
+		if code != http.StatusOK {
+			t.Fatalf("list as %s by %q: %d %s", p.UserID, ref, code, body)
+		}
+		var out struct {
+			Jobs  []JobView `json:"jobs"`
+			Total int       `json:"total"`
+		}
+		if err := json.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, j := range out.Jobs {
+			ids = append(ids, j.ID)
+		}
+		if out.Total != len(ids) {
+			t.Errorf("total %d beside %d jobs", out.Total, len(ids))
+		}
+		return ids
+	}
+	for _, p := range []auth.Principal{w.a, w.admin} {
+		for _, ref := range []string{w.jobSession.ID, name, strings.ToUpper(name[:4]) + name[4:]} {
+			got := listed(p, ref)
+			want := []string{w.job.ID}
+			if ref != w.jobSession.ID && ref != name {
+				want = nil // Only the exact name, as a session's name.
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("as %s by %q: jobs %v, want %v", p.UserID, ref, got, want)
+			}
+		}
+		if code, body := w.send(p, http.MethodGet, "/api/v1/sessions/"+name, nil); code != http.StatusOK || !strings.Contains(body, w.jobSession.ID) {
+			t.Errorf("as %s, the session by its name: %d", p.UserID, code)
+		}
+	}
+	for _, ref := range []string{w.jobSession.ID, name, "no-such-session", "job-" + strings.ToLower(store.NewID(time.Now()))} {
+		if got := listed(w.b, ref); len(got) != 0 {
+			t.Errorf("a stranger's lookup by %q kept %v", ref, got)
+		}
+	}
+	if code, _ := w.send(w.b, http.MethodGet, "/api/v1/sessions/"+name, nil); code != http.StatusNotFound {
+		t.Errorf("a stranger reached the session by its name: %d", code)
+	}
+}
+
+func TestJobOfSessionName(t *testing.T) {
+	id := store.NewID(time.Now())
+	for name, want := range map[string]string{
+		jobSessionName(id):                 id,
+		"job-" + id:                        "",
+		"job-":                             "",
+		"job-not-an-id":                    "",
+		"jobs-" + strings.ToLower(id):      "",
+		"job-" + strings.ToLower(id) + "x": "",
+	} {
+		got, ok := jobOfSessionName(name)
+		if got != want || ok != (want != "") {
+			t.Errorf("jobOfSessionName(%q) = %q, %v; want %q", name, got, ok, want)
+		}
 	}
 }

@@ -446,16 +446,25 @@ type jobIDInput struct {
 // parameter (?state=queued,running): given the repeated form, huma keeps
 // the first value and silently drops the rest. A new filter on a set must
 // use the comma form too. Session lets the web app find one session's
-// job without listing them all.
+// job without listing them all; it is a session reference, as
+// /sessions/{ref} takes one.
 //
-// @decision(DL-057) @decision(DL-045)
+// @decision(DL-057) @decision(DL-045) @decision(DL-218)
 type listJobsInput struct {
 	State   []string `query:"state" doc:"Keep only jobs in these states, comma-separated"`
-	Session string   `query:"session" doc:"Keep only the job of this session"`
+	Session string   `query:"session" doc:"Keep only the job of this session, by its ID or name"`
 	// @decision(DL-012)
 	Limit  int    `query:"limit" minimum:"0" doc:"How many to return, newest first: 50 when unset, at most 200"`
 	Before string `query:"before" doc:"Return only jobs older than this ID: the next field of the previous page"`
 }
+
+// emptyJobList is a listing that kept nothing.
+func emptyJobList() *listJobsOutput {
+	out := &listJobsOutput{}
+	out.Body.Jobs = []JobView{}
+	return out
+}
+
 type listJobsOutput struct {
 	Body struct {
 		Jobs []JobView `json:"jobs"`
@@ -527,7 +536,20 @@ func (s *Server) registerJobs() {
 		if err != nil {
 			return nil, toJobHumaError(err)
 		}
-		f.SessionID = strings.TrimSpace(in.Session)
+		// A reference the caller cannot resolve is a filter that keeps
+		// nothing, never a 404 and never a wider listing.
+		//
+		// @decision(DL-218)
+		if ref := strings.TrimSpace(in.Session); ref != "" {
+			sess, err := s.svc.Get(ctx, principal(ctx), ref)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				return emptyJobList(), nil
+			case err != nil:
+				return nil, toJobHumaError(err)
+			}
+			f.SessionID = sess.ID
+		}
 		// @decision(DL-012)
 		size := pageSize(in.Limit)
 		f.Before, f.Limit = strings.TrimSpace(in.Before), size+1

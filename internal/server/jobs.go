@@ -619,6 +619,19 @@ func withoutTimeout(sb store.SandboxConfig) store.SandboxConfig {
 // @decision(DL-045)
 func jobSessionName(jobID string) string { return "job-" + strings.ToLower(jobID) }
 
+// jobOfSessionName is the job ID a job's session name carries: a name
+// of exactly jobSessionName's shape, else false.
+//
+// @decision(DL-218)
+func jobOfSessionName(name string) (string, bool) {
+	rest, ok := strings.CutPrefix(name, "job-")
+	id := strings.ToUpper(rest)
+	if !ok || !store.ValidID(id) || jobSessionName(id) != name {
+		return "", false
+	}
+	return id, true
+}
+
 // GetJob resolves a job the principal may see.
 //
 // @decision(DL-045)
