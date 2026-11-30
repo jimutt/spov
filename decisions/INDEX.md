@@ -6,9 +6,9 @@
 | DL-211 | The composer offers skills after a slash at the start of a message | accepted | web | skills |
 | DL-210 | A message can attach skills, relayed on the prompt route like any message | accepted | server | skills |
 | DL-209 | The skill list is a live read spov proxies when someone asks, never stored | accepted | server | skills |
-| DL-208 | The composer is one rounded container at every width, with its toolbar always shown from md | proposed | web | image-attachments, web, composer |
-| DL-207 | The composer attaches images through a small round plus beside the model chip, by paste and by drop, and warns when the model may not read them | proposed | web | image-attachments, web, composer, phone |
-| DL-206 | A message names its attachments, and the page shows the images it sent while it is open and a chip otherwise | proposed | web | image-attachments, web, security |
+| DL-208 | The composer is one rounded container at every width, with its toolbar always shown from md | accepted | web | image-attachments, web, composer |
+| DL-207 | The composer attaches images through a small round plus beside the model chip, by paste and by drop, and warns when the model may not read them | accepted | web | image-attachments, web, composer, phone |
+| DL-206 | A message names its attachments, and the page shows the images it sent while it is open and a chip otherwise | accepted | web | image-attachments, web, security |
 | DL-205 | The recorder reads frames and message pages that carry attachments, and keeps none of their bytes | accepted | server | image-attachments, recorder, limits |
 | DL-204 | A message may carry images, sent to OpenCode as data: URLs in the prompt's files | accepted | server | image-attachments, steering, messages, limits |
 | DL-203 | Ending a session asks what a resume would bring back | accepted | web | resume, web, sessions |

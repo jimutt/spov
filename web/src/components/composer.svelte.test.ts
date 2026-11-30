@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
+import { SentImages } from "../lib/attachments";
 
 /**
  * The composer, mounted: what is left after steer.ts holds the logic is
@@ -42,6 +43,10 @@ const stub = vi.hoisted(() => {
     });
   const sent = vi.fn(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : new Request(String(input));
+    // The model list, which says which models take images. @decision(DL-207)
+    if (req.method === "GET" && new URL(req.url).pathname === "/api/v1/models") {
+      return json({ providers: [{ provider: "p", name: "P", key_env: "K", have_key: true, models: ["p/vision", "p/text"], image_input: ["p/vision"] }], catalogue: { source: "snapshot", as_of: "2026-11-29T00:00:00Z" } }, 200);
+    }
     if (req.method === "GET" && new URL(req.url).pathname.endsWith("/skills")) {
       skillReads++;
       if (skillsFail) return json({ title: "Bad Gateway", status: 502 }, 502);
@@ -150,6 +155,8 @@ interface Drawn {
   onResumed?: () => void | Promise<void>;
   /** The running sandbox, which skills are offered for. @decision(DL-211) */
   sandbox?: string;
+  /** Where the page keeps the images it sent. @decision(DL-206) */
+  sent?: import("../lib/attachments").SentImages;
 }
 
 function draw(jobState?: JobState, opts: Drawn = {}) {
@@ -173,6 +180,7 @@ function draw(jobState?: JobState, opts: Drawn = {}) {
       resume: opts.resume,
       onResumed: opts.onResumed,
       sandbox: opts.sandbox,
+      sent: opts.sent,
     },
   });
   const pick = <T extends Element>(id: string) =>
@@ -832,7 +840,8 @@ describe("the phone toolbar", () => {
   it("is folded while the box is empty, unfocused and the options are shut", () => {
     const c = draw("running");
     expect(state(c)).toBe("folded");
-    expect(c.chip().classList.contains("hidden")).toBe(true);
+    // The chip folds with the toolbar's left group. @decision(DL-208)
+    expect(c.chip().parentElement!.classList.contains("hidden")).toBe(true);
     expect(c.button()!.disabled).toBe(true);
     c.done();
   });
@@ -842,7 +851,7 @@ describe("the phone toolbar", () => {
     c.box()!.focus();
     flushSync();
     expect(state(c)).toBe("open");
-    expect(c.chip().classList.contains("hidden")).toBe(false);
+    expect(c.chip().parentElement!.classList.contains("hidden")).toBe(false);
 
     c.box()!.blur();
     flushSync();
@@ -1016,7 +1025,7 @@ describe("the box on a stopped session", () => {
     const c = draw(undefined, { resume: { mode: "transcript" }, onResumed, model: "anthropic/claude" });
     expect(c.box()!.placeholder).toBe("Resume session");
     expect(c.target.querySelector('[data-testid="composer-status"]')).toBeNull();
-    expect(c.chip().className).toContain("hidden");
+    expect(c.chip().parentElement!.className).toContain("hidden");
     c.box()!.focus();
     c.box()!.value = "carry on";
     c.box()!.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1230,6 +1239,162 @@ describe("the skill autocomplete", () => {
     await typeIn(c, "/");
     expect(stub.skillReads()).toBe(0);
     expect(c.target.querySelector('[data-testid="composer-skills"]')).toBeNull();
+    c.done();
+  });
+});
+
+
+/**
+ * Attaching images: the "+" and its menu, the picker, paste, what a send
+ * carries and gives back, and where attaching is not offered.
+ *
+ * @decision(DL-207) @decision(DL-206) @decision(DL-204)
+ */
+describe("attaching images", () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+  const file = (name: string, bytes: Uint8Array) => {
+    const f = new File([bytes as Uint8Array<ArrayBuffer>], name);
+    // jsdom's File may lack arrayBuffer; the composer reads it this way.
+    if (!("arrayBuffer" in f)) Object.defineProperty(f, "arrayBuffer", { value: async () => bytes.buffer });
+    return f;
+  };
+  // FileReader answers on a later task than a microtask.
+  const read = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+      await settle();
+    }
+  };
+  const pick = async (c: ReturnType<typeof draw>, files: File[]) => {
+    const input = c.target.querySelector('[data-testid="composer-picker"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await read();
+  };
+  const q = (c: ReturnType<typeof draw>, id: string) => c.target.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+
+  it("opens a menu from the plus, which keeps the box's focus and closes on Escape", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent });
+    // The toolbar, and the plus, are open while the box has focus.
+    c.box()!.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    flushSync();
+    const plus = q(c, "composer-attach")!;
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    plus.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    plus.click();
+    flushSync();
+    expect(q(c, "composer-attach-menu")).not.toBeNull();
+    expect(plus.getAttribute("aria-expanded")).toBe("true");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    flushSync();
+    expect(q(c, "composer-attach-menu")).toBeNull();
+    c.done();
+  });
+
+  it("sends a picked image with the message, keeps it for the page, and clears the box", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent });
+    await pick(c, [file("shot.png", png)]);
+    expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(1);
+    expect(c.form().getAttribute("data-toolbar")).toBe("open");
+    // Images alone are a message.
+    expect(c.button()!.disabled).toBe(false);
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    const body = stub.bodies().at(-1)!;
+    expect(body.images).toEqual([{ name: "shot.png", data: "iVBORw0KGgoBAgM=" }]);
+    expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(0);
+    expect(sent.get(body.id as string)).toEqual([{ name: "shot.png", url: "data:image/png;base64,iVBORw0KGgoBAgM=" }]);
+    expect(c.track.open).toHaveBeenCalledWith(expect.objectContaining({ images: 1 }));
+    stub.answer();
+    await settle();
+    c.done();
+  });
+
+  it("says which files it did not attach, and gives a refused send's images back", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent });
+    await pick(c, [file("diagram.bmp", new Uint8Array([0x42, 0x4d, 1])), file("shot.png", png)]);
+    expect(q(c, "composer-attach-note")?.textContent).toContain("diagram.bmp is not PNG, JPEG, GIF or WebP");
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+    stub.fail();
+    await settle();
+    expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(1);
+    c.done();
+  });
+
+  it("attaches a pasted image instead of pasting it, and leaves a text paste alone", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent });
+    const paste = (files: File[], types: string[] = files.length ? ["Files"] : ["text/plain"]) => {
+      const ev = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(ev, "clipboardData", { value: { files, types } });
+      c.box()!.dispatchEvent(ev);
+      return ev;
+    };
+    expect(paste([]).defaultPrevented).toBe(false);
+    // Copied cells come with a picture of themselves: the text wins.
+    expect(paste([file("cells.png", png)], ["text/plain", "Files"]).defaultPrevented).toBe(false);
+    expect(paste([file("clip.png", png)]).defaultPrevented).toBe(true);
+    await read();
+    expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(1);
+    c.done();
+  });
+
+  it("says quietly when the session's model may not read images", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent, model: "p/text" });
+    await pick(c, [file("shot.png", png)]);
+    await read();
+    expect(q(c, "composer-image-warning")?.textContent).toContain("This model may not read images");
+    c.done();
+    const v = draw(undefined, { sandbox: "sb-1", sent, model: "p/vision" });
+    await pick(v, [file("shot.png", png)]);
+    await read();
+    expect(q(v, "composer-image-warning")).toBeNull();
+    v.done();
+  });
+
+  it("offers no attaching on a box that would resume, or without a running sandbox", () => {
+    const sent = new SentImages();
+    const r = draw(undefined, { resume: { mode: "transcript" }, sandbox: "sb-1", sent });
+    expect(q(r, "composer-attach")).toBeNull();
+    r.done();
+    const n = draw(undefined, { sent });
+    expect(q(n, "composer-attach")).toBeNull();
+    n.done();
+  });
+});
+
+/**
+ * One container at every width: the toolbar is always open from `md`,
+ * the options open inside it, and Send is named for a screen reader.
+ *
+ * @decision(DL-208)
+ */
+describe("the composer at every width", () => {
+  const real = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = real;
+  });
+
+  it("keeps the toolbar open from md, with the options inside the container", () => {
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes("min-width: 48rem"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    const c = draw("running", { model: "anthropic/claude" });
+    flushSync();
+    expect(c.form().getAttribute("data-toolbar")).toBe("open");
+    c.chip().click();
+    flushSync();
+    expect(c.form().contains(c.options())).toBe(true);
+    expect(c.options().querySelector('[data-testid="composer-after"]')).not.toBeNull();
+    expect(c.button()!.textContent).toContain("Send");
     c.done();
   });
 });

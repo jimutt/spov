@@ -134,6 +134,8 @@
   import Icon from './Icon.svelte';
   import InjectedMessage from './InjectedMessage.svelte';
   import SkillChips from './SkillChips.svelte';
+  import Attachments from './Attachments.svelte';
+  import { SentImages, shown } from '../lib/attachments';
   import InfoToggle from './InfoToggle.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
@@ -194,6 +196,13 @@
   // pruning it in an effect would re-dirty its own dependency.
   //
   // @decision(DL-059)
+  // The images this page sent, by message id, for the page's life.
+  // @decision(DL-206)
+  const sent = new SentImages();
+  let sentVersion = $state(0);
+  $effect(() => sent.subscribe(() => sentVersion++));
+  const keptImages = (id: string | undefined) => (sentVersion, sent.get(id));
+
   const echoing = $derived(
     unseen(echoes, conversations, activity).map((e) => ({
       key: e.key,
@@ -203,6 +212,8 @@
       note: echoNote(e),
       // @decision(DL-212)
       ...(e.skills?.length ? { skills: e.skills } : {}),
+      // @decision(DL-206)
+      ...(e.images ? { images: e.images } : {}),
     })),
   );
 
@@ -1211,6 +1222,10 @@
                  human typing it or the agent quoting it would end a run
                  that never ended. @decision(DL-058) @decision(DL-048) -->
             {@const stopped = synthetic ? stopNote(block.entry.text) : null}
+            <!-- A person's files, and whether there are words to put in a
+                 bubble at all. @decision(DL-206) -->
+            {@const files = mine ? shown(block.entry.attachments, keptImages(block.entry.id ?? block.entry.imageKey)) : null}
+            {@const bare = mine && block.entry.text.trim() === '' && !block.entry.skills?.length}
             <!-- Who spoke is the layout: yours on the right, the agent's
                  plain, spov's tagged and quieter, never mistaken for the
                  agent's. Who and when sit under it, shown on hover, focus
@@ -1227,7 +1242,11 @@
                    into full view as the transcript records it, keyed as
                    one element. @decision(DL-059) -->
               <div
-                class="min-w-0 transition-opacity duration-500 ease-out motion-reduce:transition-none {mine ? 'max-w-[85%] rounded-ctl bg-raised px-3.5 py-2.5' : 'w-full'} {block
+                class="min-w-0 transition-opacity duration-500 ease-out motion-reduce:transition-none {mine
+                  ? bare
+                    ? 'max-w-[85%]'
+                    : 'max-w-[85%] rounded-ctl bg-raised px-3.5 py-2.5'
+                  : 'w-full'} {block
                   .entry.pending
                   ? 'opacity-55'
                   : 'opacity-100'}"
@@ -1242,7 +1261,7 @@
                        falls through to the raw line rather than being
                        hidden. @decision(DL-058) @decision(DL-048) -->
                   <p class="m-0 text-md text-soft">{sentence(stopped)}</p>
-                {:else}
+                {:else if !bare}
                   {@render markdown(block.entry.text, synthetic ? 'text-md text-soft' : 'text-read')}
                 {/if}
                 <!-- @decision(DL-212) -->
@@ -1282,6 +1301,11 @@
                   >
                 {/if}
               </div>
+              {#if files}
+                <div class="max-w-[85%] transition-opacity duration-500 motion-reduce:transition-none {block.entry.pending ? 'opacity-55' : 'opacity-100'}">
+                  <Attachments images={files.images} chips={files.chips} end />
+                </div>
+              {/if}
               <div class={details(block.key)} data-testid="message-details">
                 {speaker(block.entry.role)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}
               </div>
@@ -1436,6 +1460,7 @@
           onEcho={track}
           onJobChanged={() => void jobs.refresh()}
           sandbox={s.state === 'running' ? (s.sandbox_id ?? '') : ''}
+          {sent}
         />
       {:else if s.resume && resumeOffered(s.state, s.resume) && !job}
         <!-- The ordinary box, which resumes the session with what is

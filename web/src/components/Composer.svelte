@@ -2,16 +2,32 @@
   // Talk to a running session. POSTs /api/v1/sessions/{ref}/messages.
   // Everything that is a function is in ../lib/steer.ts.
   //
-  // Below `md` the form is one rounded container: the text, and under it a
-  // toolbar of the model chip (which opens the model and the choice of what
-  // follows) and a small round Send. While the box is empty, unfocused and
-  // the options are shut, the toolbar is folded away and Send sits beside
-  // the field. The same elements make up the desktop form.
+  // At every width the form is one rounded container: the text, and under
+  // it a toolbar of a "+" that attaches, the model chip (which opens the
+  // model and the choice of what follows) and a small round Send. Below
+  // `md`, while the box is empty, unfocused and the options are shut, the
+  // toolbar is folded away and Send sits beside the field.
   //
   // @decision(DL-059) @decision(DL-019) @decision(DL-052) @decision(DL-106) @decision(DL-117) @decision(DL-211)
+  // @decision(DL-207) @decision(DL-208)
   import { tick } from 'svelte';
   import { api, unwrap } from '../lib/api/client';
   import { type Picked, type Skill, attached, listNote, matches, pick, slashQuery } from '../lib/slash';
+  import {
+    type DraftImage,
+    type Offered,
+    type SentImages,
+    ImageAccept,
+    TypeBytes,
+    admit,
+    cleanName,
+    imageData,
+    imageType,
+    mayNotReadImages,
+    notAttached,
+    restoredImages,
+    sizeLabel,
+  } from '../lib/attachments';
   import {
     type After,
     type Delivery,
@@ -42,7 +58,7 @@
   import ModelSwitch from './ModelSwitch.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { fieldBase, primary, secondary } from './ui';
+  import { secondary } from './ui';
 
   interface Props {
     /** The session to send into, as the API's path takes it. */
@@ -127,9 +143,16 @@
      * @decision(DL-211)
      */
     sandbox?: string;
+    /**
+     * Where the page keeps the images it sent, by message id. Without
+     * it, or without a running sandbox, nothing is attached.
+     *
+     * @decision(DL-206) @decision(DL-207)
+     */
+    sent?: SentImages;
   }
 
-  const { ref, jobKnown, jobState, jobId, inFlight, working = 0, turnsEnded = 0, asking = false, model, variants, onVariantsStale, onEcho, onJobChanged, resume, onResumed, sandbox = '' }: Props =
+  const { ref, jobKnown, jobState, jobId, inFlight, working = 0, turnsEnded = 0, asking = false, model, variants, onVariantsStale, onEcho, onJobChanged, resume, onResumed, sandbox = '', sent }: Props =
     $props();
 
   // The skill autocomplete. The list is read from the sandbox only when
@@ -244,7 +267,14 @@
 
   const allowed = $derived(sendability(jobState));
   const choosesAfter = $derived(offersAfter(jobState, jobKnown));
-  const problem = $derived(draftProblem(text));
+  // The images attached to the draft, and the line that says which were
+  // not. @decision(DL-207)
+  let images = $state<DraftImage[]>([]);
+  let attachNote = $state('');
+  // Only a box that may attach holds them: a session that stopped
+  // running neither draws nor sends what was attached before.
+  const drafted = $derived(attachable ? images : []);
+  const problem = $derived(draftProblem(text, drafted.length));
   // A choice the page no longer offers is sent as the default.
   const following = $derived<After>(choosesAfter ? after : 'continue');
   // Stoppable AND in flight: Interrupt is drawn, and the note may name
@@ -304,14 +334,13 @@
   const chip = $derived(
     `${modelShort || 'Options'}${choosesAfter && following === 'handover' ? ' · hand over' : ''}`,
   );
-  // The field grows with its text on a phone; the stylesheet's max-height
-  // (40dvh) is what stops it and makes it scroll. On a wider screen it is
-  // the reader's to resize.
+  // The field grows with its text at every width; the stylesheet's
+  // max-height (40dvh) is what stops it and makes it scroll.
   //
-  // @decision(DL-106) @decision(DL-117)
+  // @decision(DL-106) @decision(DL-117) @decision(DL-208)
   $effect(() => {
     void text;
-    if (!box || window.matchMedia?.('(min-width: 48rem)').matches !== false) return;
+    if (!box) return;
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight}px`;
   });
@@ -324,7 +353,18 @@
   // words, no options, no send in flight.
   //
   // @decision(DL-117)
-  const toolbar = $derived(focused || text !== '' || optionsOpen || sending);
+  // From `md` it is always shown, except on a box that would resume,
+  // which has nothing on it but Send. @decision(DL-208)
+  let wide = $state(typeof window !== 'undefined' && window.matchMedia?.('(min-width: 48rem)').matches === true);
+  $effect(() => {
+    const mq = window.matchMedia?.('(min-width: 48rem)');
+    if (!mq) return;
+    wide = mq.matches;
+    const on = () => (wide = mq.matches);
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  });
+  const toolbar = $derived((wide && !resume) || focused || text !== '' || optionsOpen || sending || drafted.length > 0);
   // Focus that left the form folds it; focus that moved inside does not.
   //
   // @decision(DL-117)
@@ -332,6 +372,7 @@
     const next = event.relatedTarget;
     if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return;
     focused = false;
+    menuOpen = false;
   }
   // The toolbar's buttons take no focus from the box on a press. On a
   // touch screen the box would blur at the press, the toolbar fold, and
@@ -397,13 +438,171 @@
   //
   // @decision(DL-056)
   const pane = 'mb-3 max-lg:mb-2 max-md:mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-md';
-  // Below `md` Interrupt and Resume are text on the status line with a 44
+  // Interrupt and Resume are text on the status line with a 44
   // px tap area, which the negative margin keeps from making the line tall.
   //
   // @decision(DL-117)
+  // At every width. @decision(DL-208)
   const slim =
-    'max-md:-my-3 max-md:min-h-11 max-md:border-0 max-md:bg-transparent max-md:px-2 max-md:py-0 max-md:text-sm max-md:font-semibold max-md:text-ink max-md:hover:bg-transparent max-md:underline max-md:decoration-rule-2 max-md:underline-offset-[3px]';
+    '-my-3 min-h-11 border-0 bg-transparent px-2 py-0 text-sm font-semibold text-ink hover:bg-transparent underline decoration-rule-2 underline-offset-[3px]';
   const kbd = 'rounded-[3px] border border-b-2 border-rule-2 bg-raised px-1 font-sans text-xs text-soft';
+
+  // Attaching: offered only where a message can go to a running
+  // sandbox, never on a box that would resume a stopped session.
+  //
+  // @decision(DL-207) @decision(DL-204)
+  const attachable = $derived(!resume && sandbox !== '' && sent !== undefined);
+  let menuOpen = $state(false);
+  // A folded toolbar takes its menu with it.
+  $effect(() => {
+    if (!toolbar) menuOpen = false;
+  });
+  let picker = $state<HTMLInputElement | null>(null);
+  let plus = $state<HTMLElement | null>(null);
+  // The models list, read once an image is first attached, says whether
+  // the session's model takes images. @decision(DL-207)
+  let imageModels = $state<{ models: string[]; image_input?: string[] | null }[] | undefined>(undefined);
+  let modelsAsked = false;
+  const imageWarning = $derived(drafted.length > 0 && mayNotReadImages(model, imageModels));
+  let imageInfo = $state(false);
+  let draftKeys = 0;
+
+  // A file's first bytes, or the whole of it as a data: URL, read by the
+  // browser's own reader.
+  const readAs = <T,>(blob: Blob, how: 'buffer' | 'url') =>
+    new Promise<T>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result as T);
+      r.onerror = () => reject(r.error);
+      if (how === 'buffer') r.readAsArrayBuffer(blob);
+      else r.readAsDataURL(blob);
+    });
+
+  // Each file is taken or refused from its size and its first bytes
+  // before any is read whole, and one that cannot be read is named.
+  async function attach(files: readonly File[]) {
+    if (!attachable || files.length === 0) return;
+    const unreadable: string[] = [];
+    const heads = await Promise.allSettled(files.map((f) => readAs<ArrayBuffer>(f.slice(0, TypeBytes), 'buffer')));
+    const offered: (Offered & { file: File })[] = [];
+    heads.forEach((h, i) => {
+      if (h.status === 'fulfilled') offered.push({ name: files[i].name, size: files[i].size, head: new Uint8Array(h.value), file: files[i] });
+      else unreadable.push(`${files[i].name || 'a file'} could not be read`);
+    });
+    const r = admit(images, offered);
+    const reads = await Promise.allSettled(r.taken.map((i) => readAs<string>(offered[i].file, 'url')));
+    const added: DraftImage[] = [];
+    reads.forEach((read, j) => {
+      const f = offered[r.taken[j]];
+      if (read.status === 'rejected') {
+        unreadable.push(`${f.name || 'a file'} could not be read`);
+        return;
+      }
+      // Typed by its bytes, whatever the file says it is.
+      const url = `data:${imageType(f.head)};base64,${imageData({ url: read.value })}`;
+      added.push({ key: `img${++draftKeys}`, name: cleanName(f.name), size: f.size, url });
+    });
+    // Another attach may have finished meanwhile: the limits hold.
+    images = restoredImages(images, added);
+    attachNote = notAttached([...r.refused, ...unreadable]);
+    if (!modelsAsked && images.length > 0) {
+      modelsAsked = true;
+      api.GET('/api/v1/models').then(
+        (res) => (imageModels = res.data?.providers ?? undefined),
+        () => {},
+      );
+    }
+  }
+
+  function unattach(key: string) {
+    images = images.filter((img) => img.key !== key);
+    attachNote = '';
+  }
+
+  // A pasted image is attached rather than pasted as text; text pastes
+  // as it always did.
+  function onPaste(event: ClipboardEvent) {
+    if (!attachable) return;
+    // Copied text often comes with a picture of itself: text wins.
+    if ([...(event.clipboardData?.types ?? [])].includes('text/plain')) return;
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (files.length === 0) return;
+    event.preventDefault();
+    void attach(files);
+  }
+
+  // A file dropped anywhere on the page is attached, with the composer
+  // outlined while a drag that holds files is over it. A file dropped
+  // where nothing attaches is still not opened in place of the page.
+  let dragging = $state(false);
+  $effect(() => {
+    const can = attachable;
+    const holdsFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+    let depth = 0;
+    const enter = (e: DragEvent) => {
+      if (!holdsFiles(e) || !can) return;
+      depth++;
+      dragging = true;
+    };
+    const over = (e: DragEvent) => {
+      if (holdsFiles(e)) e.preventDefault();
+    };
+    const leave = (e: DragEvent) => {
+      if (!holdsFiles(e)) return;
+      depth = e.relatedTarget === null ? 0 : Math.max(0, depth - 1);
+      if (depth === 0) dragging = false;
+    };
+    const drop = (e: DragEvent) => {
+      if (!holdsFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      dragging = false;
+      if (can) void attach([...(e.dataTransfer?.files ?? [])]);
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragover', over);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop);
+      dragging = false;
+    };
+  });
+
+  // The menu closes on Escape, a press outside it, or a choice.
+  $effect(() => {
+    if (!menuOpen) return;
+    const away = (e: PointerEvent) => {
+      if (plus && e.target instanceof Node && !plus.parentElement?.contains(e.target)) menuOpen = false;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') menuOpen = false;
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  });
+
+  function pickImages() {
+    menuOpen = false;
+    picker?.click();
+  }
+
+  async function onPicked(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    await attach(files);
+  }
+
+  // The rows of the form's grid, which an image row moves down.
+  const fieldRow = $derived(drafted.length > 0 ? 2 : 1);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -421,7 +620,8 @@
     if (problem || sending || committed) return;
     if (resume) return goResume();
     const words = text;
-    const act = `${delivery}/${following}`;
+    // A retry with other images is another message. @decision(DL-207)
+    const act = `${delivery}/${following}/${drafted.map((img) => img.key).join(',')}`;
     if (act !== replayAct) replay = '';
     replayAct = act;
     sending = true;
@@ -430,6 +630,20 @@
     // in flight belongs to the next message. @decision(DL-211)
     const sentPick = picked;
     picked = null;
+    // The images go with them too, kept by the message's id for the
+    // page's life so the echo and then the transcript draw them.
+    // @decision(DL-206) @decision(DL-207)
+    const sentImages = drafted;
+    const key = replay || newMessageID();
+    if (sentImages.length > 0) sent?.keep(key, sentImages);
+    // Kept under the server's id before the echo takes it, so the
+    // thumbnails never leave the page.
+    const track: EchoTrack =
+      sentImages.length > 0 && sent
+        ? { ...onEcho, sent: (k, id) => (sent.rename(k, id), onEcho.sent(k, id)) }
+        : onEcho;
+    images = [];
+    attachNote = '';
     // Cleared at once, as a chat app does, and the box is never
     // disabled, so it keeps its focus and a phone keeps its keyboard up.
     // The words are in the transcript as the echo meanwhile.
@@ -442,7 +656,8 @@
       await send(words, delivery, (body) => api.POST('/api/v1/sessions/{ref}/messages', {
         params: { path: { ref } },
         body,
-      }), onEcho, replay, undefined, undefined, following, attached(words, sentPick));
+      }), track, replay, () => key, undefined, following, attached(words, sentPick),
+        sentImages.map((img) => ({ name: img.name, data: imageData(img) })));
       replay = '';
       after = 'continue';
     } catch (err) {
@@ -454,6 +669,10 @@
       text = restoredDraft(words, text);
       rewritten();
       if (!picked) picked = sentPick;
+      images = restoredImages(sentImages, images);
+      // A refusal the server decided never reached the sandbox: nothing
+      // will draw what was kept for it.
+      if (replay === '') sent?.forget(key);
     } finally {
       sending = false;
     }
@@ -627,18 +846,40 @@
   {/if}
 
   {#if allowed.can}
-    <!-- Below `md` the form is the container: the field over a toolbar.
-         The chip and Send are grid cells beside each other when the
-         toolbar is open, and Send is beside the field when it is folded,
-         so each control is drawn once. @decision(DL-117) -->
+    <!-- One container at every width: the attached images, the field,
+         a toolbar of the "+", the chip and Send, and the options the chip
+         opens. Each control is drawn once; below `md` the toolbar folds
+         and Send sits beside the field. @decision(DL-117) @decision(DL-208) -->
     <form
       onsubmit={submit}
       onfocusin={() => (focused = true)}
       onfocusout={onFocusOut}
       data-testid="composer"
       data-toolbar={toolbar ? 'open' : 'folded'}
-      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 max-md:gap-y-0 max-md:rounded-2xl max-md:border max-md:border-rule-2 max-md:bg-raised max-md:dark:bg-paper max-md:p-1 max-md:focus-within:border-olive md:flex md:flex-wrap"
+      data-dragging={dragging || undefined}
+      class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0 rounded-2xl border bg-raised p-1 focus-within:border-olive dark:bg-paper {dragging
+        ? 'border-olive ring-2 ring-olive/40'
+        : 'border-rule-2'}"
     >
+      {#if drafted.length > 0}
+        <!-- @decision(DL-207) -->
+        <div class="col-span-2 flex flex-wrap gap-2 px-2 pt-2" style="grid-row: 1" data-testid="composer-images">
+          {#each drafted as img (img.key)}
+            <span class="relative block" data-testid="composer-image">
+              <img src={img.url} alt={img.name} class="block size-12 rounded-lg border border-rule-2 object-cover" />
+              <button
+                type="button"
+                class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full border border-rule-2 bg-raised p-0 text-soft after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive"
+                aria-label="Remove {img.name}, {sizeLabel(img.size)}"
+                data-testid="composer-image-remove"
+                onmousedown={keepFocus}
+                onclick={() => unattach(img.key)}><Icon name="cross" class="size-3" /></button
+              >
+            </span>
+          {/each}
+        </div>
+      {/if}
+
       <label class="sr-only" for="composer-text">Message</label>
       <textarea
         id="composer-text"
@@ -649,6 +890,7 @@
         onkeyup={onCaret}
         onclick={onCaret}
         onselect={onCaret}
+        onpaste={onPaste}
         role={skillsOn ? 'combobox' : undefined}
         aria-autocomplete={skillsOn ? 'list' : undefined}
         aria-expanded={skillsOn ? listOpen && offered.length > 0 : undefined}
@@ -657,45 +899,97 @@
         rows="1"
         enterkeyhint={touch ? 'enter' : 'send'}
         aria-busy={sending}
-        class="{fieldBase} resize-none px-3 py-2.5 text-read max-md:row-start-1 max-md:max-h-[40dvh] max-md:min-h-11 max-md:rounded-xl max-md:border-0 max-md:bg-transparent max-md:py-2.5 max-md:focus-visible:outline-0 {toolbar
-          ? 'max-md:col-span-2'
-          : 'max-md:col-start-1'} md:min-h-[5.75rem] md:resize-y"
+        style="grid-row: {fieldRow}"
+        class="block max-h-[40dvh] min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-3 py-2.5 text-read text-ink outline-none placeholder:text-faint disabled:opacity-60 md:min-h-[4.5rem] {toolbar
+          ? 'col-span-2'
+          : 'col-start-1'}"
         placeholder={resume ? 'Resume session' : 'Message this session'}
       ></textarea>
 
-      <button
-        type="button"
-        class="{toolbar && !resume
-          ? 'inline-flex'
-          : 'hidden'} relative col-start-1 row-start-2 h-8 min-w-0 cursor-pointer items-center gap-1.5 justify-self-start rounded-full border border-rule-2 bg-transparent px-2.5 py-0 text-sm text-soft after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 md:hidden"
-        aria-expanded={optionsOpen}
-        aria-controls="composer-options"
-        data-testid="composer-options-toggle"
-        onmousedown={keepFocus}
-        onclick={() => (optionsOpen = !optionsOpen)}
-      >
-        <Icon name="sliders" class="size-4 shrink-0" />
-        <span class="truncate">{chip}</span>
-        <Icon name="chevron" class="size-3 shrink-0 transition-transform {optionsOpen ? '-rotate-90' : 'rotate-90'}" />
-      </button>
+      <!-- The toolbar's left: the "+" that attaches, then the chip.
+           @decision(DL-207) @decision(DL-208) -->
+      <span class="{toolbar && !resume ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5 py-0.5 pl-1" style="grid-row: {fieldRow + 1}">
+        {#if attachable}
+          <span class="relative shrink-0">
+            <button
+              type="button"
+              bind:this={plus}
+              class="relative grid size-8 cursor-pointer place-items-center rounded-full border border-rule-2 bg-transparent p-0 text-soft after:absolute after:-inset-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
+              aria-label="Attach"
+              aria-expanded={menuOpen}
+              aria-controls={menuOpen ? 'composer-attach-menu' : undefined}
+              data-testid="composer-attach"
+              onmousedown={keepFocus}
+              onclick={() => (menuOpen = !menuOpen)}><Icon name="plus" class="size-4" /></button
+            >
+            {#if menuOpen}
+              <div
+                id="composer-attach-menu"
+                aria-label="Attach"
+                class="absolute bottom-full left-0 z-20 mb-2 min-w-36 rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm"
+                data-testid="composer-attach-menu"
+              >
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-md text-ink hover:bg-sunk focus-visible:outline-2 focus-visible:outline-olive"
+                  data-testid="composer-attach-image"
+                  onmousedown={keepFocus}
+                  onclick={pickImages}><Icon name="image" class="size-4 text-soft" /> Image</button
+                >
+              </div>
+            {/if}
+            <input
+              bind:this={picker}
+              type="file"
+              multiple
+              accept={ImageAccept}
+              class="hidden"
+              tabindex="-1"
+              aria-hidden="true"
+              data-testid="composer-picker"
+              onchange={onPicked}
+            />
+          </span>
+        {/if}
+        <button
+          type="button"
+          class="relative inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-rule-2 bg-transparent px-2.5 py-0 text-sm text-soft after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
+          aria-expanded={optionsOpen}
+          aria-controls="composer-options"
+          data-testid="composer-options-toggle"
+          onmousedown={keepFocus}
+          onclick={() => (optionsOpen = !optionsOpen)}
+        >
+          <Icon name="sliders" class="size-4 shrink-0" />
+          <span class="truncate">{chip}</span>
+          <Icon name="chevron" class="size-3 shrink-0 transition-transform {optionsOpen ? '-rotate-90' : 'rotate-90'}" />
+        </button>
+      </span>
 
-      <button
-        type="submit"
-        data-testid="composer-send"
-        class="{primary} max-md:relative max-md:col-start-2 max-md:size-9 max-md:rounded-full max-md:p-0 max-md:after:absolute max-md:after:-inset-1 max-md:after:content-[''] {toolbar
-          ? 'max-md:row-start-2'
-          : 'max-md:row-start-1'}"
-        disabled={sending || committed || problem !== ''}
-        onmousedown={keepFocus}
-        ><Icon name="send" class="size-5 md:hidden" /><span class="max-md:sr-only">{sending ? 'Sending…' : 'Send'}</span></button
-      >
+      <!-- The toolbar's right: a faint Enter hint with a keyboard from
+           `lg`, and Send. @decision(DL-208) @decision(DL-106) -->
+      <span class="col-start-2 flex items-center gap-2 py-0.5 pr-0.5" style="grid-row: {toolbar ? fieldRow + 1 : fieldRow}">
+        {#if !touch}
+          <span class="hidden text-xs text-faint lg:inline" data-testid="composer-enter-hint"
+            ><kbd class={kbd}>Enter</kbd> to send, <kbd class={kbd}>Shift</kbd> + <kbd class={kbd}>Enter</kbd> for a new line</span
+          >
+        {/if}
+        <button
+          type="submit"
+          data-testid="composer-send"
+          class="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b bg-olive-b p-0 text-on-accent after:absolute after:-inset-1 after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
+          disabled={sending || committed || problem !== ''}
+          onmousedown={keepFocus}
+          ><Icon name="send" class="size-5" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
+        >
+      </span>
 
-      <!-- What a phone folds away; on a wider screen the wrapper is not
-           there and its contents lie in the form's own row.
-           @decision(DL-106) -->
+      <!-- What the chip opens, inside the container under the toolbar, at
+           every width. @decision(DL-106) @decision(DL-208) -->
       <div
         id="composer-options"
-        class="{optionsOpen ? 'flex' : 'hidden'} col-span-2 flex-col gap-3 max-md:row-start-3 max-md:mt-1 max-md:border-t max-md:border-rule max-md:px-3 max-md:pt-2.5 max-md:pb-1.5 md:contents"
+        style="grid-row: {fieldRow + 2}"
+        class="{optionsOpen ? 'flex' : 'hidden'} col-span-2 mt-1 flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center"
       >
         <!-- On a running job only: what follows this one message.
              @decision(DL-059) @decision(DL-052) -->
@@ -731,16 +1025,25 @@
         {#if model !== undefined}
           <ModelSwitch {ref} current={model} {variants} onStale={onVariantsStale} />
         {/if}
-
-        {#if !touch}
-          <span class="text-sm text-faint md:ml-auto"
-            ><kbd class={kbd}>Enter</kbd> to send, <kbd class={kbd}>Shift</kbd> + <kbd class={kbd}>Enter</kbd> for a new
-            line</span
-          >
-        {/if}
-
       </div>
     </form>
+    <!-- Which files were not attached, and whether the model may not read
+         images; quiet lines, never a refusal. @decision(DL-207) -->
+    {#if attachNote}
+      <p class="mt-1.5 mb-0 text-sm text-soft" role="status" data-testid="composer-attach-note">{attachNote}</p>
+    {/if}
+    {#if imageWarning}
+      <p class="mt-1.5 mb-0 flex items-center gap-1.5 text-sm text-soft" data-testid="composer-image-warning">
+        This model may not read images
+        <InfoToggle label="What happens to an image it cannot read" controls="composer-image-info" bind:open={imageInfo} />
+      </p>
+      {#if imageInfo}
+        <p id="composer-image-info" class="mt-1 mb-0 max-w-[68ch] text-sm text-soft">
+          The model list does not say it takes images. If it does not, OpenCode tells the agent the image could not be read,
+          and the agent can tell you.
+        </p>
+      {/if}
+    {/if}
   {:else}
     <!-- The reason, not an absent box — the same reasoning DL-013 gives
          for keeping an unavailable provider in the model list.

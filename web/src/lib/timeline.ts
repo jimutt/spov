@@ -37,6 +37,12 @@ export type Message = {
    */
   skills?: Activity["skills"];
   /**
+   * The files a message carried, as the server names them.
+   *
+   * @decision(DL-206)
+   */
+  attachments?: Activity["attachments"];
+  /**
    * Set on a synthetic message OpenCode or a plugin added, never on
    * spov's own.
    *
@@ -204,6 +210,8 @@ const NoteMarkers = new Set<string>([
   "spov.session.model.custom",
   "spov.session.credentials.renewal.failed",
   "spov.session.model.mode.dropped",
+  // @decision(DL-205)
+  "spov.recorder.frame.skipped",
 ]);
 
 /**
@@ -434,7 +442,24 @@ export interface MessageEntry {
    * @decision(DL-212)
    */
   skills?: SkillRef[];
+  /**
+   * The files a person's message carried, as the server names them;
+   * never their bytes.
+   *
+   * @decision(DL-206)
+   */
+  attachments?: AttachmentRef[];
+  /**
+   * The id under which this page kept the images a pending echo sent;
+   * a stored message is looked up by its own id.
+   *
+   * @decision(DL-206)
+   */
+  imageKey?: string;
 }
+
+/** A file a person's message carried. */
+export type AttachmentRef = NonNullable<LogEvent["attachments"]>[number];
 
 /** A skill a person's message attached. */
 export type SkillRef = NonNullable<LogEvent["skills"]>[number];
@@ -650,6 +675,8 @@ export interface Pending {
   note: string;
   /** The skills it attaches. @decision(DL-212) */
   skills?: SkillRef[];
+  /** How many images it carried, which the page drew from what it kept. @decision(DL-206) */
+  images?: number;
 }
 
 /**
@@ -717,7 +744,9 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       ids.add(id);
       identified = true;
     }
-    said.add(body);
+    // A message of images alone has no words to be known by.
+    // @decision(DL-206)
+    if (body) said.add(body);
   };
   // The agent's stored messages by their words, waiting for the log's
   // `.text.ended` that carries the same words. A stored message is dated
@@ -739,7 +768,9 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       // A shell result with no output still says a command ended.
       //
       // @decision(DL-180)
-      if (!text.trim() && !m.injected?.shell) return;
+      // A person's message may be images alone. @decision(DL-206)
+      const files = !m.injected && m.role === "user" && !child ? (m.attachments ?? []) : [];
+      if (!text.trim() && !m.injected?.shell && files.length === 0) return;
       // A subagent's report: its card says what the child concluded.
       //
       // @decision(DL-144)
@@ -768,6 +799,8 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       }
       // @decision(DL-212)
       if (role === "user" && m.skills?.length) entry.skills = m.skills;
+      // @decision(DL-206)
+      if (role === "user" && files.length > 0) entry.attachments = files;
       // @decision(DL-180)
       if (injected) entry.injected = injected;
       if (role === "assistant") unplaced.set(text.trim(), [...(unplaced.get(text.trim()) ?? []), entry]);
@@ -834,7 +867,7 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       injectedSaid.add(body);
       out.push({ kind: "message", key: `e${pos}`, at, seq: seq + pos, role: spoke, text, injected: ev.injected });
       continue;
-    } else if (spoke && text.trim()) {
+    } else if (spoke && (text.trim() || (spoke === "user" && (ev.attachments?.length ?? 0) > 0 && ev.message))) {
       // `.trim()`, not raw truthiness: "\n" is truthy and would promote a
       // bare newline to a speaker block with nothing readable in it.
       //
@@ -862,6 +895,8 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
       if (id) entry.id = id;
       // @decision(DL-212)
       if (spoke === "user" && ev.skills?.length) entry.skills = ev.skills;
+      // @decision(DL-206)
+      if (spoke === "user" && ev.attachments?.length) entry.attachments = ev.attachments;
       out.push(entry);
       continue;
     }
@@ -1139,6 +1174,8 @@ export function buildTimelines(
         text: p.text,
         pending: p.note,
         ...(p.skills?.length ? { skills: p.skills } : {}),
+        // @decision(DL-206)
+        ...(p.images ? { imageKey: p.id || p.key } : {}),
       });
     });
   }

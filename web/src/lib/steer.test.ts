@@ -821,3 +821,21 @@ describe("a refused send", () => {
     expect(restoredDraft("first", "second")).toBe("first\nsecond");
   });
 });
+
+// A send carries its images as the server takes them, and a draft of
+// images alone is a message.
+//
+// @decision(DL-204)
+describe("a message with images", () => {
+  it("carries each image's name and base64, and nothing more", () => {
+    const body = toSteerRequest("", "steer", "msg_1", "continue", [], [{ name: "a.png", data: "AAA=", url: "data:…" } as never]);
+    expect(body.images).toEqual([{ name: "a.png", data: "AAA=" }]);
+    expect(body.text).toBe("");
+    expect(toSteerRequest("hi", "steer", "msg_1").images).toBeUndefined();
+  });
+
+  it("is a message with no text", () => {
+    expect(draftProblem("", 1)).toBe("");
+    expect(draftProblem("  ", 0)).not.toBe("");
+  });
+});
