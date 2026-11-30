@@ -364,7 +364,12 @@ func TestIntegrationSnapshotPublish(t *testing.T) {
 		}
 	})
 
-	t.Run("delete leaves a dangling name that cannot boot", func(t *testing.T) {
+	// Under SDK 0.11's sandbox backend a deleted image's name still
+	// boots (it failed on the backend before it). Either is recorded;
+	// spov's registry, not the boot, says whether an image exists.
+	//
+	// @decision(DL-016) @decision(DL-213)
+	t.Run("delete leaves a dangling name", func(t *testing.T) {
 		if err := p.client.Images.Delete(ctx, snap.ImageID, nil); err != nil {
 			t.Fatalf("delete: %v", err)
 		}
@@ -388,10 +393,10 @@ func TestIntegrationSnapshotPublish(t *testing.T) {
 		}
 		sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, stale, params)
 		if err != nil {
-			t.Logf("booting the stale name fails, as it should: %v", err)
+			t.Logf("RESULT booting the deleted image's name fails: %v", err)
 			return
 		}
 		_, _ = sb.Terminate(context.WithoutCancel(ctx), nil)
-		t.Error("a sandbox booted from a deleted image's name")
+		t.Logf("RESULT a sandbox booted from a deleted image's name")
 	})
 }
