@@ -154,7 +154,7 @@ func TestIntegrationLocalOpenCodeProbe(t *testing.T) {
 	// A human's message arrives as a user inbox item, which is what holds
 	// a job's loop.
 	minted := MessageIDPrefix + "probe1"
-	body, err := json.Marshal(steerBody(minted, "a human says hello", "steer", ""))
+	body, err := json.Marshal(steerBody(minted, "a human says hello", "steer", "", nil))
 	if err != nil {
 		t.Fatal(err)
 	}

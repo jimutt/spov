@@ -356,7 +356,12 @@ func collectText(v any, depth int) []string {
 		}
 		// Sorted keys, so a transcript does not reshuffle between reads.
 		for _, k := range sortedKeys(node) {
-			if k == "text" {
+			// A message's attachments are what OpenCode added to it (an
+			// attached skill's whole SKILL.md, spike S-SK1), and their
+			// mentions repeat words already in the text.
+			//
+			// @decision(DL-212)
+			if k == "text" || attachmentKeys[k] {
 				continue
 			}
 			out = append(out, collectText(node[k], depth+1)...)
@@ -371,6 +376,12 @@ func collectText(v any, depth int) []string {
 	}
 	return nil
 }
+
+// attachmentKeys are a message's attachments, which collectText never
+// reads as what was said.
+//
+// @decision(DL-212)
+var attachmentKeys = map[string]bool{"skills": true, "files": true, "agents": true}
 
 func sortedKeys(m map[string]any) []string {
 	keys := make([]string, 0, len(m))

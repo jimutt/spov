@@ -100,6 +100,11 @@ type LogEvent struct {
 	//
 	// @decision(DL-144)
 	Report *SubagentReport `json:"report,omitempty"`
+	// Skills are the skills a person's message attached, by id and
+	// name, never their text.
+	//
+	// @decision(DL-212)
+	Skills []SkillRef `json:"skills,omitempty"`
 	// Injected says a synthetic item or frame was added by OpenCode or a
 	// plugin, never by spov, and what it is; its Text is then what the
 	// page draws.
@@ -329,6 +334,7 @@ func (s *Server) logEvent(ctx context.Context, names *conversationNames, ev stor
 		Tool:     tool,
 		Child:    storedChild(ev),
 		Report:   storedReport(ev, role),
+		Skills:   storedSkills(ev, role),
 		Injected: injected,
 		Ask:      storedAsk(ev),
 		Model:    storedModel(ev),

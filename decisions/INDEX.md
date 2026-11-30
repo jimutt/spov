@@ -4,8 +4,8 @@
 |----|-------|--------|-----------|------|
 | DL-212 | A message that attached a skill shows it, its instructions folded | proposed | web | skills |
 | DL-211 | The composer offers skills after a slash at the start of a message | proposed | web | skills |
-| DL-210 | A message can attach skills, relayed on the prompt route like any message | proposed | server | skills |
-| DL-209 | The skill list is a live read spov proxies when someone asks, never stored | proposed | server | skills |
+| DL-210 | A message can attach skills, relayed on the prompt route like any message | accepted | server | skills |
+| DL-209 | The skill list is a live read spov proxies when someone asks, never stored | accepted | server | skills |
 | DL-208 | The composer is one rounded container at every width, with its toolbar always shown from md | proposed | web | image-attachments, web, composer |
 | DL-207 | The composer attaches images through a small round plus beside the model chip, by paste and by drop, and warns when the model may not read them | proposed | web | image-attachments, web, composer, phone |
 | DL-206 | A message's attachments are served from the store by hash and drawn beside it, outside the Markdown renderer | proposed | web | image-attachments, web, security |

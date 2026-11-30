@@ -428,9 +428,21 @@ func TestNoReadPathTouchesTheSandbox(t *testing.T) {
 		Seq: 1, Name: "session.step.started", At: recordedAt,
 	})
 
+	// A message that attached a skill, whose instructions are read back
+	// from the store.
+	//
+	// @decision(DL-212)
+	seedEvent(t, f, store.Event{
+		OrgID: sess.OrgID, SessionID: sess.ID, ConversationID: conv.ID, Source: store.SourceOpenCode,
+		Seq: 2, Name: jobs.EventInboxEnqueued, At: recordedAt, Raw: []byte(realSkillInboxFrame),
+	})
+	// GET /sessions/{ref}/skills is left out on purpose: it reads the
+	// sandbox live, on a person's act (DL-209).
 	for _, path := range []string{"/api/v1/sessions", "/api/v1/sessions/alpha/messages", "/api/v1/sessions/alpha/log",
 		// @decision(DL-160)
-		"/api/v1/sessions/alpha/model-variants"} {
+		"/api/v1/sessions/alpha/model-variants",
+		// @decision(DL-212)
+		"/api/v1/sessions/alpha/messages/" + realSkillMessageID + "/skills/review"} {
 		if resp, body := f.do(http.MethodGet, path, nil); resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET %s = %d: %s", path, resp.StatusCode, body)
 		}

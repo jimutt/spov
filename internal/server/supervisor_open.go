@@ -387,6 +387,9 @@ func sandboxPostJSON(ctx context.Context, conn Connection, url string, body []by
 	defer func() { _ = resp.Body.Close() }()
 	// A synthetic answers 200; 204 is what the command endpoint
 	// answers, and either means accepted.
+	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway {
+		return nil, readRefusal(resp, sandboxStatus(actWrite, resp.StatusCode, resp.Status))
+	}
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
 		return nil, sandboxStatus(actWrite, resp.StatusCode, resp.Status)
 	}
@@ -435,4 +438,44 @@ func sendLoopCommand(ctx context.Context, conn Connection, conversationID, arg s
 	//
 	// @decision(DL-019)
 	return sandboxPost(ctx, conn, conn.URL+"/api/session/"+url.PathEscape(conversationID)+"/command", body)
+}
+
+// maxRefusalBytes bounds the body of a refusal read back from a sandbox.
+const maxRefusalBytes = 4 << 10
+
+// sandboxRefusal is a refusal a sandbox explained: OpenCode's
+// InvalidRequestError (a 400 naming the field it refused) or its
+// SkillLoadError (a 502 for a skill it has but could not load, read as
+// the skills field). Its message is the ordinary status error's, so
+// callers that do not look see no change.
+//
+// @decision(DL-210)
+type sandboxRefusal struct {
+	err     error
+	Tag     string
+	Field   string
+	Message string
+}
+
+func (r *sandboxRefusal) Error() string { return r.err.Error() }
+func (r *sandboxRefusal) Unwrap() error { return r.err }
+
+// readRefusal reads a bounded 400 body for the field OpenCode refused.
+func readRefusal(resp *http.Response, plain error) error {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxRefusalBytes))
+	var body struct {
+		Tag     string `json:"_tag"`
+		Message string `json:"message"`
+		Field   string `json:"field"`
+	}
+	switch {
+	case json.Unmarshal(raw, &body) != nil:
+		return plain
+	case body.Tag == "InvalidRequestError" && body.Field != "":
+	case body.Tag == "SkillLoadError":
+		body.Field = "skills"
+	default:
+		return plain
+	}
+	return &sandboxRefusal{err: plain, Tag: body.Tag, Field: body.Field, Message: body.Message}
 }
