@@ -1790,3 +1790,30 @@ describe('what OpenCode added to a conversation', () => {
     expect(drawn.map((e) => e.injected?.kind ?? 'spov')).toEqual(['instructions', 'shell', 'shell', 'spov']);
   });
 });
+
+// A person's message names the skills it attached, from its stored copy,
+// from its log event and from its echo, never their instructions.
+//
+// @decision(DL-212)
+describe('a message that attached a skill', () => {
+  const skills = [{ id: 'review', name: 'review' }];
+  const mine = (entries: ReturnType<typeof buildTimeline>) =>
+    entries.find((e) => e.kind === 'message' && e.role === 'user') as { skills?: unknown } | undefined;
+
+  test('carries its skills from the stored message', () => {
+    const t = buildTimeline([{ id: 'c1', messages: [{ id: 'msg_a', role: 'user', text: '/review it', at: '2026-09-01T12:00:00Z', skills }] }], []);
+    expect(mine(t)?.skills).toEqual(skills);
+  });
+
+  test('carries its skills from the log event', () => {
+    const t = buildTimeline([], [
+      { pos: 1, source: 'opencode', name: 'session.inbox.enqueued', role: 'user', text: '/review it', message: 'msg_a', at: '2026-09-01T12:00:00Z', skills },
+    ]);
+    expect(mine(t)?.skills).toEqual(skills);
+  });
+
+  test('carries its skills on the echo', () => {
+    const t = buildTimeline([], [], [{ key: 'k', at: 1, text: '/review it', note: 'Sending…', skills }]);
+    expect(mine(t)?.skills).toEqual(skills);
+  });
+});
