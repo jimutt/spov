@@ -6,6 +6,7 @@
 | DL-216 | The attached CLI's heartbeat also reaches spov, so reading in the TUI keeps a session alive | proposed | cli | idle-stop, attach |
 | DL-215 | What counts as a session's activity: a person's acts, the agent's work, an attach and its heartbeat, never a reader | proposed | server | idle-stop, idle-clock |
 | DL-214 | spov stops an idle interactive session on its own clock | proposed | server | idle-stop, idle-clock, reconciler |
+| DL-213 | Modal SDK 0.11: a deleted image's name may still boot, so the registry alone says an image exists | accepted | server | images, modal, sdk |
 | DL-212 | A message that attached a skill shows it, its instructions folded | accepted | web | skills |
 | DL-211 | The composer offers skills after a slash at the start of a message | accepted | web | skills |
 | DL-210 | A message can attach skills, relayed on the prompt route like any message | accepted | server | skills |
