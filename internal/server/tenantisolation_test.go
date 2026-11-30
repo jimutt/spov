@@ -701,6 +701,12 @@ func (w *tenantWorld) ownNamespace() []route {
 		{op: "GET /api/v1/jobs"},
 		{op: "GET /api/v1/jobs", query: "before=" + w.job.ID},
 		{op: "GET /api/v1/jobs", query: "session=" + w.jobSession.ID},
+		// A session filter is a reference, resolved as the caller would
+		// resolve it: A's names reach nothing of A's.
+		//
+		// @decision(DL-218)
+		{op: "GET /api/v1/jobs", query: "session=" + w.jobSession.Name},
+		{op: "GET /api/v1/jobs", query: "session=" + w.run.Name},
 		{op: "GET /api/v1/jobs", query: "state=queued"},
 		// @decision(DL-194)
 		{op: "GET /api/v1/schedules"},

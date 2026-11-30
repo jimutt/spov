@@ -1093,6 +1093,17 @@ func (s *Service) Get(ctx context.Context, p auth.Principal, ref string) (store.
 			sess, err = found[0], nil
 		}
 	}
+	// A job's session name resolves through its job, under the job's
+	// access rule, so an admin reaches another user's job by it too.
+	//
+	// @decision(DL-218)
+	if errors.Is(err, store.ErrNotFound) {
+		if id, ok := jobOfSessionName(ref); ok {
+			if job, jerr := s.GetJob(ctx, p, id); jerr == nil {
+				sess, err = s.deps.Store.Sessions().Get(ctx, p.OrgID, job.SessionID)
+			}
+		}
+	}
 	if err != nil {
 		return store.Session{}, err
 	}

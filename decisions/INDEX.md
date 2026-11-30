@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-218 | A job's session is found by any ref: the job filter resolves it, and job-<id> resolves through its job | accepted | server | jobs, schedules, session-ref |
 | DL-217 | An idle stop is said as a quiet note on the page and in the CLI, with Resume offered as for any stop | accepted | web | idle-stop |
 | DL-216 | The attached CLI's heartbeat also reaches spov, so reading in the TUI keeps a session alive | accepted | cli | idle-stop, attach |
 | DL-215 | What counts as a session's activity: a person's acts, the agent's work, an attach and its heartbeat, never a reader | accepted | server | idle-stop, idle-clock |

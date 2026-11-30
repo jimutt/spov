@@ -3054,7 +3054,7 @@ export interface operations {
             query?: {
                 /** @description Keep only jobs in these states, comma-separated */
                 state?: string[] | null;
-                /** @description Keep only the job of this session */
+                /** @description Keep only the job of this session, by its ID or name */
                 session?: string;
                 /** @description How many to return, newest first: 50 when unset, at most 200 */
                 limit?: number;
