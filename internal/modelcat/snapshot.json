@@ -536,22 +536,6 @@
     "image": true
    },
    {
-    "id": "gpt-daybreak-blue-latest",
-    "name": "Daybreak Blue",
-    "released": "2026-08-07",
-    "context": 1050000,
-    "output": 128000,
-    "image": true
-   },
-   {
-    "id": "gpt-daybreak-red-latest",
-    "name": "Daybreak Red",
-    "released": "2026-08-07",
-    "context": 400000,
-    "output": 128000,
-    "image": true
-   },
-   {
     "id": "gpt-5.6",
     "name": "GPT-5.6",
     "released": "2026-07-09",
@@ -1027,14 +1011,6 @@
     "image": true
    },
    {
-    "id": "kimi-k2.7-code",
-    "name": "Kimi K2.7 Code",
-    "released": "2026-06-12",
-    "context": 262144,
-    "output": 262144,
-    "image": true
-   },
-   {
     "id": "claude-fable-5",
     "name": "Claude Fable 5",
     "released": "2026-06-09",
@@ -1507,14 +1483,6 @@
     "output": 128000
    },
    {
-    "id": "kimi-k2.7-code",
-    "name": "Kimi K2.7 Code",
-    "released": "2026-06-12",
-    "context": 262144,
-    "output": 262144,
-    "image": true
-   },
-   {
     "id": "qwen3.7-plus",
     "name": "Qwen3.7 Plus",
     "released": "2026-06-02",
@@ -1539,6 +1507,61 @@
    }
   ],
   "openrouter": [
+   {
+    "id": "scaledown/toolcall:free",
+    "name": "Toolcall (free)",
+    "released": "2026-12-01",
+    "context": 1000000,
+    "output": 900000
+   },
+   {
+    "id": "stepfun/step-5",
+    "name": "Step 5",
+    "released": "2026-12-01",
+    "context": 1000000,
+    "output": 64000,
+    "image": true
+   },
+   {
+    "id": "~google/gemini-carbon-latest",
+    "name": "Gemini Carbon Latest",
+    "released": "2026-11-30",
+    "context": 1048576,
+    "output": 943718,
+    "image": true
+   },
+   {
+    "id": "~google/gemini-hydrogen-latest",
+    "name": "Gemini Hydrogen Latest",
+    "released": "2026-11-30",
+    "context": 1048576,
+    "output": 943718,
+    "image": true
+   },
+   {
+    "id": "~google/gemini-neon-latest",
+    "name": "Gemini Neon Latest",
+    "released": "2026-11-30",
+    "context": 1048576,
+    "output": 65536,
+    "image": true
+   },
+   {
+    "id": "~moonshotai/kimi-pro-latest",
+    "name": "Kimi Pro Latest",
+    "released": "2026-11-30",
+    "context": 1048576,
+    "output": 943718,
+    "image": true
+   },
+   {
+    "id": "inclusionai/ling-3.2-air",
+    "name": "Ling 3.2 Air",
+    "released": "2026-11-25",
+    "context": 262144,
+    "output": 32768,
+    "image": true
+   },
    {
     "id": "upstage/solar-mini-4-5",
     "name": "Solar Mini 4.5 (Preview)",
@@ -1664,14 +1687,6 @@
     "image": true
    },
    {
-    "id": "nex-agi/nex-n2.6",
-    "name": "Nex-N2.6",
-    "released": "2026-11-10",
-    "context": 262144,
-    "output": 235929,
-    "image": true
-   },
-   {
     "id": "anthropic/claude-fable-5.2",
     "name": "Claude Fable 5.2",
     "released": "2026-11-09",
@@ -1721,7 +1736,7 @@
     "name": "Inkling 2 Small",
     "released": "2026-11-05",
     "context": 1048576,
-    "output": 131072,
+    "output": 262144,
     "image": true
    },
    {
@@ -1814,7 +1829,7 @@
     "name": "DeepSeek V4.1 Flash 1017",
     "released": "2026-10-17",
     "context": 1048576,
-    "output": 393216,
+    "output": 384000,
     "image": true
    },
    {
@@ -1846,7 +1861,7 @@
     "name": "Nemotron 3.5 Super VL",
     "released": "2026-10-15",
     "context": 1048576,
-    "output": 131072,
+    "output": 8192,
     "image": true
    },
    {
@@ -2036,13 +2051,6 @@
     "image": true
    },
    {
-    "id": "upstage/solar-mini4",
-    "name": "Solar Mini 4",
-    "released": "2026-09-22",
-    "context": 524288,
-    "output": 131072
-   },
-   {
     "id": "xiaomi/mimo-v2.6-flash",
     "name": "MiMo-V2.6-Flash",
     "released": "2026-09-22",
@@ -2102,8 +2110,8 @@
     "id": "stepfun/step-5-preview",
     "name": "Step 5 Preview",
     "released": "2026-09-16",
-    "context": 1000000,
-    "output": 64000,
+    "context": 262144,
+    "output": 32768,
     "image": true
    },
    {
@@ -2111,7 +2119,7 @@
     "name": "DeepSeek Flash Latest",
     "released": "2026-09-14",
     "context": 1048576,
-    "output": 943718,
+    "output": 384000,
     "image": true
    },
    {
@@ -2183,14 +2191,6 @@
     "released": "2026-09-10",
     "context": 131072,
     "output": 32768,
-    "image": true
-   },
-   {
-    "id": "nex-agi/nex-n2.5-pro",
-    "name": "Nex-N2.5-Pro",
-    "released": "2026-09-08",
-    "context": 262144,
-    "output": 235929,
     "image": true
    },
    {
@@ -2315,7 +2315,7 @@
     "name": "Qwen3.8 27B",
     "released": "2026-08-14",
     "context": 1024000,
-    "output": 32768,
+    "output": 131072,
     "image": true
    },
    {
@@ -2330,7 +2330,7 @@
     "name": "DeepSeek V4 Pro 0813",
     "released": "2026-08-13",
     "context": 1048576,
-    "output": 393216
+    "output": 384000
    },
    {
     "id": "google/gemini-3.7-flash",
@@ -2405,7 +2405,7 @@
     "name": "DeepSeek V4 Flash Latest",
     "released": "2026-08-01",
     "context": 1048576,
-    "output": 943718
+    "output": 131072
    },
    {
     "id": "deepseek/deepseek-v4-flash-0731",
@@ -2708,14 +2708,6 @@
     "released": "2026-05-05",
     "context": 400000,
     "output": 128000,
-    "image": true
-   },
-   {
-    "id": "mistralai/mistral-medium-3-5",
-    "name": "Mistral Medium 3.5",
-    "released": "2026-04-28",
-    "context": 262144,
-    "output": 209715,
     "image": true
    },
    {
@@ -3357,14 +3349,6 @@
     "image": true
    },
    {
-    "id": "openai/gpt-5-pro",
-    "name": "GPT-5 Pro",
-    "released": "2025-10-06",
-    "context": 400000,
-    "output": 128000,
-    "image": true
-   },
-   {
     "id": "openai/gpt-audio-mini",
     "name": "GPT-Audio Mini",
     "released": "2025-10-06",
@@ -3417,13 +3401,6 @@
     "output": 147456
    },
    {
-    "id": "moonshotai/kimi-k2-0905",
-    "name": "Kimi K2 Instruct 0905",
-    "released": "2025-09-05",
-    "context": 262144,
-    "output": 98304
-   },
-   {
     "id": "qwen/qwen3-next-80b-a3b-instruct",
     "name": "Qwen3-Next 80B-A3B Instruct",
     "released": "2025-09",
@@ -3443,38 +3420,6 @@
     "released": "2025-08-21",
     "context": 163840,
     "output": 32768
-   },
-   {
-    "id": "z-ai/glm-4.5v",
-    "name": "GLM-4.5V",
-    "released": "2025-08-11",
-    "context": 65536,
-    "output": 16384,
-    "image": true
-   },
-   {
-    "id": "openai/gpt-5",
-    "name": "GPT-5",
-    "released": "2025-08-07",
-    "context": 400000,
-    "output": 128000,
-    "image": true
-   },
-   {
-    "id": "openai/gpt-5-mini",
-    "name": "GPT-5 Mini",
-    "released": "2025-08-07",
-    "context": 400000,
-    "output": 128000,
-    "image": true
-   },
-   {
-    "id": "openai/gpt-5-nano",
-    "name": "GPT-5 Nano",
-    "released": "2025-08-07",
-    "context": 400000,
-    "output": 128000,
-    "image": true
    },
    {
     "id": "anthropic/claude-opus-4.1",
@@ -3563,14 +3508,6 @@
     "image": true
    },
    {
-    "id": "openai/o3-pro",
-    "name": "o3-pro",
-    "released": "2025-06-10",
-    "context": 200000,
-    "output": 100000,
-    "image": true
-   },
-   {
     "id": "google/gemini-2.5-pro-preview",
     "name": "Gemini 2.5 Pro Preview 06-05",
     "released": "2025-06-05",
@@ -3605,14 +3542,6 @@
     "released": "2025-04-28",
     "context": 131072,
     "output": 16384
-   },
-   {
-    "id": "openai/o3",
-    "name": "o3",
-    "released": "2025-04-16",
-    "context": 200000,
-    "output": 100000,
-    "image": true
    },
    {
     "id": "openai/gpt-4.1",
@@ -3689,7 +3618,7 @@
     "name": "Gemma 3 27B IT",
     "released": "2025-03-12",
     "context": 131072,
-    "output": 16384,
+    "output": 131072,
     "image": true
    },
    {
@@ -3938,9 +3867,7 @@
  "deprecated": {
   "anthropic": [
    "claude-opus-4-5",
-   "claude-opus-4-5-20251101",
-   "claude-sonnet-4-5",
-   "claude-sonnet-4-5-20250929"
+   "claude-opus-4-5-20251101"
   ],
   "deepseek": [
    "deepseek-v4-flash",
@@ -3961,20 +3888,17 @@
   ],
   "groq": [
    "llama-3.1-8b-instant",
-   "llama-3.3-70b-versatile",
-   "qwen/qwen3.6-27b"
+   "llama-3.3-70b-versatile"
   ],
   "mistral": [
    "codestral-2508",
    "codestral-latest",
-   "glm-5-2",
    "magistral-medium-latest",
    "mistral-large-2512",
    "mistral-medium-2604",
    "mistral-medium-latest",
    "voxtral-mini-latest",
-   "voxtral-mini-tts-latest",
-   "zai-glm-5-2"
+   "voxtral-mini-tts-latest"
   ],
   "openai": [
    "chatgpt-image-latest",
@@ -3991,6 +3915,8 @@
    "gpt-5.1",
    "gpt-5.3-codex",
    "gpt-5.4-nano",
+   "gpt-daybreak-blue-latest",
+   "gpt-daybreak-red-latest",
    "gpt-image-1-mini",
    "gpt-image-1.5",
    "gpt-image-2",
@@ -4081,12 +4007,22 @@
   ],
   "openrouter": [
    "amazon/nova-premier-v1",
-   "google/gemini-2.5-flash",
    "google/gemini-2.5-flash-lite",
-   "google/gemini-2.5-pro",
+   "mistralai/mistral-medium-3-5",
+   "moonshotai/kimi-k2-0905",
+   "openai/gpt-5",
+   "openai/gpt-5-image",
+   "openai/gpt-5-mini",
+   "openai/gpt-5-nano",
+   "openai/gpt-5-pro",
+   "openai/o3",
+   "openai/o3-pro",
    "qwen/qwen3.5-9b",
-   "z-ai/glm-4.5"
+   "sao10k/l3-lunaris-8b",
+   "upstage/solar-mini4",
+   "z-ai/glm-4.5",
+   "z-ai/glm-4.5v"
   ]
  },
- "as_of": "2026-11-30T00:00:00Z"
+ "as_of": "2026-12-01T00:00:00Z"
 }
