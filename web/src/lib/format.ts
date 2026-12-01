@@ -733,9 +733,9 @@ function narrowLine(
 export function credentialTag(kind: string, holder?: string, access?: string, tier?: string): string {
   const known = Object.hasOwn(CREDENTIAL_LINES, kind) ? (kind as CredentialKind) : "stored";
   let tag = CREDENTIAL_LINES[known].label;
-  // Whose credential, when the launch recorded it. @decision(DL-042)
+  // The organisation's, when the launch recorded it; the owner's own is
+  // the usual case and says nothing. @decision(DL-042) @decision(DL-221)
   if (tier === "org") tag += ", the organisation's";
-  else if (tier === "user") tag += ", your own";
   if (access === "all") tag += ", every repository";
   if (holder === "sandbox") tag += ", inside the sandbox";
   return tag;
@@ -811,8 +811,8 @@ export function routedCredentialLine(r: RoutedRoute): string {
  */
 export function routedCredentialTag(tier?: string, preset?: string): string {
   let tag = preset ? `${preset}, routed` : "routed";
+  // As credentialTag: only the organisation's says whose. @decision(DL-221)
   if (tier === "org") tag += ", the organisation's";
-  else if (tier === "user") tag += ", your own";
   return tag;
 }
 
@@ -826,4 +826,19 @@ export function envRows(env?: Record<string, string> | null): { name: string; va
   return Object.keys(env ?? {})
     .sort()
     .map((name) => ({ name, value: env![name] }));
+}
+
+/**
+ * codeSpans splits a server's warning into text and the commands it
+ * quotes in backticks, as the CLI prints them, so the page draws each
+ * command as code. A sentence starts with a capital and ends with a
+ * full stop.
+ */
+export function codeSpans(warning: string): { text: string; code: boolean }[] {
+  let s = sentence(warning.trim());
+  if (s && !/[.!?]$/.test(s)) s += ".";
+  return s
+    .split("`")
+    .map((text, i) => ({ text, code: i % 2 === 1 }))
+    .filter((p) => p.text !== "");
 }

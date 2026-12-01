@@ -13,7 +13,7 @@
   import { credentialFacts, forgeTokenAdvice } from '../lib/settings';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
-  import { danger, fieldMono, help, label, primary, sectionTitle } from './ui';
+  import { danger, fieldMono, help, label, more, moreSummary, primary, sectionTitle } from './ui';
 
   // onChanged fires whenever the stored set moves, for a page that
   // shows the model list beside this section: storing a provider's key
@@ -28,6 +28,7 @@
   );
 
   let platform = $state('');
+  const advice = $derived(forgeTokenAdvice(platform));
   let token = $state('');
   let saving = $state(false);
   let failure = $state<unknown>(undefined);
@@ -159,11 +160,16 @@
     <p class="{help} mb-4">
       Checked with the platform before it is stored.
     </p>
-    <!-- @decision(DL-043) -->
-    {#if forgeTokenAdvice(platform)}
-      <p class="-mt-2 mb-4 max-w-[64ch] text-md text-soft" data-testid="forge-token-advice">
-        {forgeTokenAdvice(platform)}
-      </p>
+    <!-- How to scope it, always; why, behind a disclosure.
+         @decision(DL-043) @decision(DL-221) -->
+    {#if advice}
+      <div class="-mt-2 mb-4" data-testid="forge-token-advice">
+        {#if advice.scope}<p class="mt-0 mb-1 max-w-[64ch] text-md text-soft">{advice.scope}</p>{/if}
+        <details class={more}>
+          <summary class={moreSummary}>Why a narrow token</summary>
+          <p class="mt-1.5 mb-0">{advice.why}</p>
+        </details>
+      </div>
     {/if}
 
     <button type="submit" class={primary} disabled={saving}>{saving ? 'Verifying…' : 'Store'}</button>

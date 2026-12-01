@@ -110,7 +110,9 @@ describe("the People section", () => {
     expect(rows[2].querySelector("b")).toBeNull();
     expect(rows[2].textContent).toContain("Last signed in");
     expect(rows[3].textContent).toContain("Never signed in");
-    expect(rows[3].querySelector('[data-testid="allowlist-unbound"]')?.textContent).toContain("since accounts were added");
+    // Never signed in says it all; the unbound note is for one who
+    // signed in before accounts were recorded. @decision(DL-221)
+    expect(rows[3].querySelector('[data-testid="allowlist-unbound"]')).toBeNull();
     expect(rows[2].querySelector('[data-testid="allowlist-unbound"]')).toBeNull();
     // The caller's only admin entry can be neither removed nor demoted.
     expect((rows[0].querySelector('[data-testid="allowlist-remove"]') as HTMLButtonElement).disabled).toBe(true);

@@ -281,42 +281,53 @@ export const ALL_ON_ORG_NOTE =
   " otherwise that platform gets the launch's own repositories, and the session page says so.";
 
 /**
- * forgeTokenAdvice is what the Settings page says under a forge token:
- * where it goes, that spov cannot check what it reaches, and how to
- * narrow it. Empty for a model provider key.
+ * forgeTokenAdvice is what the Credentials page says under a forge
+ * token: how to create a narrow one for that forge (`scope`, drawn
+ * under the field), and why a narrow one matters (`why`, behind a
+ * disclosure): every sandbox uses it, and spov cannot check what it
+ * reaches. Null for a model provider key.
  *
- * @decision(DL-043) @decision(DL-034) @decision(DL-041)
+ * @decision(DL-043) @decision(DL-034) @decision(DL-041) @decision(DL-221)
  */
-export function forgeTokenAdvice(platform: string): string {
+export function forgeTokenAdvice(platform: string): { scope: string; why: string } | null {
   const p = platform.trim();
-  if (p === "" || p.startsWith("provider:")) return "";
-  const every =
+  if (p === "" || p.startsWith("provider:")) return null;
+  const why =
     "Every sandbox you start on this platform uses this token. Where spov's credential proxy runs, the agent never" +
     " sees it and it is used only for the session's repositories (unless you choose git access all), but spov" +
-    " cannot check what the token itself" +
-    " reaches, so a narrow token is a second limit.";
+    " cannot check what the token itself reaches, so a narrow token is a second limit.";
   if (p.startsWith("forgejo:")) {
-    return `${every} Create it with "Specific repositories" and the write:repository and write:issue scopes: tea reads a repository's labels when it opens a pull request.`;
+    return {
+      scope: 'Create it with "Specific repositories" and the write:repository and write:issue scopes: tea reads a repository\'s labels when it opens a pull request.',
+      why,
+    };
   }
   // @decision(DL-041) @decision(DL-034)
   if (p.startsWith("gitea:")) {
-    return `${every} Create it with the write:repository and write:issue scopes: tea reads a repository's labels when it opens a pull request.`;
+    return {
+      scope: "Create it with the write:repository and write:issue scopes: tea reads a repository's labels when it opens a pull request.",
+      why,
+    };
   }
   if (p.startsWith("gitlab:")) {
-    return (
-      `${every} Give it the api scope and a short expiry. A GitLab token reaches every project its account can,` +
-      " and GitLab's GraphQL API names no project, so use an account with access to only the projects your" +
-      " sessions should reach."
-    );
+    return {
+      scope:
+        "Give it the api scope and a short expiry. A GitLab token reaches every project its account can, and" +
+        " GitLab's GraphQL API names no project, so use an account with access to only the projects your sessions" +
+        " should reach.",
+      why,
+    };
   }
   if (p === "github") {
-    return (
-      `${every} Make it a fine-grained token limited to specific repositories: GitHub's GraphQL API names no` +
-      " repository, so there it reaches whatever it was created to reach. It replaces the GitHub App token a" +
-      " deployment would otherwise narrow to each session's repositories."
-    );
+    return {
+      scope:
+        "Make it a fine-grained token limited to specific repositories: GitHub's GraphQL API names no repository," +
+        " so there it reaches whatever it was created to reach. It replaces the GitHub App token a deployment" +
+        " would otherwise narrow to each session's repositories.",
+      why,
+    };
   }
-  return every;
+  return { scope: "", why };
 }
 
 /**

@@ -603,9 +603,10 @@ describe('clockBar', () => {
 // @decision(DL-057)
 // @decision(DL-042)
 describe('credentialTag names whose credential it is', () => {
-  it('says the tier the launch recorded', () => {
+  // The owner's own is the usual case and says nothing. @decision(DL-221)
+  it("says when it is the organisation's", () => {
     expect(credentialTag('renewed', 'proxy', 'repos', 'org')).toBe("App token, the organisation's");
-    expect(credentialTag('stored', 'proxy', 'repos', 'user')).toContain('your own');
+    expect(credentialTag('stored', 'proxy', 'repos', 'user')).not.toContain('your own');
     expect(credentialTag('renewed', 'proxy', 'repos')).toBe('App token');
   });
 });
@@ -715,7 +716,7 @@ describe("routedCredentialLine", () => {
     );
   });
   it("tags whose it is and its preset", () => {
-    expect(routedCredentialTag("user")).toBe("routed, your own");
+    expect(routedCredentialTag("user")).toBe("routed");
     expect(routedCredentialTag("org", "npm")).toBe("npm, routed, the organisation's");
     expect(routedCredentialTag()).toBe("routed");
   });

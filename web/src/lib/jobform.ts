@@ -510,10 +510,10 @@ export function defaultOptionLabel(accountDefault: string, loaded: boolean): str
 }
 
 /**
- * defaultModelNote says where the opening value came from and states
- * that changing the select never writes the account setting back.
+ * defaultModelNote speaks only when the account default cannot run here:
+ * the first option already names it ("Your default (X)").
  *
- * @decision(DL-061) @decision(DL-062)
+ * @decision(DL-061) @decision(DL-062) @decision(DL-221)
  */
 export function defaultModelNote(
   accountDefault: string,
@@ -530,10 +530,7 @@ export function defaultModelNote(
       " your default in Settings."
     );
   }
-  return (
-    `Leaving this alone runs the job on ${model}, your account default.` +
-    " Choosing another applies to this job only; the default itself is in Settings."
-  );
+  return "";
 }
 
 /**

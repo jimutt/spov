@@ -72,13 +72,14 @@ export function entryLabel(e: AllowlistEntryView): string {
 }
 
 /**
- * unboundNote marks an address entry whose person has not signed in
- * since accounts were recorded: an account entry cannot admit them yet.
+ * unboundNote marks an address entry whose person signed in before
+ * accounts were recorded and not since: an account entry cannot admit
+ * them yet. For one who never signed in, "Never signed in" says it.
  *
- * @decision(DL-129) @decision(DL-128)
+ * @decision(DL-129) @decision(DL-128) @decision(DL-221)
  */
 export function unboundNote(e: AllowlistEntryView): string {
-  return e.unbound ? "Has not signed in since accounts were added" : "";
+  return e.unbound && e.last_login_at ? "Has not signed in since accounts were added" : "";
 }
 
 /** sortName is what the list sorts by after admin rights. */

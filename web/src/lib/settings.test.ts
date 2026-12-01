@@ -327,30 +327,36 @@ describe("savedNote", () => {
 });
 
 describe("the advice under a forge token", () => {
-  // @decision(DL-043)
-  it("says every sandbox gets it, and how to scope a Forgejo one", () => {
-    expect(forgeTokenAdvice("forgejo:codefloe.com")).toContain("Specific repositories");
-    expect(forgeTokenAdvice("forgejo:codefloe.com")).toContain("cannot check");
-    expect(forgeTokenAdvice("github")).toContain("cannot check");
-    expect(forgeTokenAdvice("github")).not.toContain("Specific repositories");
+  const all = (p: string) => {
+    const a = forgeTokenAdvice(p);
+    return a ? `${a.scope} ${a.why}` : "";
+  };
+
+  // @decision(DL-043) @decision(DL-221)
+  it("says how to scope a Forgejo one, and keeps why behind it", () => {
+    expect(forgeTokenAdvice("forgejo:codefloe.com")?.scope).toContain("Specific repositories");
+    expect(forgeTokenAdvice("forgejo:codefloe.com")?.scope).not.toContain("cannot check");
+    expect(forgeTokenAdvice("forgejo:codefloe.com")?.why).toContain("cannot check");
+    expect(forgeTokenAdvice("github")?.why).toContain("cannot check");
+    expect(all("github")).not.toContain("Specific repositories");
     // @decision(DL-034)
-    expect(forgeTokenAdvice("github")).toContain("fine-grained");
-    expect(forgeTokenAdvice("forgejo:codefloe.com")).toContain("proxy");
+    expect(forgeTokenAdvice("github")?.scope).toContain("fine-grained");
+    expect(forgeTokenAdvice("forgejo:codefloe.com")?.why).toContain("proxy");
   });
 
   // @decision(DL-041) @decision(DL-034)
   it("names the scope a Gitea or GitLab token needs, and that GitLab's reaches every project", () => {
-    expect(forgeTokenAdvice("gitea:gitea.com")).toContain("write:repository and write:issue");
+    expect(forgeTokenAdvice("gitea:gitea.com")?.scope).toContain("write:repository and write:issue");
     // @decision(DL-041)
-    expect(forgeTokenAdvice("forgejo:codefloe.com")).toContain("write:issue");
-    expect(forgeTokenAdvice("gitlab:gitlab.com")).toContain("api scope");
-    expect(forgeTokenAdvice("gitlab:gitlab.com")).toContain("every project");
+    expect(forgeTokenAdvice("forgejo:codefloe.com")?.scope).toContain("write:issue");
+    expect(forgeTokenAdvice("gitlab:gitlab.com")?.scope).toContain("api scope");
+    expect(forgeTokenAdvice("gitlab:gitlab.com")?.scope).toContain("every project");
   });
 
   // @decision(DL-043)
   it("says nothing for a model key or an empty field", () => {
-    expect(forgeTokenAdvice("provider:ANTHROPIC_API_KEY")).toBe("");
-    expect(forgeTokenAdvice("  ")).toBe("");
+    expect(forgeTokenAdvice("provider:ANTHROPIC_API_KEY")).toBeNull();
+    expect(forgeTokenAdvice("  ")).toBeNull();
   });
 });
 

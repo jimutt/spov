@@ -532,16 +532,6 @@ describe("defaultModelNote", () => {
     },
   ];
 
-  // A value a reader is about to ACCEPT and one they CHOSE look
-  // identical in a select, and only one of them follows them to every
-  // other launch.
-  it("names the model and says the choice is per-job", () => {
-    const note = defaultModelNote("anthropic/claude-sonnet-5", true, usable);
-    expect(note).toContain("anthropic/claude-sonnet-5");
-    expect(note).toContain("this job only");
-    expect(note).toContain("Settings");
-  });
-
   it("is silent with no default, and before /me answers", () => {
     expect(defaultModelNote("", true, usable)).toBe("");
     expect(defaultModelNote("anthropic/claude-sonnet-5", false, usable)).toBe("");
@@ -565,30 +555,21 @@ describe("defaultModelNote", () => {
   // A launchable #variant default is listed under its plain reference,
   // so a literal comparison would warn about a model that works.
   it("does not warn about a #variant of a model that is available", () => {
-    const note = defaultModelNote("anthropic/claude-sonnet-5#thinking", true, usable);
-    expect(note).toContain("Leaving this alone runs the job");
-    expect(note).not.toContain("refused");
+    expect(defaultModelNote("anthropic/claude-sonnet-5#thinking", true, usable)).toBe("");
   });
 
   // An empty catalogue is "not known yet", never "nothing is
   // launchable": judging from a list that did not arrive would warn
   // about a perfectly good default on every failed /models.
   it("does not warn when the model list has not arrived", () => {
-    expect(defaultModelNote("anthropic/claude-sonnet-5", true, [])).toContain(
-      "Leaving this alone runs the job",
-    );
+    expect(defaultModelNote("anthropic/claude-sonnet-5", true, [])).toBe("");
   });
 
-  it("trims, and names exactly what the label names", () => {
-    const padded = "  anthropic/claude-sonnet-5\n";
-    expect(defaultModelNote(padded, true, usable)).toContain("anthropic/claude-sonnet-5,");
-    // Pinned to each other rather than each to a literal: they trim
-    // independently, so nothing else would catch the label saying `X`
-    // while the note said `  X `.
-    const label = defaultOptionLabel(padded, true);
-    const named = label.slice(label.indexOf("(") + 1, -1);
-    expect(defaultModelNote(padded, true, usable)).toContain(named);
-  });
+  // The first option names the default; a working one needs no note.
+  // @decision(DL-221)
+  it("is silent about a default this deployment can run", () => {
+    expect(defaultModelNote("  anthropic/claude-sonnet-5\n", true, usable)).toBe("");
+  });;
 });
 
 // @decision(DL-049)
