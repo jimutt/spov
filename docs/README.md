@@ -1,66 +1,41 @@
 # spov documentation
 
-spov launches [OpenCode](https://opencode.ai) agents in on-demand
-[Modal](https://modal.com) sandboxes, for interactive sessions and for jobs
-that run on their own. New here? Start with the
-[project README](../README.md): it covers installing spov, `spov init` and a
-first session.
-
-## Find what you need
-
-| I want to… | Read |
-|---|---|
-| Start a session from my terminal, sync it with my checkout, or resume one | [Interactive sessions](sessions.md) |
-| Hand off a goal and get a pull request or a report back | [Autonomous jobs](jobs.md) |
-| Give a sandbox access to GitHub, Forgejo, Gitea or GitLab, or to a model provider | [Credentials](credentials.md) |
-| Choose what a sandbox has installed, its network access or its variables | [The sandbox](sandbox.md) |
-| Use OpenCode plugins in a sandbox | [OpenCode plugins](plugins.md) |
-| Use the dashboard, or run spov for a team | [The server and the dashboard](server.md) |
-| Look up a configuration key | [Configuration reference](configuration.md) |
+spov runs [OpenCode](https://opencode.ai) agents in on-demand [Modal](https://modal.com) sandboxes — both interactive sessions and autonomous jobs. New to spov? Start with the [README](../README.md) for installation, `spov init`, and your first session.
 
 ## Using spov
 
-- [Interactive sessions](sessions.md): `spov fly`, attaching, syncing work
-  back to a checkout, resuming a stopped session, and first-time setup with
-  `spov init`.
-- [Autonomous jobs](jobs.md): goals, checks, the three kinds of job (pull
-  request, report, sync), steering a running job and how a job is judged.
-- [Credentials](credentials.md): forge tokens, model keys, the OpenCode
-  sign-in and routed credentials for registries and other services.
-- [The sandbox](sandbox.md): the toolchain, add-ons, environment variables,
-  egress presets, sandbox templates and the credential proxy.
-- [OpenCode plugins](plugins.md): adding OpenCode 2 plugins with
-  `sandbox.plugins` or a repository's own `opencode.json`, and what a plugin
-  needs from the sandbox.
-- [Configuration reference](configuration.md): every key, in the user file,
-  a project's `.spov.yaml` and `SPOV_*` variables.
+| Guide | What it covers |
+|---|---|
+| [Interactive sessions](sessions.md) | `spov init`, `spov fly`, attaching, syncing with a checkout, resuming, completion, and `--json` |
+| [Autonomous jobs](jobs.md) | Goals, checks, PR / report / sync jobs, steering, schedules, and how verdicts work |
+| [Credentials](credentials.md) | GitHub, Forgejo, Gitea, and GitLab tokens, model keys, OpenCode login, and routed credentials |
+| [The sandbox](sandbox.md) | Installed toolchain, add-ons, env vars, credential proxy, network presets, templates, and cost |
+| [OpenCode plugins](plugins.md) | Installing OpenCode 2 plugins with `sandbox.plugins` or a repo's `opencode.json` |
+| [Configuration reference](configuration.md) | Every config key across user files, `.spov.yaml`, and `SPOV_*` environment variables |
 
 ## Running a server
 
-- [The server and the dashboard](server.md): the local server the CLI starts
-  for you, a hosted server for a team, signing in, the allowlist and service
-  accounts.
-- [Deploying a hosted server](../deploy/README.md): the container image,
-  Postgres, the GitHub App and service accounts for pipelines.
-- [Running a shared server safely](security.md): what a shared server
-  protects, what it does not, and a checklist for before you expose one.
-- [GitHub access on a hosted spov](github-access.md): whose credential a
-  sandbox uses, and what the organisation's GitHub App can reach.
-- [Metrics](metrics.md): the control-plane metrics `spov serve` publishes and
-  the dashboard built on them.
+| Guide | What it covers |
+|---|---|
+| [The server and the dashboard](server.md) | Local vs. hosted servers, the web dashboard, allowlist, service accounts, and rate limits |
+| [Deploying spov](../deploy/README.md) | Compose, Kamal, Kubernetes, Postgres, GitHub OAuth, and operations |
+| [Running a shared server safely](security.md) | Security boundaries, shared model keys, cost exposure, and pre-launch checklist |
+| [GitHub access on a hosted spov](github-access.md) | Personal vs. organization credentials, GitHub App setup, and git access scopes |
+| [Metrics](metrics.md) | Prometheus and OTLP control-plane metrics and the Grafana dashboard |
 
 ## Reference
 
-- [Forges](forges.md): what works on GitHub, Forgejo, Gitea and GitLab.
-- [Local session history](local-history.md): where a local server keeps its
-  sessions, how to read them, and how long they are kept.
-- [The HTTP API](api/openapi.yaml): the OpenAPI document of the API the CLI
-  and the dashboard both use.
+| Page | What it covers |
+|---|---|
+| [Forges](forges.md) | Token scopes, proxy rules, package registries, and tested matrix for GitHub, Forgejo, Gitea, and GitLab |
+| [Local session history](local-history.md) | On-disk journal layout, reading transcripts with `jq`, retention, and repair |
+| [HTTP API](api/openapi.yaml) | OpenAPI specification shared by the CLI and web dashboard |
 
 ## Contributing
 
-- [Developing spov](development.md): building from source, the checks and the
-  tests.
-- [Releasing spov](releasing.md): how a release is cut.
-- [`AGENTS.md`](../AGENTS.md) maps the code, and
-  [`decisions/`](../decisions/INDEX.md) holds the reasons behind it.
+| Page | What it covers |
+|---|---|
+| [Developing spov](development.md) | Building from source, checks, integration tests, and Decision-Linked Development (DLD) |
+| [Releasing spov](releasing.md) | Tagging, release checks, Sigstore verification, and Homebrew tap updates |
+| [`AGENTS.md`](../AGENTS.md) | Codebase map, package boundaries, and guard tests |
+| [`decisions/INDEX.md`](../decisions/INDEX.md) | Decision records explaining why things are built the way they are |
