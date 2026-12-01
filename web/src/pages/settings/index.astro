@@ -1,9 +1,9 @@
 ---
-// @decision(DL-055) @decision(DL-062)
-import Base from '../../layouts/Base.astro';
-import Settings from '../../components/Settings.svelte';
+// @decision(DL-055) @decision(DL-062) @decision(DL-219)
+import Settings from '../../layouts/Settings.astro';
+import Defaults from '../../components/Settings.svelte';
 ---
 
-<Base title="Settings — spov">
-  <Settings client:load />
-</Base>
+<Settings page="defaults" title="Defaults">
+  <Defaults client:load />
+</Settings>

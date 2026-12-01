@@ -116,13 +116,18 @@
   }
 </script>
 
+<!-- On its own settings page a 501 says so, rather than an empty page.
+     @decision(DL-219) -->
+{#if unsupported}
+  <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->
 {#if !unsupported && (list.data || list.error)}
   <h2 class="{sectionTitle} mb-1.5">People</h2>
   <p class="mt-0 mb-5 max-w-[64ch] text-soft">
     Who may sign in to this server. Add a person by their GitHub username, or by the primary, verified address of
-    their GitHub account. Only admins see this section.
+    their GitHub account.
   </p>
 
   <form class="mb-6 max-w-[46ch]" onsubmit={add} data-testid="allowlist-add">

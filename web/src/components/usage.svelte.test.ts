@@ -58,7 +58,7 @@ describe("the usage page", () => {
     expect(panel!.textContent).toContain("Coming soon");
     expect(panel!.textContent).toContain("Not tracked yet");
     const note = (panel!.textContent ?? "").replace(/\s+/g, " ");
-    expect(note).toContain("provider invoice can be much higher");
+    expect(note).toContain("invoice can be much higher");
 
     unmount(app);
     target.remove();

@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 
 /**
- * The Settings page, mounted, for which buttons are disabled while a
- * request is in flight — only the rendered markup knows that.
+ * The settings pages, mounted: which buttons are disabled while a
+ * request is in flight on the Defaults page, and who gets an
+ * organisation page — only the rendered markup knows that.
  *
- * @decision(DL-062) @decision(DL-014)
+ * @decision(DL-062) @decision(DL-014) @decision(DL-219)
  */
 
 const profile = {
@@ -57,8 +58,8 @@ const stub = vi.hoisted(() => {
         }),
       );
   });
-  // Whether /me says the caller is an admin.
-  const state = { admin: false, defaultModel: "anthropic/claude-sonnet-5" };
+  // Whether /me says the caller is an admin, and the server local.
+  const state = { admin: false, local: false, defaultModel: "anthropic/claude-sonnet-5" };
   const fetched = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
@@ -88,6 +89,7 @@ const stub = vi.hoisted(() => {
         user_id: "u",
         org_id: "o",
         admin: state.admin,
+        local: state.local,
         default_model: state.defaultModel,
         git_name: "Ada",
         git_email: "ada@example.com",
@@ -109,6 +111,8 @@ const stub = vi.hoisted(() => {
 // Imported AFTER the hoisted stub is installed, which is what the
 // hoisting is for.
 import Settings from "./Settings.svelte";
+import AdminPage from "./AdminPage.svelte";
+import GitIdentity from "./GitIdentity.svelte";
 
 /** Lets the resources' promises land before the next assertion. */
 async function settle() {
@@ -116,14 +120,9 @@ async function settle() {
   flushSync();
 }
 
-/**
- * The two PROFILE saves, in page order. Scoped by form rather than by
- * `button[type=submit]`, which would also pick up the credentials
- * section's Store — a different endpoint and a different row, so
- * deliberately not part of this guard.
- */
+/** The Defaults page's saves, in page order. */
 const saves = (root: HTMLElement) =>
-  ["#model-form", "#identity-form"].map(
+  ["#model-form", "#access-form", "#duration-form"].map(
     (id) => root.querySelector(`${id} button[type=submit]`) as HTMLButtonElement,
   );
 const patches = () =>
@@ -132,23 +131,23 @@ const patches = () =>
       (init?.method ?? (input instanceof Request ? input.method : "GET")) === "PATCH",
   ).length;
 
-describe("the Settings page's save buttons", () => {
-  it("blocks BOTH while either save is in flight", async () => {
+describe("the Defaults page's save buttons", () => {
+  it("blocks every one while any save is in flight", async () => {
     const target = document.createElement("div");
     document.body.append(target);
     const app = mount(Settings, { target });
     await settle();
 
-    const name = target.querySelector("#git-name") as HTMLInputElement;
+    const access = target.querySelector("#session-access") as HTMLSelectElement;
     const model = target.querySelector("#settings-model") as HTMLButtonElement;
-    expect(name.value).toBe(profile.git_name);
+    expect(access.value).toBe("repos");
     expect(model.textContent).toContain(profile.default_model);
 
-    // Both forms dirty, so both buttons are enabled on their own
+    // Two forms dirty, so their buttons are enabled on their own
     // account and what follows is about the shared guard rather than
     // about nothing having changed.
-    name.value = "Grace";
-    name.dispatchEvent(new Event("input", { bubbles: true }));
+    access.value = "all";
+    access.dispatchEvent(new Event("change", { bubbles: true }));
     // The model picker: open it, then choose an option.
     model.click();
     flushSync();
@@ -157,14 +156,14 @@ describe("the Settings page's save buttons", () => {
     ) as HTMLButtonElement;
     option.click();
     flushSync();
-    expect(saves(target).map((b) => b.disabled)).toEqual([false, false]);
+    expect(saves(target).map((b) => b.disabled)).toEqual([false, false, true]);
 
     // One save starts and does not answer.
     saves(target)[1].click();
     await settle();
     expect(patches()).toBe(1);
 
-    expect(saves(target).map((b) => b.disabled)).toEqual([true, true]);
+    expect(saves(target).map((b) => b.disabled)).toEqual([true, true, true]);
 
     // And the guard is not only the attribute. A disabled button
     // dispatches nothing, so clicking it would prove nothing either —
@@ -183,63 +182,89 @@ describe("the Settings page's save buttons", () => {
   });
 });
 
-/**
- * A non-admin's page draws no People section and never asks for the
- * allowlist.
- *
- * @decision(DL-129)
- */
-describe("the People section on the Settings page", () => {
-  it("is absent for a non-admin, who never reads the allowlist", async () => {
-    const target = document.createElement("div");
-    document.body.append(target);
-    const app = mount(Settings, { target });
-    await settle();
-    const asked = stub.fetched.mock.calls.some(([input]) =>
-      String(input instanceof Request ? input.url : input).includes("/api/v1/allowlist"),
-    );
-    expect(asked).toBe(false);
-    expect([...target.querySelectorAll("h2")].map((h) => h.textContent)).not.toContain("People");
-    unmount(app);
-    target.remove();
-  });
-});
+/** Mounts a component and lets its reads land. */
+async function mounted(component: typeof AdminPage | typeof GitIdentity, props: Record<string, unknown> = {}) {
+  const target = document.createElement("div");
+  document.body.append(target);
+  const app = mount(component as typeof AdminPage, { target, props: props as { page: "people" } });
+  await settle();
+  await settle();
+  return {
+    target,
+    asked: (path: string) =>
+      stub.fetched.mock.calls.some(([input]) => String(input instanceof Request ? input.url : input).includes(path)),
+    headings: () => [...target.querySelectorAll("h2")].map((h) => h.textContent),
+    done: () => {
+      unmount(app);
+      target.remove();
+    },
+  };
+}
 
 /**
- * A non-admin's page draws no Service accounts section and never asks
- * for the accounts.
+ * An organisation page draws its section for an admin only, and on a
+ * local server for nobody; anyone else is told in a line and the
+ * section's reads are never made.
  *
- * @decision(DL-142)
+ * @decision(DL-219) @decision(DL-129) @decision(DL-142)
  */
-describe("the Service accounts section on the Settings page", () => {
-  it("is absent for a non-admin, who never reads the accounts", async () => {
-    const target = document.createElement("div");
-    document.body.append(target);
-    const app = mount(Settings, { target });
-    await settle();
-    const asked = stub.fetched.mock.calls.some(([input]) =>
-      String(input instanceof Request ? input.url : input).includes("/api/v1/service-accounts"),
-    );
-    expect(asked).toBe(false);
-    expect([...target.querySelectorAll("h2")].map((h) => h.textContent)).not.toContain("Service accounts");
-    unmount(app);
-    target.remove();
+describe("an organisation settings page", () => {
+  it("is refused to a non-admin, who never reads the allowlist or the accounts", async () => {
+    for (const page of ["people", "service-accounts"]) {
+      stub.fetched.mockClear();
+      const p = await mounted(AdminPage, { page });
+      expect(p.asked("/api/v1/allowlist"), page).toBe(false);
+      expect(p.asked("/api/v1/service-accounts"), page).toBe(false);
+      expect(p.target.querySelector('[data-testid="admin-page-refused"]')?.textContent).toContain("Only an admin");
+      p.done();
+    }
   });
 
   it("is drawn for an admin", async () => {
     stub.state.admin = true;
     try {
-      const target = document.createElement("div");
-      document.body.append(target);
-      const app = mount(Settings, { target });
-      await settle();
-      await settle();
-      expect([...target.querySelectorAll("h2")].map((h) => h.textContent)).toContain("Service accounts");
-      unmount(app);
-      target.remove();
+      const p = await mounted(AdminPage, { page: "service-accounts" });
+      expect(p.headings()).toContain("Service accounts");
+      p.done();
     } finally {
       stub.state.admin = false;
     }
+  });
+
+  it("says a local server has none, and reads nothing for it", async () => {
+    stub.state.admin = true;
+    stub.state.local = true;
+    try {
+      stub.fetched.mockClear();
+      const p = await mounted(AdminPage, { page: "people" });
+      expect(p.asked("/api/v1/allowlist")).toBe(false);
+      expect(p.target.querySelector('[data-testid="admin-page-refused"]')?.textContent).toContain("local server");
+      p.done();
+    } finally {
+      stub.state.admin = false;
+      stub.state.local = false;
+    }
+  });
+});
+
+/**
+ * The Git identity page seeds its fields from the profile and saves
+ * only a change.
+ *
+ * @decision(DL-219) @decision(DL-062)
+ */
+describe("the Git identity page", () => {
+  it("seeds from the profile and enables Save only on a change", async () => {
+    const p = await mounted(GitIdentity);
+    const name = p.target.querySelector("#git-name") as HTMLInputElement;
+    const save = p.target.querySelector("#identity-form button[type=submit]") as HTMLButtonElement;
+    expect(name.value).toBe(profile.git_name);
+    expect(save.disabled).toBe(true);
+    name.value = "Grace";
+    name.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    expect(save.disabled).toBe(false);
+    p.done();
   });
 });
 

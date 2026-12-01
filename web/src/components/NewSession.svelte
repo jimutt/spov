@@ -60,11 +60,8 @@
 </script>
 
 <div class="max-w-[720px]">
-  <h1 class="{pageTitle} mb-1.5">New session</h1>
-  <p class="mt-0 mb-8 max-w-[64ch] text-soft">
-    A sandbox with your repositories and an agent you talk to from its page. Its git access and limits are
-    your defaults, set in Settings.
-  </p>
+  <!-- @decision(DL-221) -->
+  <h1 class="{pageTitle} mb-8">New session</h1>
 
   {#if failure}
     <div class="mb-6"><Problem error={failure} what="that session" /></div>
@@ -108,8 +105,7 @@
 
     <div class="mt-9 flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 border-t border-rule pt-3.5 pb-4">
       <p class="m-0 max-w-[52ch] text-md text-soft">
-        {#if problems.length > 0}{sentence(problems.join('; '))}.{:else}Its sandbox is billed until you end the
-          session or it goes idle.{/if}
+        {#if problems.length > 0}{sentence(problems.join('; '))}.{/if}
       </p>
       <button type="submit" class={primaryLarge} disabled={starting || problems.length > 0}
         >{starting ? 'Starting…' : 'Start session'}</button

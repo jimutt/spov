@@ -144,11 +144,9 @@
   }
 </script>
 
-<h2 class="{sectionTitle} mt-12 mb-1.5">Routed credentials</h2>
+<h2 class="{sectionTitle} mb-1.5">Routed credentials</h2>
 <p class="mt-0 mb-5 max-w-[64ch] text-soft">
-  Secrets for a private registry or another service, which the sandbox's proxy sets only on the hosts
-  they name. Every session gets them, except one stored to attach only when a launch or a sandbox
-  template asks for it.
+  Secrets for a private registry or another service, set by the sandbox's proxy only on the hosts you name.
 </p>
 
 {#if routes.error}
@@ -403,8 +401,7 @@
 {#if orgList.length > 0}
   <h3 class="mt-8 mb-3 text-base font-semibold">The organisation's</h3>
   <p class="mt-0 mb-3 max-w-[64ch] text-soft">
-    An admin defines these, and your sessions get them too. One of your own on the same host takes its
-    place.
+    Set by an admin for your sessions. One of your own on the same host takes its place.
   </p>
   <div class="mb-8 max-w-[70ch] border-t border-rule" data-testid="org-routed-credentials">
     {#each orgList as rc (rc.route.name)}

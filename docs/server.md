@@ -63,6 +63,8 @@ allowlist.
 - **Jobs**: every job, filtered by All, Active, Needs you (blocked or steered)
   and Finished, with each job's outcome. A row leads with the job's title,
   else the first line of its goal.
+- **Schedules**: jobs that start on a cadence, each with its next runs and its
+  last run's outcome; also linked from the jobs page.
 - **Start a session** and **Start a job**: from a form each, with a picker of
   your repositories. The job form makes the same job as `spov jobs create`.
 - **A session's page** is also its job's page:
@@ -84,19 +86,21 @@ allowlist.
   - what credentials and environment variables the sandbox was given.
 - **Usage**: sessions, sandbox hours and estimated sandbox cost this month.
   Model token cost is marked as not yet tracked.
-- **Access tokens**: your sign-ins to spov, one per terminal that ran
-  `spov login`, which you can revoke. The keys sessions use to reach a model
-  provider or a forge are under **Settings**, not here.
-- **Settings**: your stored credentials and OpenCode connection, default
-  model, git access, job time limit and git identity. An admin also stores the
-  organisation's GitHub App here (see [credentials.md](credentials.md#github)),
-  and manages who may sign in under **People** ([below](#who-may-sign-in)).
+- **Settings**, a page per area under a side navigation:
+  - **Account**: **Defaults** (default model, git access, job time limit),
+    **Git identity**, and **Access tokens**, your sign-ins to spov, one per
+    terminal that ran `spov login`, which you can revoke;
+  - **Sandboxes**: **Credentials** (the OpenCode connection, forge tokens and
+    provider keys), **Routed credentials** and **Templates**;
+  - **Organisation**, for an admin on a hosted server: the organisation's
+    **GitHub App** (see [credentials.md](credentials.md#github)), **People**,
+    who may sign in ([below](#who-may-sign-in)), and **Service accounts**.
 
 ## Who may sign in
 
 A hosted server admits only the people on its allowlist, and the
 [service accounts](#service-accounts) its administrators create. An
-administrator manages the allowlist on the Settings page, under **People**: add
+administrator manages the allowlist under **Settings → People**: add
 a person by their GitHub username, or by an address, and tick "administrator"
 for someone who should manage the list too.
 

@@ -275,43 +275,6 @@ export function offersAfter(state: string | undefined, known: boolean): boolean 
 }
 
 /**
- * deliveryNote says what Send does. It may say the message is read once
- * the agent's current step finishes, that a job carries on after a
- * `continue` message and that it pauses for the reader after a handover.
- * It never says a turn stops; it names Interrupt only when `stoppable`,
- * that is, when Interrupt is on the page.
- *
- * @decision(DL-059) @decision(DL-052) @decision(DL-053)
- */
-export function deliveryNote(
-  state: string | undefined,
-  after: After,
-  known: boolean,
-  stoppable = false,
-): string {
-  return sentOnly(state, after, known) + (stoppable ? " " + InterruptSentence : "");
-}
-
-/**
- * What Interrupt does to a message just sent, worded to follow "once its
- * current step finishes".
- *
- * @decision(DL-059) @decision(DL-053)
- */
-const InterruptSentence = "Interrupt stops that step, and the agent reads it at once.";
-
-function sentOnly(state: string | undefined, after: After, known: boolean): string {
-  const read = "The agent reads it once its current step finishes, without stopping it.";
-  // Until the jobs read answers, the sentence must be true of a job and of
-  // an interactive session alike.
-  if (!known || state === undefined) return read;
-  if (state === "steered") return read + " The job is yours, so it then waits for you.";
-  return after === "handover"
-    ? read + " Once it has read it, the job pauses for you until you resume it."
-    : read + " The job then carries on by itself.";
-}
-
-/**
  * toSteerRequest builds the body POST /api/v1/sessions/{ref}/messages
  * takes. It names no conversation on purpose: the server steers an
  * omitted one into the session's oldest. Delivery and after
@@ -741,28 +704,12 @@ export function composerStatus(
 }
 
 /**
- * controlsNote explains the status bar's buttons, for its (i): only the
- * ones drawn, each under the button's own name. While only subagents
- * work (`working`, zero otherwise), it says when a message is read.
+ * controlsNote is what the status bar's (i) says: only what Resume job
+ * does, while it is drawn, since resuming without answering is not
+ * obvious. Interrupt and a subagent's work need no explaining.
  *
- * @decision(DL-059) @decision(DL-053) @decision(DL-144)
+ * @decision(DL-059) @decision(DL-053) @decision(DL-221)
  */
-export function controlsNote(
-  state: string | undefined,
-  stoppable: boolean,
-  releasable: boolean,
-  working = 0,
-): { control: string; does: string }[] {
-  const out: { control: string; does: string }[] = [];
-  if (stoppable) {
-    out.push({ control: "Interrupt", does: "Stops the step running now, and anything you sent is read at once." });
-  }
-  if (!stoppable && working > 0) {
-    out.push({
-      control: "Subagents",
-      does: "They work on their own and report back to the agent. A message you send now is read when the agent's next turn starts.",
-    });
-  }
-  if (releasable) out.push({ control: "Resume job", does: resumeNote(state) });
-  return out;
+export function controlsNote(state: string | undefined, releasable: boolean): string {
+  return releasable ? resumeNote(state) : "";
 }

@@ -15,13 +15,10 @@
   import Problem from './Problem.svelte';
   import { danger, fieldMono, help, label, primary, sectionTitle } from './ui';
 
-  // onChanged fires whenever the stored set moves. The section above
-  // this one greys out a provider's models because GET /api/v1/models
-  // answered `have_key: false`, and storing that provider's key here
-  // does not change an answer already on screen — so without this a
-  // reader stores an OpenRouter key and the OpenRouter models stay
-  // disabled until they reload, which reads as the key not having
-  // worked. A delete is the same coupling in reverse.
+  // onChanged fires whenever the stored set moves, for a page that
+  // shows the model list beside this section: storing a provider's key
+  // does not change a `have_key` answer already on screen. The settings
+  // pages draw the two apart (DL-219), so each reads the list afresh.
   //
   // @decision(DL-062)
   let { onChanged }: { onChanged?: () => void } = $props();
@@ -92,8 +89,7 @@
 <h2 id="credentials" class="{sectionTitle} mb-1.5">Credentials</h2>
 <!-- @decision(DL-157) -->
 <p class="mt-0 mb-5 max-w-[64ch] text-soft">
-  Keys and tokens your sessions use to reach a git forge or a model provider. Your own sign-ins to this server are under
-  <a class="underline" href="/tokens/">Access tokens</a>.
+  Tokens and keys your sessions use for git forges and model providers.
 </p>
 
 {#if creds.error}
@@ -107,9 +103,7 @@
   <div class="max-w-[70ch] border border-rule-2 bg-raised px-4 py-3">
     <p class="m-0 font-semibold">This server cannot store credentials</p>
     <p class="mt-1 mb-0 text-md text-soft">
-      No encryption key is configured, so there is nowhere safe to keep a token. Sessions fall back
-      to whatever credentials the server itself holds. An operator can turn this on by configuring a
-      key.
+      No encryption key is configured. Sessions use the server's own credentials.
     </p>
   </div>
 {:else if creds.data}
@@ -163,8 +157,7 @@
       required
     />
     <p class="{help} mb-4">
-      Checked against the platform before it is stored, so a token that cannot work is refused here
-      rather than failing inside a session.
+      Checked with the platform before it is stored.
     </p>
     <!-- @decision(DL-043) -->
     {#if forgeTokenAdvice(platform)}

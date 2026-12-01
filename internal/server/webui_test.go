@@ -130,14 +130,14 @@ func TestOwnsPath(t *testing.T) {
 	}
 
 	web := []string{
-		"/", "/sessions", "/sessions/abc", "/usage", "/tokens",
-		// Settings, and /credentials, which is not a page and 404s from
-		// the web branch. It is kept here deliberately: a route the
-		// server might later claim is exactly what this test exists to
-		// catch.
+		"/", "/sessions", "/sessions/abc", "/usage", "/schedules/",
+		// Settings and its pages, and /credentials and /tokens, which
+		// are not pages and 404 from the web branch. They are kept here
+		// deliberately: a route the server might later claim is exactly
+		// what this test exists to catch.
 		//
-		// @decision(DL-062)
-		"/settings", "/settings/", "/credentials",
+		// @decision(DL-062) @decision(DL-219)
+		"/settings", "/settings/", "/settings/tokens/", "/settings/people/", "/credentials", "/tokens",
 		// The job-creation form. `/api/v1/jobs` is the server's and
 		// this is not; a later `/jobs` API surface would take the page
 		// away and the form would answer as the API.

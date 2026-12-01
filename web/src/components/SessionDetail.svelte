@@ -635,7 +635,6 @@
   // @decision(DL-057)
   const goalClip = $derived(clip(job?.goal ?? '', GoalLimit));
   let goalOpen = $state(false);
-  let envOpen = $state(false);
   const credentialNotes = new SvelteSet<string>();
 
   // The job's inventory, by kind. Bodies are never in it.
@@ -1697,13 +1696,6 @@
             </div>
           {/if}
 
-          {#if job.partial}
-            <!-- @decision(DL-050) -->
-            <p class="mt-2.5 mb-0 text-sm leading-snug text-gold-t">
-              Succeeded with part of what was asked. The verdict below says what is missing.
-            </p>
-          {/if}
-
           {#if jobPRs.length || jobReports.length}
             <!-- Each deliverable on its own line, with what was found
                  about it. A report is offered to read or save rather
@@ -1886,27 +1878,17 @@
             <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]" data-testid="session-template">{s.template}</dd>
           {/if}
           <!-- A floor, and sandbox compute only: model tokens are not
-               metered. @decision(DL-116) -->
+               metered. @decision(DL-116) @decision(DL-221) -->
           <dt class="text-soft">Sandbox cost</dt>
           <dd class="m-0 text-right text-rust tabular-nums">at least {money(s.estimated_cost)}</dd>
         </dl>
         <p class="mt-2 mb-0 text-sm leading-snug text-soft">
-          From the sandbox's requested resources and elapsed time. Modal bills the higher of requested and
-          actual use, so it can only be more. It does not include model tokens, which spov never meters.
+          An estimate from requested resources and run time. Excludes model tokens.
         </p>
         <!-- The session's own variables, beside spov's; not secret, so
              shown as they are. @decision(DL-096) @decision(DL-057) -->
         {#if envRows(s.env).length}
-          <h3 class="m-0 mt-3 mb-1 flex items-center gap-1 text-sm font-semibold">
-            Environment
-            <InfoToggle label="About the environment variables" controls="env-note" bind:open={envOpen} />
-          </h3>
-          {#if envOpen}
-            <p id="env-note" class="mt-0 mb-1.5 text-sm leading-snug text-soft">
-              Set in the sandbox from sandbox.env and --env, beside spov's own. They are not secret: anyone who can
-              read this session sees them. A token belongs in a routed credential.
-            </p>
-          {/if}
+          <h3 class="m-0 mt-3 mb-1 text-sm font-semibold">Environment</h3>
           <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1" data-testid="session-env">
             {#each envRows(s.env) as row (row.name)}
               <dt class="font-mono text-soft [overflow-wrap:anywhere]">{row.name}</dt>

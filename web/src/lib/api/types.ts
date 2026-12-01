@@ -1731,6 +1731,8 @@ export interface components {
             email?: string;
             git_email?: string;
             git_name?: string;
+            /** @description True on a local server, which has no organisation settings */
+            local?: boolean;
             org_id: string;
             quota: components["schemas"]["QuotaView"];
             /** @description The server's spov version, such as 0.11.0 */

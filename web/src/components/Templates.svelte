@@ -29,7 +29,7 @@
   import Problem from './Problem.svelte';
   import { field, fieldMono, help, label, primary, secondary, sectionTitle, textButton } from './ui';
 
-  // Null is a server that keeps none (501): nothing is drawn.
+  // Null is a server that keeps none (501).
   const templates = resource(listTemplates);
   // The checklist's rows. A server that holds no routed credentials
   // answers 501, which is an empty list here.
@@ -122,13 +122,16 @@
   }
 </script>
 
-<!-- Nothing until the server has answered, and nothing on a 501. -->
+<!-- Nothing until the server has answered; a 501 says so in a line.
+     @decision(DL-219) -->
+{#if templates.loaded && templates.data === null}
+  <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{/if}
 {#if templates.data || (templates.error && !templates.loaded)}
   <section class="mb-12" data-testid="templates">
     <h2 class="{sectionTitle} mb-1.5">Sandbox templates</h2>
     <p class="mt-0 mb-5 max-w-[64ch] text-soft">
-      Named sets of sandbox settings you pick when you start a session or a job. A launch that picks none
-      is unchanged, and a template sets only what you give it here.
+      Named sandbox settings to pick when you start a session or a job.
     </p>
 
     {#if templates.error}
@@ -360,14 +363,15 @@
             <option value="repos">The launch's repositories</option>
             <option value="all">Every repository your credentials reach</option>
           </select>
-          <p id="template-access-note" class="mt-1.5 mb-4 max-w-[64ch] text-md {draft.access === 'all' ? 'text-gold-t' : 'text-soft'}">
+          <!-- Only the warning, for every repository. @decision(DL-221) -->
+          <div id="template-access-note" class="mb-4">
             {#if draft.access === 'all'}
-              The agent can push to and open pull requests on repositories the launch did not choose. Where the
-              credential is the deployment's rather than your own, it applies only if an admin has turned it on.
-            {:else}
-              Which repositories a sandbox's git credentials are used on.
+              <p class="mt-1.5 mb-0 max-w-[64ch] text-md text-gold-t">
+                The agent can push to and open pull requests on repositories the launch did not choose. Where the
+                credential is the deployment's rather than your own, it applies only if an admin has turned it on.
+              </p>
             {/if}
-          </p>
+          </div>
 
           {#if problems.length > 0}
             <p class="mt-0 mb-3 max-w-[52ch] text-md text-soft" data-testid="template-problems">

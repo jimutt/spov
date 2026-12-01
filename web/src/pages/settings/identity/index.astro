@@ -1,0 +1,9 @@
+---
+// @decision(DL-219) @decision(DL-062)
+import Settings from '../../../layouts/Settings.astro';
+import GitIdentity from '../../../components/GitIdentity.svelte';
+---
+
+<Settings page="identity" title="Git identity">
+  <GitIdentity client:load />
+</Settings>

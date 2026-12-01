@@ -237,13 +237,13 @@ describe("keyNote", () => {
   it("is the job form's, applied to the settings groups", () => {
     const note = keyNote(modelGroups([anthropic, groq]));
     expect(note).toBe(
-      "Anthropic has a key; Groq does not, so it is listed but cannot be chosen.",
+      "Only providers with a key can be chosen.",
     );
   });
 
-  // On this page the sign-in is the section below, not another page.
-  // @decision(DL-015)
-  it("points down the page at the OpenCode sign-in", () => {
+  // The sign-in is on the Credentials settings page.
+  // @decision(DL-015) @decision(DL-219)
+  it("points at the OpenCode sign-in under Credentials", () => {
     const go = {
       provider: "opencode-go",
       name: "OpenCode Go",
@@ -253,7 +253,7 @@ describe("keyNote", () => {
       models: ["opencode-go/kimi-k3"],
     };
     expect(keyNote(modelGroups([anthropic, go]))).toMatch(
-      / Connect OpenCode below to use OpenCode Go\.$/,
+      / Connect OpenCode under Credentials to use OpenCode Go\.$/,
     );
   });
 });

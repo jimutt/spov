@@ -1272,6 +1272,9 @@ components:
           type: string
         git_name:
           type: string
+        local:
+          description: True on a local server, which has no organisation settings
+          type: boolean
         org_id:
           type: string
         quota:

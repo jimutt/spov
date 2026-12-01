@@ -299,13 +299,17 @@
      cache) takes the token with it. -->
 <svelte:window onpagehide={forget} />
 
+<!-- On its own settings page a 501 says so, rather than an empty page.
+     @decision(DL-219) -->
+{#if unsupported}
+  <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->
 {#if !unsupported && (list.data || list.error)}
   <h2 class="{sectionTitle} mb-1.5">Service accounts</h2>
   <p class="mt-0 mb-5 max-w-[64ch] text-soft">
     Accounts a pipeline runs as, so its jobs are not a person's. They never sign in; they use a token issued here.
-    Only admins see this section.
   </p>
 
   <form class="mb-6 max-w-[46ch]" onsubmit={create} data-testid="service-account-create" novalidate>
@@ -473,8 +477,7 @@
               >
                 <p class="m-0 mb-1 text-base font-semibold text-ink">Token {issued.label} for {issued.account}</p>
                 <p class="m-0 mb-2 max-w-[64ch] text-md text-soft">
-                  This is the only time it is shown, and it cannot be shown again. Put it in the pipeline's secret store
-                  now. It stays on this page until you press Done or leave the page.
+                  Copy it now: it is not shown again. It stays here until you press Done or leave the page.
                 </p>
                 <code
                   class="mb-2 block select-all break-all bg-raised px-2.5 py-2 font-mono text-md text-ink"
@@ -495,9 +498,6 @@
                   >
                   <button type="button" class={primary} onclick={done} data-testid="service-token-done">Done</button>
                 </div>
-                <p class="m-0 mt-2 text-sm text-soft" data-testid="service-token-hold">
-                  Press Done before doing anything else here.
-                </p>
               </div>
             {/if}
 

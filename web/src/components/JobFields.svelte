@@ -76,7 +76,7 @@
     placeholder="Fix the flaky test in internal/cli and open a pull request."
     required
   ></textarea>
-  <p class={help}>The agent sees this for the whole run. Say what done looks like.</p>
+  <p class={help}>Say what done looks like.</p>
 </div>
 
 <fieldset class="mb-7 min-w-0 border-0 p-0">
@@ -104,15 +104,16 @@
   <div class="-mt-3 grid grid-cols-1 gap-x-5 sm:grid-cols-2">
     <div class="mb-7 min-w-0">
       <label class={label} for="job-pr-policy">Branch and pull request</label>
+      <!-- @decision(DL-221) -->
       <select id="job-pr-policy" class={field} bind:value={draft.prPolicy} aria-describedby="job-pr-policy-note">
         <option value="">A new branch and a pull request (default)</option>
         <option value="goal">The goal says how</option>
       </select>
-      <p id="job-pr-policy-note" class={help}>
-        {draft.prPolicy === 'goal'
-          ? 'Name the branch and how to open the pull request in the goal.'
-          : 'The agent works on a new branch and opens a pull request from it.'}
-      </p>
+      <div id="job-pr-policy-note">
+        {#if draft.prPolicy === 'goal'}
+          <p class={help}>Name the branch and how to open the pull request in the goal.</p>
+        {/if}
+      </div>
       <details class={more}>
         <summary class={moreSummary}>What the goal may decide</summary>
         <p class="mt-1.5 mb-0">
@@ -134,10 +135,7 @@
     </p>
   {/if}
   <RepoPicker bind:selected={draft.repos} repos={repos.data?.repos ?? []} loaded={repos.loaded} platforms={repos.data?.platforms} />
-  <p class={help}>
-    Each one is cloned into <code class="font-mono text-ink">/workspace</code>. The agent starts there,
-    not inside a repository.
-  </p>
+  <p class={help}>Each one is cloned into <code class="font-mono text-ink">/workspace</code>.</p>
 </fieldset>
 
 <!-- @decision(DL-121) -->
@@ -174,7 +172,7 @@
 
   <div class="mb-7 min-w-0">
     <label class={label} for="job-clock">Time limit</label>
-    <select id="job-clock" class={field} bind:value={draft.clock} aria-describedby="job-clock-note">
+    <select id="job-clock" class={field} bind:value={draft.clock}>
       <!-- @decision(DL-049) -->
       <option value="">{defaultClockLabel(clockLimit, me.data?.default_job_duration)}</option>
       {#each clockOptions(clockLimit) as clock (clock)}
@@ -183,12 +181,12 @@
       <!-- A value set elsewhere (the CLI) that the list does not offer. @decision(DL-195) -->
       {#if draft.clock && !clockOptions(clockLimit).includes(draft.clock)}<option value={draft.clock}>{draft.clock}</option>{/if}
     </select>
-    <p id="job-clock-note" class={help}>When it runs out, spov stops the job, keeps what it made and judges it.</p>
+    <!-- @decision(DL-221) -->
     <details class={more}>
       <summary class={moreSummary}>How the time limit counts</summary>
       <p class="mt-1.5 mb-0">
-        Time you spend steering the job does not count, and resuming it continues with what is left.
-        The default is set in Settings.
+        When it runs out, spov stops the job, keeps what it made and judges it. Time you spend steering
+        the job does not count, and resuming it continues with what is left.
       </p>
     </details>
   </div>
@@ -198,12 +196,12 @@
   <!-- @decision(DL-043) -->
   <div class="mb-7 min-w-0">
     <label class={label} for="job-access">Git access</label>
-    <select id="job-access" class={field} bind:value={draft.access} aria-describedby="job-access-note">
+    <select id="job-access" class={field} bind:value={draft.access}>
       <option value="">{accessLabel}</option>
       <option value="repos">This job's repositories</option>
       <option value="all">Every repository your credentials reach</option>
     </select>
-    <p id="job-access-note" class={help}>Which repositories the job's git credentials are used on.</p>
+    <!-- @decision(DL-221) -->
     <details class={more}>
       <summary class={moreSummary}>What every repository allows</summary>
       <p class="mt-1.5 mb-0">

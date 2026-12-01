@@ -110,9 +110,9 @@
 
 <div class="max-w-[720px]">
   <h1 class="{pageTitle} mb-1.5">{edit ? 'Edit schedule' : 'New schedule'}</h1>
+  <!-- @decision(DL-221) -->
   <p class="mt-0 mb-8 max-w-[64ch] text-soft">
-    The same job, started on a cadence, as you. A run is skipped while the previous one is still going or you are at
-    your job limit.
+    A run is skipped while the previous one is still going or you are at your job limit.
   </p>
 
   {#if failure}
@@ -150,8 +150,7 @@
         onkeydown={suppressImplicitSubmit}
       />
       <p class={help}>
-        Lower-case letters, digits, dots, dashes and underscores; <code class="font-mono text-ink">spov jobs schedule</code>
-        uses it too.
+        Lower-case letters, digits, dots, dashes and underscores.
       </p>
     </div>
 
@@ -251,9 +250,7 @@
       class="sticky bottom-0 mt-9 flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 border-t border-rule bg-paper pt-3.5 pb-4"
     >
       <p class="m-0 max-w-[52ch] text-md text-soft">
-        {problems.length > 0
-          ? `${sentence(problems.join('; '))}.`
-          : 'Each run is a job of its own, billed like any other, and its next runs show once it is saved.'}
+        {problems.length > 0 ? `${sentence(problems.join('; '))}.` : ''}
       </p>
       <button type="submit" class={primaryLarge} disabled={saving || problems.length > 0}
         >{saving ? 'Saving…' : 'Save schedule'}</button

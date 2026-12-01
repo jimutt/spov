@@ -31,8 +31,9 @@ const nav = [
   { href: '/', label: 'Sessions', match: ['/', '/session'] },
   // @decision(DL-060)
   { href: '/jobs/', label: 'Jobs', match: ['/jobs'] },
+  // @decision(DL-220)
+  { href: '/schedules/', label: 'Schedules', match: ['/schedules'] },
   { href: '/usage/', label: 'Usage', match: ['/usage'] },
-  { href: '/tokens/', label: 'Access tokens', match: ['/tokens'] },
   { href: '/settings/', label: 'Settings', match: ['/settings'] },
 ];
 const current = nav.find((item) => item.match.some((m) => here === m || here.startsWith(`${m}/`)));

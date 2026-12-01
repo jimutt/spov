@@ -77,12 +77,17 @@
   }
 </script>
 
+<!-- On its own settings page a 501 says so, rather than an empty page.
+     @decision(DL-219) -->
+{#if unsupported}
+  <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->
 {#if !unsupported && (org.data || org.error)}
-  <h2 class="{sectionTitle} mb-1.5">Organisation</h2>
+  <h2 class="{sectionTitle} mb-1.5">GitHub App</h2>
   <p class="mt-0 mb-1 max-w-[64ch] text-soft">
-    The GitHub App everyone on this deployment can use. Only admins see this section.
+    The GitHub App everyone on this deployment can use.
   </p>
   <details class="{more} mb-5">
     <summary class={moreSummary}>What the App gives people</summary>

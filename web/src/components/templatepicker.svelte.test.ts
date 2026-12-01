@@ -111,12 +111,13 @@ describe("the template picker on a launch form", () => {
     again.close();
   });
 
-  it("is one line linking to Settings when there are no templates", async () => {
+  // @decision(DL-219)
+  it("is one line linking to the Templates settings page when there are none", async () => {
     stub.templates = [];
     const { target, close } = await mounted();
     expect(target.querySelector("#session-template")).toBeNull();
     const link = target.querySelector('[data-testid="template-picker"] a') as HTMLAnchorElement;
-    expect(link.getAttribute("href")).toBe("/settings/");
+    expect(link.getAttribute("href")).toBe("/settings/templates/");
     close();
   });
 

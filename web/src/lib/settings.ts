@@ -24,13 +24,13 @@ export { modelGroups, withoutVariant } from "./jobform";
 export type { ModelGroup, ModelProvider } from "./jobform";
 
 /**
- * keyNote is the job form's `keyNote`. The OpenCode sign-in is further
- * down the same page.
+ * keyNote is the job form's `keyNote`. The OpenCode sign-in is on the
+ * Credentials settings page.
  *
- * @decision(DL-062) @decision(DL-061) @decision(DL-015)
+ * @decision(DL-062) @decision(DL-061) @decision(DL-015) @decision(DL-219)
  */
 export function keyNote(groups: ModelGroup[]): string {
-  return catalogueKeyNote(groups, "below");
+  return catalogueKeyNote(groups, "under Credentials");
 }
 
 /**
