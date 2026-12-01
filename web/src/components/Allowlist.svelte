@@ -193,7 +193,7 @@
         <p class="m-0 mt-0.5 text-sm text-soft" data-testid="allowlist-seen">
           {e.last_login_at ? `Last signed in ${day(e.last_login_at, now)}` : 'Never signed in'}
         </p>
-        {#if e.unbound}
+        {#if unboundNote(e)}
           <p class="m-0 mt-0.5 text-sm text-gold-t" data-testid="allowlist-unbound">{unboundNote(e)}</p>
         {/if}
         <div class="mt-2 flex flex-wrap items-start gap-2">

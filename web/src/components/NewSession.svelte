@@ -18,6 +18,7 @@
   import RepoPicker from './RepoPicker.svelte';
   import TemplatePicker from './TemplatePicker.svelte';
   import { help, label, pageTitle, primaryLarge } from './ui';
+  import Warnings from './Warnings.svelte';
 
   const repos = resource(async (signal) => unwrap(await api.GET('/api/v1/repos', { signal })));
   // @decision(DL-061)
@@ -73,9 +74,7 @@
   <form onsubmit={start}>
     <fieldset class="mb-7 min-w-0 border-0 p-0">
       <legend class={label}>Repositories</legend>
-      {#if repos.data?.warnings?.length}
-        <p class="mt-0 mb-3 max-w-[64ch] text-md text-gold-t">{repos.data.warnings.join(' ')}</p>
-      {/if}
+      <Warnings warnings={repos.data?.warnings ?? []} class="mb-3" />
       <RepoPicker bind:selected repos={repos.data?.repos ?? []} loaded={repos.loaded} platforms={repos.data?.platforms} />
       <p class={help}>
         Each one is cloned into <code class="font-mono text-ink">/workspace</code>.

@@ -166,6 +166,8 @@ describe("removalQuestion", () => {
     expect(q).toContain("sign in once first");
     expect(unboundNote(e)).toContain("Has not signed in since accounts were added");
     expect(unboundNote(addr("b@example.com"))).toBe("");
+    // Never signed in at all: "Never signed in" already says it.
+    expect(unboundNote(addr("c@example.com", { unbound: true }))).toBe("");
   });
   it("says nothing else ends for an entry nobody used", () => {
     expect(removalQuestion(addr("new@example.com"))).toContain("Nobody has signed in");
