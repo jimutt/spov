@@ -29,6 +29,13 @@ import {
   type Field,
   type Me,
   type ModelProvider,
+  secretLabel,
+  storedName,
+  storedNote,
+  targetGroups,
+  targetLabel,
+  targetNotes,
+  type CredentialTarget,
 } from "./settings";
 
 const provider = (
@@ -446,5 +453,67 @@ describe("what the list says about a stored credential", () => {
     expect(credentialFacts({ expires_at: "2027-06-01T00:00:00Z" }, now)).toBe("expires 2027-06-01");
     expect(credentialFacts({ expires_at: "2026-10-30T00:00:00Z" }, now)).toBe("expired 2026-10-30");
     expect(credentialFacts({}, now)).toBe("");
+  });
+});
+
+/**
+ * The credential picker's words, each true of the chosen target.
+ *
+ * @decision(DL-225)
+ */
+describe("the credential picker", () => {
+  const forge = {
+    platform: "forgejo:codefloe.com",
+    kind: "forge",
+    forge: "forgejo",
+    host: "codefloe.com",
+    name: "Codefloe",
+    checked: true,
+    stored: false,
+  } as CredentialTarget;
+  const github = { platform: "github", kind: "forge", forge: "github", name: "github", checked: true, stored: true } as CredentialTarget;
+  const openrouter = {
+    platform: "provider:OPENROUTER_API_KEY",
+    kind: "provider",
+    variable: "OPENROUTER_API_KEY",
+    name: "OpenRouter",
+    checked: false,
+    stored: false,
+  } as CredentialTarget;
+
+  it("labels an option by name and what tells it apart, and says when one is stored", () => {
+    expect(targetLabel(forge)).toBe("Codefloe · codefloe.com");
+    expect(targetLabel(openrouter)).toBe("OpenRouter · OPENROUTER_API_KEY");
+    expect(targetLabel(github)).toBe("github (stored)");
+  });
+
+  it("groups forges before providers and leaves out an empty group", () => {
+    expect(targetGroups([openrouter, forge]).map((g) => [g.label, g.targets.map((t) => t.platform)])).toEqual([
+      ["Git forges", ["forgejo:codefloe.com"]],
+      ["Model providers", ["provider:OPENROUTER_API_KEY"]],
+    ]);
+    expect(targetGroups([openrouter]).map((g) => g.label)).toEqual(["Model providers"]);
+  });
+
+  it("says a check happens only where one does", () => {
+    expect(targetNotes(forge)).toContain("Checked with Codefloe before it is stored.");
+    expect(targetNotes(openrouter).join(" ")).not.toContain("Checked");
+    expect(storedNote(forge, forge.platform)).toBe("Stored and verified for Codefloe.");
+    expect(storedNote(openrouter, openrouter.platform)).toBe("Stored for OpenRouter.");
+  });
+
+  it("says who already provides one, and that a store replaces a stored one", () => {
+    expect(targetNotes({ ...forge, provided_by: "organisation" })[0]).toContain("organisation provides one");
+    expect(targetNotes({ ...openrouter, provided_by: "server" })[0]).toContain("server provides one");
+    expect(targetNotes({ ...openrouter, provided_by: "sign-in" })[0]).toContain("OpenCode sign-in");
+    expect(targetNotes(github)).toContain("You have one stored; storing another replaces it.");
+  });
+
+  it("names the field and a stored credential by the target", () => {
+    expect(secretLabel(forge)).toBe("Token");
+    expect(secretLabel(openrouter)).toBe("API key");
+    expect(secretLabel(undefined)).toBe("Token");
+    expect(storedName("github", [forge, github])).toBe("github");
+    expect(storedName("forgejo:gone.example", [forge])).toBeNull();
   });
 });

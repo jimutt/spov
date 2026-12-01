@@ -2,7 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-225 | The Credentials page stores a credential through a picker of its targets | proposed | web | credential-picker, credentials, settings |
+| DL-225 | The Credentials page stores a credential through a picker of its targets | accepted | web | credential-picker, credentials, settings |
 | DL-224 | A credential target says when the server already provides one | accepted | server | credential-picker, credentials |
 | DL-223 | A credential is stored only for a listed target | accepted | server | credential-picker, credentials |
 | DL-222 | The credentials listing names every target a credential can be stored for | accepted | server | credential-picker, credentials |

@@ -36,7 +36,9 @@ Settings page, or from the CLI with the same commands: when the CLI is pointed
 at a hosted server, `spov credentials add github` (a token),
 `spov credentials add forgejo:<host>` (or `gitea:<host>`, `gitlab:<host>`) or
 `spov credentials add <VAR>` store on the server. `spov credentials` lists
-them. No command returns a stored credential.
+them. No command returns a stored credential. On the Settings page,
+**Credentials** offers every platform and provider this server can use in a
+list, and says when the organisation or the server already provides one.
 
 A deployment can also hold a shared credential for a platform, the
 organisation's. A launch uses your own credential first and the

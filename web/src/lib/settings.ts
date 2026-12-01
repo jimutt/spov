@@ -443,3 +443,85 @@ export function credentialFacts(
   }
   return parts.join(" · ");
 }
+
+/** A target a credential can be stored for, as the listing gives it. */
+export type CredentialTarget = components["schemas"]["CredentialTarget"];
+
+/**
+ * targetLabel is a picker option: the target's name, then what tells it
+ * apart (a forge's host, a provider's variable), then "stored" when the
+ * caller holds one.
+ *
+ * @decision(DL-225)
+ */
+export function targetLabel(t: CredentialTarget): string {
+  const apart = t.kind === "provider" ? t.variable : t.host;
+  let label = apart && apart.toLowerCase() !== t.name.toLowerCase() ? `${t.name} · ${apart}` : t.name;
+  if (t.stored) label += " (stored)";
+  return label;
+}
+
+/**
+ * targetGroups are the picker's optgroups, in the listing's order, none
+ * empty.
+ *
+ * @decision(DL-225)
+ */
+export function targetGroups(targets: CredentialTarget[]): { label: string; targets: CredentialTarget[] }[] {
+  return [
+    { label: "Git forges", targets: targets.filter((t) => t.kind === "forge") },
+    { label: "Model providers", targets: targets.filter((t) => t.kind === "provider") },
+  ].filter((g) => g.targets.length > 0);
+}
+
+/**
+ * targetNotes are the lines the form says of the chosen target, in
+ * order: who already provides one, that storing replaces the stored
+ * one, and that the server checks it first. The forge's scope advice is
+ * forgeTokenAdvice's.
+ *
+ * @decision(DL-225) @decision(DL-224)
+ */
+export function targetNotes(t: CredentialTarget): string[] {
+  const out: string[] = [];
+  switch (t.provided_by) {
+    case "organisation":
+      out.push("The organisation provides one; yours would be used first.");
+      break;
+    case "server":
+      out.push("The server provides one; yours would be used first.");
+      break;
+    case "sign-in":
+      out.push("Your OpenCode sign-in provides it, ahead of a key stored here.");
+      break;
+  }
+  if (t.stored) out.push("You have one stored; storing another replaces it.");
+  if (t.checked) out.push(`Checked with ${t.name} before it is stored.`);
+  return out;
+}
+
+/** secretLabel names the field for the chosen target. @decision(DL-225) */
+export function secretLabel(t: CredentialTarget | undefined): string {
+  return t?.kind === "provider" ? "API key" : "Token";
+}
+
+/**
+ * storedNote is what the form says after a store: verified only where
+ * the server checked it.
+ *
+ * @decision(DL-225)
+ */
+export function storedNote(t: CredentialTarget | undefined, key: string): string {
+  const name = t?.name ?? key;
+  return t?.checked ? `Stored and verified for ${name}.` : `Stored for ${name}.`;
+}
+
+/**
+ * storedName is how the stored list names a credential: its target's
+ * name, or null for one no target names, which is not used here.
+ *
+ * @decision(DL-225)
+ */
+export function storedName(key: string, targets: CredentialTarget[]): string | null {
+  return targets.find((t) => t.platform === key)?.name ?? null;
+}
