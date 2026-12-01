@@ -600,8 +600,14 @@ describe("an empty live session", () => {
   // @decision(DL-154)
   test("asks nothing once anything is on screen, or once it is not live", () => {
     expect(openingAsk(1, "live", false)).toBeNull();
-    expect(openingAsk(1, "starting", false)).toBeNull();
     expect(openingAsk(0, "other", false)).toBeNull();
+    expect(openingAsk(1, "other", false)).toBeNull();
+  });
+
+  // @decision(DL-222)
+  test("says a session with a transcript is resuming while its sandbox boots", () => {
+    expect(openingAsk(7, "starting", false)).toMatchObject({ ask: "Resuming the session", busy: true });
+    expect(openingAsk(7, "starting", true)).toMatchObject({ ask: "Resuming the job's sandbox", busy: true });
   });
 });
 

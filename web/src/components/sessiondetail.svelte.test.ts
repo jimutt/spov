@@ -1417,6 +1417,30 @@ describe("resuming a stopped session", () => {
   });
 });
 
+// A resumed session already has a transcript, so the page cannot lean on
+// an empty one to say its sandbox is booting.
+//
+// @decision(DL-222) @decision(DL-154)
+describe("a resumed session whose sandbox is starting", () => {
+  it("says it is resuming under the transcript, with no composer, until it runs", async () => {
+    stub.sessionState("starting");
+    const page = await open();
+    stub.say({
+      name: "spov.session.resumed",
+      source: "spov",
+      text: "resumed from its snapshot: the workspace is as it was when it stopped (run 2)",
+      at: "2026-09-16T10:01:00Z",
+      pos: 1,
+    });
+    await settle();
+    const ask = page.control("opening-ask");
+    expect(ask?.textContent).toContain("Resuming the session");
+    expect(ask?.querySelector(".animate-spin")).not.toBeNull();
+    expect(page.box()).toBeNull();
+    page.done();
+  });
+});
+
 // The page reads the sandbox's reasoning modes for the composer once per
 // sandbox while the session runs, again when its sandbox changes, and
 // while none are read, now and then a bounded number of times.

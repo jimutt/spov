@@ -295,15 +295,22 @@ export interface Opening {
 }
 
 /**
- * openingAsk is what an empty transcript says while its session is new.
- * Starting: the sandbox is booting and there is no composer yet. Live
- * (the composer is drawn for the main conversation): a question for a
- * person's own session, a quiet line for a job's, whose goal is already
- * on its way. Null once anything is on screen, or for any other state.
+ * openingAsk is what a transcript says while its session is new or coming
+ * back. Starting: the sandbox is booting and there is no composer yet;
+ * with entries already on screen it is a resume, and says so under them.
+ * Live (the composer is drawn for the main conversation): a question for a
+ * person's own session, a quiet line for a job's, whose goal is already on
+ * its way. Null once anything is on screen while live, or for any other
+ * state.
  *
- * @decision(DL-154)
+ * @decision(DL-154) @decision(DL-222)
  */
 export function openingAsk(entries: number, phase: "starting" | "live" | "other", job: boolean): Opening | null {
+  if (phase === "starting" && entries > 0) {
+    return job
+      ? { ask: "Resuming the job's sandbox", hint: "The agent carries on once it is up.", busy: true }
+      : { ask: "Resuming the session", hint: "The message box appears once the agent is ready.", busy: true };
+  }
   if (entries > 0) return null;
   switch (phase) {
     case "starting":

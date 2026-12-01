@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-222 | A resumed session says it is resuming under its transcript while its sandbox starts | accepted | web | session-page, resume |
 | DL-221 | The interface explains only what a reader of similar tools would not know | accepted | web | web, design, copy |
 | DL-220 | The header names Sessions, Jobs, Schedules, Usage and Settings | accepted | web | web, navigation, schedules |
 | DL-219 | Settings is a set of sub-pages under a side navigation, Access tokens among them | accepted | web | web, settings, navigation |
