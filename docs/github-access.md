@@ -1,123 +1,55 @@
 # GitHub access on a hosted spov
 
-Four separate things decide what a sandbox can do with GitHub. They are
-easy to mix up, so this page takes them one at a time (DL-042).
+Four separate layers control what a sandbox can do with GitHub. They are easy to mix up, so here is each one clearly separated.
 
 ## 1. Signing in to spov
 
-`spov login` (the device flow) or the browser login proves who you are to
-spov. It gives no repository access at all: it only says which user's
-credentials and quotas apply.
+Browser login (GitHub OAuth) and `spov login` (device flow) only prove **who you are to spov**. They grant zero repository access on their own — they simply determine which user's credentials and quotas apply.
 
-## 2. The organisation's GitHub App
+## 2. The organization's GitHub App
 
-One GitHub App can serve everyone on the deployment. Install it on the
-GitHub account or organisation whose repositories people should use, then
-give spov the App's ID and private key in one of two ways:
+A single GitHub App can serve everyone on a hosted deployment. Install it on the GitHub account or organization whose repositories users should access, then configure it in one of two ways:
 
-- **In Settings, as an admin.** The Organisation section stores the App
-  sealed in the database under `SPOV_CREDENTIAL_KEY`. The form takes the
-  App's ID, its private key and, optionally, the account it is installed on
-  (the platform's configured account when left empty; with neither, the
-  store is refused). spov checks it first (it finds the installation, reads
-  its permissions, mints one token and lists what it reaches) and stores
-  nothing that fails. The key is never shown again, and every change is
-  recorded with who made it (DL-042).
-- **In the deployment's environment**, as `SPOV_GITHUB_APP_ID` and
-  `SPOV_GITHUB_APP_PRIVATE_KEY` (both; one alone is ignored), or
-  `SPOV_PLATFORM_TOKEN_<NAME>`.
+- **In the dashboard (as an admin):** Open **Settings → GitHub App** and enter the App ID, private key, and (optionally) installation account. spov validates the App first (locates the installation, checks permissions, mints a test token, and lists reachable repos), encrypts it with `SPOV_CREDENTIAL_KEY`, never displays the key again, and audits every change.
+- **In server environment variables:** Set both `SPOV_GITHUB_APP_ID` and `SPOV_GITHUB_APP_PRIVATE_KEY` (or `SPOV_PLATFORM_TOKEN_<NAME>`).
 
-**The environment wins.** When it sets an App, Settings shows its status and
-says it is configured there, and refuses to change it. To manage the App in
-Settings instead, remove those variables, deploy, and store the App there.
+**Environment variables take precedence.** When set, **Settings → GitHub App** displays the App's status as environment-managed and disables editing. To manage it in Settings instead, remove those variables, redeploy, and add it in the UI.
 
-The status shows where the App is installed, how many repositories it
-reaches, and any permission sandboxes ask for that it lacks (contents, pull
-requests and issues write, metadata read).
+The status panel shows where the App is installed, how many repositories it reaches, and whether any recommended permissions (`Contents`, `Pull requests`, `Issues` read/write; `Metadata` read-only) are missing.
 
-If the credential key changes so the stored App cannot be opened, launches
-that need it are told to ask an admin, and the Organisation section says so
-and offers to replace or remove it.
+**Updating, removing, or rotating keys:**
+- Replacing or removing the App takes effect at the next token renewal (running sessions keep their current installation token for up to 1 hour). If the new App can't reach a running session's repos, the renewal failure adds a quiet note to the session transcript once activity triggers a renewal.
+- If `SPOV_CREDENTIAL_KEY` changes and the stored App can no longer be decrypted, launches tell users to contact an admin and **Settings → GitHub App** offers to replace or remove it.
 
-**Replacing or removing it** applies from the next token. A running session
-keeps the token it holds until it expires, which is at most an hour. Its next
-renewal mints from the new App. If the new App does not reach that session's
-repositories, the renewal fails and the session's log gets a quiet note, once
-per run of failures, saying the git token could not be renewed and when git
-access through it ends (DL-021). A session nobody is using is not renewed,
-so its note appears once someone uses it again. After a removal, nobody has
-the organisation's credential for that platform.
+## 3. Being on the allowlist
 
-## 3. Being allowed onto spov
-
-The allowlist (an admin's, on the Settings page or in the API) decides who may sign in. **Everyone on
-it may use every repository the organisation's App reaches.** There are no
-per-repository grants. The App's installation scope and the allowlist together
-are the boundary.
+The allowlist (**Settings → People** or `/api/v1/allowlist`) controls who can sign in. **Every allowlisted user can access every repository the organization's GitHub App is installed on.** There are no per-repository ACLs — the allowlist and the App's installation scope together form the access boundary.
 
 ## 4. A sandbox's git access
 
-Each launch's git credentials reach either the session's own repositories
-(`repos`, the default) or every repository the credential reaches (`all`;
-`--git-access`, the job form, or your defaults). On the organisation's
-credential, `all` also needs the deployment's consent (`git.allow_all` /
-`SPOV_GIT_ALLOW_ALL`). Without it, a launch that named `all` itself is
-refused, and one that got `all` from a saved default or your CLI config runs
-on `repos` and says so (DL-043). Your own token needs no such consent.
+Each launch uses one of two git access scopes:
+- `repos` (default) — credentials work only for the session's selected repositories.
+- `all` — credentials work for every repository the token can reach (`--git-access all`, job form, or Settings defaults).
 
-A sandbox does not merge a pull request over GitHub's REST endpoint
-(`PUT /repos/<owner>/<name>/pulls/<n>/merge`, or its alias
-`/repositories/<id>/pulls/<n>/merge`, on `api.github.com`, `uploads.github.com`
-or a GitHub Enterprise host's `/api/v3` and `/api/uploads`): the credential
-proxy forwards that request with no credential, for the organisation's App
-token as for a personal access token, and the agent sees
-`401 Requires authentication` (DL-139). A request line the proxy cannot read
-as a path gets no credential either. This is a guardrail and not a boundary. `POST /graphql` is allowed
-for both kinds of token and its body is not read, so the `mergePullRequest`
-mutation still merges, and either token can push to a branch that is not
-protected. A project that must hold a merge sets branch protection or a ruleset
-on GitHub.
+Using `all` with the **organization's** credential requires the operator to enable `git.allow_all` (`SPOV_GIT_ALLOW_ALL=true`). When disabled, explicit `all` requests fail, while saved defaults/preferences fall back to `repos` with a notice. Personal tokens do not require `git.allow_all`.
 
-## Whose credential a launch uses
+**REST merge guardrail:** The credential proxy strips credentials from REST pull-request merge endpoints (`PUT /repos/<owner>/<name>/pulls/<n>/merge` and `/repositories/<id>/pulls/<n>/merge`, plus GitHub Enterprise `/api/v3` and `/api/uploads` equivalents, and non-origin-form request lines) for both App tokens and personal access tokens — returning `401 Requires authentication` to the agent. Because `POST /graphql` is allowed (including `mergePullRequest`) and unprotected branches can still be pushed to directly, **treat this as a guardrail and configure branch protection or rulesets on GitHub**.
 
-Someone who stores their own GitHub token (`spov credentials add github`) has
-two tiers on the platform: their own and the organisation's. A launch uses
-**their own first**, and the organisation's only when they have none. A launch
-from the CLI can prefer the shared one per platform, in the user config file:
+## Personal vs. organization credentials
+
+If you also store your own GitHub token (`spov credentials add github`), you have two credential tiers available:
+
+- **Default order:** Launches use your **personal token first**, falling back to the organization's credential only when you have none.
+- **Prefer shared (CLI):** Set `prefer: shared` on the platform in `~/.config/spov/config.yaml` to try the organization's credential first:
 
 ```yaml
 platforms:
   - name: github
     kind: github
-    prefer: shared   # personal (the default) | shared
+    prefer: shared   # personal (default) | shared
 ```
 
-The other tier is used only when the preferred one has no credential. A
-credential that exists but cannot be read is an error, never a reason to switch
-(DL-042).
-
-A launch on your own token first asks GitHub whether the token can see each
-selected repository. If GitHub answers that it cannot (a 404), the launch is
-refused at once, before any sandbox exists, naming the credential and the
-repository. Any other answer, a rate limit among them, lets the launch go on.
-The check is about reach, not write access (DL-043). The organisation's App
-needs no check: minting its token for a repository it cannot reach already
-fails.
-
-**The tier a launch used is recorded and kept.** Token renewal, a recreated
-proxy sidecar, picking a job up again after a server restart, and checking a
-job's pull requests all use the recorded tier. If that tier's credential is
-gone, the step fails rather than using the other one.
-
-In the browser's repository picker, a repository only the other tier reaches
-is shown, disabled, with the reason: for example "only the organisation's
-credential reaches this, and a launch from the browser uses your own
-credential". The CLI's picker leaves such a repository out and says how many,
-and whether `prefer: shared` (or removing it) would reach them. The session
-page names whose credential each platform used (DL-042).
-
-A fine-grained token lists every public repository its account can read, and
-GitHub reports the account's role there, not what the token was granted. Such
-a public repository is listed with a note that your token can read it and can
-push only if you gave it that repository, never hidden. A launch through the
-organisation's credential drops the note (DL-042).
+- **No silent fallback on errors:** If the preferred tier's credential exists but cannot be read, the launch fails rather than switching tiers.
+- **Pre-launch visibility check:** Before creating a sandbox with a personal token, spov checks that the token can see each selected repo and refuses immediately on `404` (read reachability only, not write access). App tokens skip this check since minting already fails for unreachable repos.
+- **Tier is locked for the session's lifetime:** Token renewals, recreated proxy sidecars, restarted job supervision, and Gate 2 PR checks all use the exact tier recorded at launch.
+- **Repository pickers:** In the web dashboard, repos reachable only by the other tier appear disabled with an explanation. In the CLI picker, unreachable repos are hidden with a note showing how many would appear under `prefer: shared` (or `personal`). For fine-grained PATs (which can read all public repos), the **CLI** picker notes that public repos may be read-only; the browser picker omits that note. The session page always shows which tier each platform used.
