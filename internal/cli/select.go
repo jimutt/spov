@@ -543,18 +543,7 @@ func cloneURL(p config.Platform, owner, name string) string {
 // instance of a kind that has one.
 //
 // @decision(DL-041)
-func platformBase(p config.Platform) string {
-	if base := trimSlash(p.BaseURL); base != "" {
-		return base
-	}
-	switch p.Kind {
-	case config.KindGitHub:
-		return "https://github.com"
-	case config.KindGitLab:
-		return "https://gitlab.com"
-	}
-	return ""
-}
+func platformBase(p config.Platform) string { return server.PlatformBase(p) }
 
 // platformHost is the host a platform's credential is bound to.
 //

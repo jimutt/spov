@@ -91,6 +91,12 @@ type Deps struct {
 	Defaults Defaults
 	// ProviderKeys are model provider credentials passed to every sandbox.
 	ProviderKeys map[string]string
+	// CredentialPlatforms are the configured git platforms, in the
+	// configuration's order: the forges a user may store a credential
+	// for.
+	//
+	// @decision(DL-222)
+	CredentialPlatforms []config.Platform
 	// Identity is the git author configured in every sandbox.
 	Identity git.Identity
 	// ProxyImage is the credential proxy's image, for recreating a

@@ -346,21 +346,12 @@ func orgTokenEnvVar(name string) string {
 }
 
 // credentialPlatform is the user-tier credential key for a configured
-// platform, and whether the user tier applies at all.
+// platform, and whether the user tier applies at all; the server's
+// targets use the same function.
 //
-// @decision(DL-042) @decision(DL-041)
+// @decision(DL-042) @decision(DL-041) @decision(DL-222)
 func credentialPlatform(p config.Platform) (string, bool) {
-	switch p.Kind {
-	case config.KindGitHub:
-		return server.PlatformGitHub, true
-	case config.KindForgejo, config.KindGitea, config.KindGitLab:
-		host, err := platformHost(p)
-		if err != nil {
-			return "", false
-		}
-		return server.HostPlatform(string(p.Kind), host), true
-	}
-	return "", false
+	return server.CredentialPlatformOf(p)
 }
 
 // @decision(DL-041)

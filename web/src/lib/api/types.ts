@@ -1229,6 +1229,32 @@ export interface components {
             /** @description Issue a token that never expires */
             no_expiry?: boolean;
         };
+        CredentialTarget: {
+            /** @description Whether a store is verified against the platform first */
+            checked: boolean;
+            /**
+             * @description The forge's kind, for a forge
+             * @enum {string}
+             */
+            forge?: "github" | "forgejo" | "gitea" | "gitlab";
+            /** @description The forge's host, for a kind keyed per host */
+            host?: string;
+            /** @enum {string} */
+            kind: "forge" | "provider";
+            /** @description What a person reads: the configured platform's name, or the providers' names */
+            name: string;
+            /** @description The key a store takes, as github, forgejo:codefloe.com or provider:OPENROUTER_API_KEY */
+            platform: string;
+            /**
+             * @description Who already provides one, if anyone
+             * @enum {string}
+             */
+            provided_by?: "organisation" | "server" | "sign-in";
+            /** @description Whether the caller holds one */
+            stored: boolean;
+            /** @description The environment variable, for a provider */
+            variable?: string;
+        };
         CredentialView: {
             /**
              * Format: uri
@@ -1258,6 +1284,7 @@ export interface components {
             readonly $schema?: string;
             credentials: components["schemas"]["CredentialView"][] | null;
             enabled: boolean;
+            targets: components["schemas"]["CredentialTarget"][] | null;
         };
         DeliverableView: {
             branch?: string;

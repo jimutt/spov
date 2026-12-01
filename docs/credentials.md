@@ -26,7 +26,9 @@ without echo so it stays out of your shell history.
 `spov credentials` lists what is stored and `spov credentials remove <name>`
 removes one. A name is a platform from config (or `github`, or
 `forgejo:<host>`, `gitea:<host>` or `gitlab:<host>`), or a provider's variable
-such as `ANTHROPIC_API_KEY`.
+such as `ANTHROPIC_API_KEY`. Only a platform the server is configured with, or
+a provider variable spov forwards to a sandbox, is stored: anything else would
+never be used, so it is refused with the names that are.
 
 **Hosted.** Each user's credentials are stored on the server, encrypted, and
 used for that user's sessions and jobs. Store them from the dashboard's

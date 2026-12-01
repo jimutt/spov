@@ -15,7 +15,13 @@ import (
 // /me/credentials endpoints are writable.
 func keyedFixture(t *testing.T) *apiFixture {
 	t.Helper()
-	f := newAPIFixture(t)
+	return keyedFixtureWithConfig(t, defaultConfig)
+}
+
+// keyedFixtureWithConfig is keyedFixture over another user file.
+func keyedFixtureWithConfig(t *testing.T, body string) *apiFixture {
+	t.Helper()
+	f := newAPIFixtureWithConfig(t, body)
 	vars := f.serverEnv.Environ.(config.MapEnv).Vars
 	vars[CredentialKeyEnvVar] = base64.StdEncoding.EncodeToString(make([]byte, auth.KeyBytes))
 	// The fixture's platform is a fake, so verification succeeds
@@ -179,7 +185,8 @@ func TestCredentialsRoundTripThroughTheCLI(t *testing.T) {
 // A GitHub PAT verified through the fixture's platform stores and
 // reports the account it belongs to.
 func TestLoginGitHubPATStores(t *testing.T) {
-	f := keyedFixture(t)
+	// A GitHub platform is configured, so github is a target (DL-223).
+	f := keyedFixtureWithConfig(t, strings.Replace(defaultConfig, "platforms:\n", "platforms:\n  - name: github\n    kind: github\n", 1))
 	env := f.env
 	env.PromptSecret = func(string) (string, error) { return "github_pat_secret", nil }
 	out, _, err := runWith(t, env, "credentials", "add", "github")
@@ -255,7 +262,10 @@ func TestLoginRefusesATokenThatReachesNothing(t *testing.T) {
 	}
 }
 
-// --forgejo names a host the server has no platform for.
+// --forgejo names a host the server has no platform for, which the
+// server refuses as no target, naming the ones it has.
+//
+// @decision(DL-223)
 func TestLoginForgejoUnknownHost(t *testing.T) {
 	f := keyedFixture(t)
 	env := f.env
@@ -264,7 +274,7 @@ func TestLoginForgejoUnknownHost(t *testing.T) {
 	if err == nil {
 		t.Fatal("a token for an unconfigured host was stored")
 	}
-	if !strings.Contains(err.Error(), "no forgejo platform") {
+	if !strings.Contains(err.Error(), "not used on this server") || !strings.Contains(err.Error(), "forgejo:codefloe.com") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -354,5 +364,16 @@ func TestCredentialsRemoveNamesWhatItRemoved(t *testing.T) {
 	}
 	if !strings.Contains(out, "Removed github") {
 		t.Errorf("out = %q", out)
+	}
+}
+
+// Against a hosted server the CLI leaves the question of what is used to
+// the server: a remove of a key that is no target still reaches it.
+//
+// @decision(DL-223)
+func TestAHostedRemoveOfAKeyThatIsNoTargetReachesTheServer(t *testing.T) {
+	f := keyedFixture(t)
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY"); err != nil {
+		t.Errorf("remove of a key that is no target: %v", err)
 	}
 }

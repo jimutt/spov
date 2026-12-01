@@ -809,10 +809,12 @@ func (e *Env) serverDeps(ctx context.Context, cfg config.Config, provider sandbo
 		// @decision(DL-134)
 		Local:        localMode,
 		ProviderKeys: e.providerKeys(),
-		Identity:     git.Identity{Name: cfg.Git.Name, Email: cfg.Git.Email},
-		User:         e.username(),
-		Now:          e.now,
-		Warn:         warn,
+		// @decision(DL-222)
+		CredentialPlatforms: cfg.Platforms,
+		Identity:            git.Identity{Name: cfg.Git.Name, Email: cfg.Git.Email},
+		User:                e.username(),
+		Now:                 e.now,
+		Warn:                warn,
 		// The supervisor exists only where River can: it is a durable
 		// queue on Postgres, and local mode is one process against no
 		// database. A local server refuses a job and says why.

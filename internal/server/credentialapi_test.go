@@ -87,8 +87,8 @@ func TestDeleteCredential(t *testing.T) {
 		t.Fatalf("DELETE = %d: %s", resp.StatusCode, body)
 	}
 	_, body := f.do(http.MethodGet, "/api/v1/me/credentials", nil)
-	if strings.Contains(string(body), "github") {
-		t.Errorf("the credential survived the delete: %s", body)
+	if held := storedKeys(t, body); len(held) != 0 {
+		t.Errorf("the credential survived the delete: %v", held)
 	}
 }
 
@@ -119,8 +119,8 @@ func TestPutRefusesAnUnverifiableCredential(t *testing.T) {
 		t.Errorf("the error echoes the token: %s", body)
 	}
 	_, body = f.do(http.MethodGet, "/api/v1/me/credentials", nil)
-	if strings.Contains(string(body), "github") {
-		t.Errorf("a rejected credential was stored anyway: %s", body)
+	if held := storedKeys(t, body); len(held) != 0 {
+		t.Errorf("a rejected credential was stored anyway: %v", held)
 	}
 }
 
@@ -244,8 +244,8 @@ func TestCredentialsAreScopedToTheCaller(t *testing.T) {
 	}
 	f.auth.inner = other
 	_, body := f.do(http.MethodGet, "/api/v1/me/credentials", nil)
-	if strings.Contains(string(body), "github") {
-		t.Errorf("another user's credential is visible: %s", body)
+	if held := storedKeys(t, body); len(held) != 0 {
+		t.Errorf("another user's credential is visible: %v", held)
 	}
 }
 
@@ -415,4 +415,27 @@ func TestAStoredTokenKeepsItsScopesAndExpiry(t *testing.T) {
 	if strings.Contains(string(list), "glpat-secret-value") {
 		t.Error("the listing carried the token")
 	}
+}
+
+// storedKeys are the keys a credentials listing says are stored, from
+// both its credentials and its targets.
+func storedKeys(t *testing.T, body []byte) []string {
+	t.Helper()
+	var out struct {
+		Credentials []CredentialView   `json:"credentials"`
+		Targets     []CredentialTarget `json:"targets"`
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("decoding %s: %v", body, err)
+	}
+	var keys []string
+	for _, c := range out.Credentials {
+		keys = append(keys, c.Platform)
+	}
+	for _, tg := range out.Targets {
+		if tg.Stored {
+			keys = append(keys, "target "+tg.Platform)
+		}
+	}
+	return keys
 }

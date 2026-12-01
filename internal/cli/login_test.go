@@ -368,13 +368,36 @@ func TestLocalNamesAreNotGuessed(t *testing.T) {
 	}
 }
 
-// TestLoginProviderAcceptsAnUnknownVariable: the providerEnvVars list is
-// what spov forwards from its own environment, not the set of keys a
-// user may store.
-func TestLoginProviderAcceptsAnUnknownVariable(t *testing.T) {
+// A key stored before spov stopped forwarding its variable can still be
+// removed: only an add asks whether spov uses it.
+//
+// @decision(DL-223)
+func TestAnUnforwardedProviderKeyCanStillBeRemovedLocally(t *testing.T) {
 	f := newLoginFixture(t)
-	if _, _, err := runWith(t, f.env, "credentials", "add", "SOME_NEW_PROVIDER_KEY", "--token", "x"); err != nil {
-		t.Errorf("an unlisted provider variable was rejected: %v", err)
+	key, err := credentials.ProviderKey("OLD_PROVIDER_API_KEY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Set(key, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY"); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+	if v, err := f.store.Get(key); err == nil && v != "" {
+		t.Errorf("the key is still stored")
+	}
+}
+
+// A provider variable spov never forwards would be stored and never
+// used, so the local path refuses it, naming the ones it forwards.
+//
+// @decision(DL-223)
+func TestLoginProviderRefusesAVariableSpovDoesNotForward(t *testing.T) {
+	f := newLoginFixture(t)
+	_, _, err := runWith(t, f.env, "credentials", "add", "SOME_NEW_PROVIDER_KEY", "--token", "x")
+	if err == nil || !strings.Contains(err.Error(), "OPENROUTER_API_KEY") {
+		t.Errorf("an unlisted provider variable: err = %v", err)
 	}
 }
 
