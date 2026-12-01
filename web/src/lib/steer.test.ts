@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api/client";
 import {
-  type After,
   type Echo,
   type SteerRequest,
   KNOWN_JOB_STATES,
@@ -16,7 +15,6 @@ import {
   queuedNote,
   composerShown,
   delivered,
-  deliveryNote,
   draftProblem,
   echoNote,
   everyJobStateIsKnown,
@@ -271,39 +269,6 @@ describe("what follows a message", () => {
   // @decision(DL-059) @decision(DL-057)
   it("is not asked before the page knows whether there is a job", () => {
     expect(offersAfter("running", false)).toBe(false);
-    // And the copy in that window claims nothing about a job either way.
-    const note = deliveryNote(undefined, "continue", false);
-    expect(note.toLowerCase()).not.toContain("job");
-    expect(note).toBe(deliveryNote("running", "handover", false));
-  });
-});
-
-describe("the copy", () => {
-  // @decision(DL-059) @decision(DL-052)
-  it("says a message is read after the current step, and never that a turn stops", () => {
-    for (const state of [undefined, ...KNOWN_JOB_STATES]) {
-      for (const after of ["continue", "handover"] as After[]) {
-        const said = deliveryNote(state, after, true).toLowerCase();
-        expect(said, `${state}/${after}`).toContain("once its current step finishes");
-        expect(said, `${state}/${after}`).not.toContain("interrupt");
-      }
-    }
-  });
-
-  // @decision(DL-059) @decision(DL-052)
-  it("says what follows on a job", () => {
-    expect(deliveryNote("running", "continue", true)).toContain("carries on by itself");
-    expect(deliveryNote("running", "handover", true)).toContain("pauses for you");
-    expect(deliveryNote("steered", "continue", true)).toContain("waits for you");
-    expect(deliveryNote(undefined, "continue", true).toLowerCase()).not.toContain("job");
-  });
-
-  // @decision(DL-059) @decision(DL-053)
-  it("names Interrupt once it is on the page", () => {
-    const said = deliveryNote("running", "continue", true, true);
-    expect(said).toContain("Interrupt stops that step, and the agent reads it at once.");
-    // It is an addition, so the constrained half is unchanged.
-    expect(said.startsWith(deliveryNote("running", "continue", true))).toBe(true);
   });
 });
 
@@ -768,17 +733,16 @@ describe("the status bar above the box", () => {
     expect(composerStatus(undefined, false)).toBeNull();
   });
 
-  it("explains only the controls that are drawn", () => {
-    expect(controlsNote("steered", false, false)).toEqual([]);
-    expect(controlsNote("running", true, false).map((l) => l.control)).toEqual(["Interrupt"]);
-    // Each line names the button it is about.
-    const both = controlsNote("steered", true, true);
-    expect(both.map((l) => l.control)).toEqual(["Interrupt", "Resume job"]);
-    expect(both[1].does).toBe(resumeNote("steered"));
+  // @decision(DL-221)
+  it("explains only Resume job, while it is drawn", () => {
+    expect(controlsNote("steered", false)).toBe("");
+    expect(controlsNote("running", false)).toBe("");
+    expect(controlsNote("steered", true)).toBe(resumeNote("steered"));
+    expect(controlsNote("blocked", true)).toBe(resumeNote("blocked"));
   });
 
   // @decision(DL-144)
-  it("says when only subagents are working, and that a message waits for the agent's next turn", () => {
+  it("says when only subagents are working", () => {
     expect(composerStatus("running", false, false, 1)).toEqual({ mark: "run", word: "1 subagent working" });
     expect(composerStatus(undefined, false, false, 2)).toEqual({ mark: "run", word: "2 subagents working" });
     expect(composerStatus("steered", false, false, 2)?.word).toBe("2 subagents working · paused for you");
@@ -786,13 +750,6 @@ describe("the status bar above the box", () => {
     expect(composerStatus("running", true, false, 2)?.word).toBe("Working on a step");
     expect(composerStatus("running", false, true, 2)?.word).toBe("Waiting on your answer");
     expect(composerStatus("blocked", false, false, 2)?.word).toBe("Waiting on a question");
-
-    const note = controlsNote("running", false, false, 2);
-    expect(note.map((l) => l.control)).toEqual(["Subagents"]);
-    expect(note[0].does).toContain("read when the agent's next turn starts");
-    // Interrupt is not offered for them, and its line is not changed.
-    expect(controlsNote("running", true, false, 0).map((l) => l.control)).toEqual(["Interrupt"]);
-    expect(controlsNote("running", false, false, 0)).toEqual([]);
   });
 });
 

@@ -203,9 +203,8 @@ function draw(jobState?: JobState, opts: Drawn = {}) {
     stop: () => pick<HTMLButtonElement>("composer-stop"),
     stopped: () => pick("composer-stopped")?.textContent ?? "",
     resume: () => pick<HTMLButtonElement>("composer-resume"),
-    // Both explanations sit behind an (i); these open it first.
+    // Resume job's explanation sits behind an (i); this opens it first.
     resumeNote: () => opened("composer-controls-info", "composer-resume-note"),
-    note: () => opened("composer-note-info", "composer-note"),
     refusal: () => pick("composer-refusal")?.textContent ?? "",
     chip: () => pick<HTMLButtonElement>("composer-options-toggle")!,
     options: () => target.querySelector("#composer-options") as HTMLElement,
@@ -256,21 +255,16 @@ describe("which control the composer draws", () => {
     }
   });
 
-  // The note explains the after choice, beside it; Send has no line of
-  // its own on any screen.
+  // The after choice's words are its explanation: no (i) beside it, and
+  // Send has no line of its own on any screen.
   //
-  // @decision(DL-059) @decision(DL-117)
-  it("draws the note beside the after choice only, and no line under Send", () => {
-    const job = draw("running");
-    expect(job.note()).toContain("carries on by itself");
-    expect(job.target.textContent).not.toContain("Read once the current step finishes");
-    job.done();
-
-    for (const state of [undefined, "steered"] as const) {
-      const other = draw(state);
-      expect(other.target.querySelector('[data-testid="composer-note-info"]'), String(state)).toBeNull();
-      expect(other.target.textContent, String(state)).not.toContain("Read once the current step finishes");
-      other.done();
+  // @decision(DL-117) @decision(DL-221)
+  it("explains neither the after choice nor Send", () => {
+    for (const state of ["running", undefined, "steered"] as const) {
+      const c = draw(state, { inFlight: true });
+      expect(c.target.querySelector('[data-testid="composer-note-info"]'), String(state)).toBeNull();
+      expect(c.target.textContent, String(state)).not.toContain("Read once the current step finishes");
+      c.done();
     }
   });
 });
@@ -424,7 +418,6 @@ describe("sending from the box", () => {
     box.value = "over to me after this";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     flushSync();
-    expect(c.note()).toContain("pauses for you");
 
     c.button()!.click();
     await settle();
@@ -647,18 +640,6 @@ describe("stopping a turn", () => {
     c.done();
   });
 
-  // The note may name Interrupt only while it is drawn.
-  //
-  // @decision(DL-059)
-  it("names Interrupt in the note only while it is drawn", () => {
-    const idle = draw("running", { inFlight: false });
-    expect(idle.note().toLowerCase()).not.toContain("interrupt");
-    idle.done();
-
-    const busy = draw("running", { inFlight: true });
-    expect(busy.note()).toContain("Interrupt stops that step");
-    busy.done();
-  });
 });
 
 describe("the status bar", () => {
@@ -671,10 +652,21 @@ describe("the status bar", () => {
     expect(bar.textContent).toContain("Working on a step · paused for you");
     expect(bar.querySelector('[data-testid="composer-stop"]')).not.toBeNull();
     expect(bar.querySelector('[data-testid="composer-resume"]')).not.toBeNull();
-    // The explanations stay closed until asked for.
+    // Resume job's explanation stays closed until asked for, and
+    // Interrupt has none.
+    //
+    // @decision(DL-221)
     expect(c.target.querySelector('[data-testid="composer-resume-note"]')).toBeNull();
-    expect(c.resumeNote()).toContain("Interrupt: Stops the step");
-    expect(c.resumeNote()).toContain("Resume job: The job carries on");
+    expect(c.resumeNote()).toContain("The job carries on");
+    expect(c.resumeNote()).not.toContain("Interrupt");
+    c.done();
+  });
+
+  // @decision(DL-221)
+  it("has no (i) while only Interrupt is drawn", () => {
+    const c = draw("running", { inFlight: true });
+    expect(c.stop()).not.toBeNull();
+    expect(c.target.querySelector('[data-testid="composer-controls-info"]')).toBeNull();
     c.done();
   });
 

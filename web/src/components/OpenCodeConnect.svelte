@@ -15,8 +15,8 @@
   import StateMark from './StateMark.svelte';
   import { danger, link, primary, sectionTitle } from './ui';
 
-  // onChanged fires when the sign-in changes, so the model list above
-  // stops greying out the OpenCode providers without a reload.
+  // onChanged fires when the sign-in changes, for a page that shows the
+  // model list beside this section.
   let { onChanged }: { onChanged?: () => void } = $props();
 
   const conn = resource(async (signal) => unwrap(await api.GET('/api/v1/me/opencode', { signal })));
@@ -81,8 +81,7 @@
 
 <h2 class="{sectionTitle} mb-1.5">OpenCode</h2>
 <p class="mt-0 mb-5 max-w-[64ch] text-soft">
-  Sign in with your OpenCode Console account to run OpenCode Go and Zen models. The server holds the
-  sign-in and gives it to your sessions through the credential proxy.
+  Sign in with your OpenCode Console account to run OpenCode Go and Zen models.
 </p>
 
 {#if conn.error}

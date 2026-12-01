@@ -25,9 +25,9 @@
 {#if templates}
   <div class="mb-7 max-w-[46ch]" data-testid="template-picker">
     {#if templates.length === 0}
+      <!-- @decision(DL-221) @decision(DL-219) -->
       <p class="m-0 text-md text-soft">
-        No sandbox templates yet. <a class="{link} text-ink" href="/settings/">Make one in Settings</a> to pick a set of
-        credentials, variables and add-ons here.
+        No sandbox templates yet. <a class="{link} text-ink" href="/settings/templates/">Make one in Settings</a>.
       </p>
     {:else}
       <label class={label} for={id}>Template <span class="font-normal text-soft">(optional)</span></label>
@@ -44,8 +44,6 @@
             {#if chosen.description}<span class="[overflow-wrap:anywhere]">{chosen.description}</span>{/if}
           </p>
           {#if missing}<p class="mt-1.5 mb-0 max-w-[64ch] text-md text-rust">{missing}</p>{/if}
-        {:else}
-          <p class={help}>A sandbox template's settings apply where you set none here. Manage them in Settings.</p>
         {/if}
       </div>
     {/if}

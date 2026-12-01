@@ -7,7 +7,7 @@
   import { api, unwrap, ApiError } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
   import Problem from './Problem.svelte';
-  import { danger, pageTitle } from './ui';
+  import { danger, sectionTitle } from './ui';
 
   const tokens = resource(async (signal) => unwrap(await api.GET('/api/v1/me/tokens', { signal })));
 
@@ -39,13 +39,11 @@
 </script>
 
 <!-- Named apart from the credentials a session uses, which a reader of a
-     page called "Tokens" would expect to find here. @decision(DL-157) -->
-<h1 class="{pageTitle} mb-1.5">Access tokens</h1>
+     page called "Tokens" would expect to find here; the two are
+     neighbours in the settings navigation. @decision(DL-157) @decision(DL-219) -->
+<h2 class="{sectionTitle} mb-1.5">Access tokens</h2>
 <p class="mt-0 mb-7 max-w-[64ch] text-soft">
-  Your sign-ins to this spov server. Each one lets a terminal where you ran
-  <code class="bg-sunk px-1 font-mono text-md text-ink">spov login</code> act as you here, and revoking it signs that
-  terminal out. The keys your sessions use to reach a model provider or a git forge are not here: they are under
-  <a class="underline" href="/settings/#credentials">Settings, Credentials</a>.
+  Terminals signed in with <code class="bg-sunk px-1 font-mono text-md text-ink">spov login</code>. Revoke one to sign it out.
 </p>
 
 {#if tokens.error}

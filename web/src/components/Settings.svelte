@@ -1,12 +1,11 @@
 <script lang="ts">
-  // The account's settings, in sections: the default model, then
-  // credentials, the OpenCode sign-in, then git access, then the jobs'
-  // time limit, then git identity. Sections rather than tabs, since the
-  // forms are all short.
+  // The Defaults settings page: what a launch gets when it does not say.
+  // The default model, git access and the jobs' time limit, each its
+  // own form with its own Save.
   //
   // The logic is in ../lib/settings.ts so a test can reach it.
   //
-  // @decision(DL-062) @decision(DL-043) @decision(DL-049) @decision(DL-056)
+  // @decision(DL-219) @decision(DL-062) @decision(DL-043) @decision(DL-049) @decision(DL-221)
   import { api, unwrap } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
   import {
@@ -21,29 +20,20 @@
     modelGroups,
     saveDefaultModel,
     saveGitAccess,
-    saveIdentity,
     saveJobDuration,
     savedAccessNote,
-    savedIdentityNote,
     savedJobDurationNote,
     savedNote,
     seedField,
     type Field,
   } from '../lib/settings';
-  import Credentials from './Credentials.svelte';
-  import RoutedCredentials from './RoutedCredentials.svelte';
-  import Templates from './Templates.svelte';
   import ModelPicker from './ModelPicker.svelte';
   import ReasoningPicker from './ReasoningPicker.svelte';
   import { formModes, keptMode, modeOf } from '../lib/reasoning';
   import { withModeOf, withoutVariant } from '../lib/jobform';
-  import OpenCodeConnect from './OpenCodeConnect.svelte';
-  import OrgSettings from './OrgSettings.svelte';
-  import Allowlist from './Allowlist.svelte';
-  import ServiceAccounts from './ServiceAccounts.svelte';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
-  import { field, help, label as fieldLabel, more, moreSummary, pageTitle, primary, sectionTitle } from './ui';
+  import { field, help, label as fieldLabel, primary, sectionTitle } from './ui';
 
   const me = resource(async (signal) => unwrap(await api.GET('/api/v1/me', { signal })));
   const models = resource(async (signal) => unwrap(await api.GET('/api/v1/models', { signal })));
@@ -52,14 +42,9 @@
   // edits, separately, so a note can report what the SERVER now holds
   // rather than what was typed at it.
   let model = $state<Field>(emptyField());
-  let gitName = $state<Field>(emptyField());
-  let gitEmail = $state<Field>(emptyField());
   let saving = $state(false);
   let failure = $state<unknown>(undefined);
   let note = $state('');
-  let savingIdentity = $state(false);
-  let identityFailure = $state<unknown>(undefined);
-  let identityNote = $state('');
   // @decision(DL-043)
   let sessionAccess = $state<Field>(emptyField());
   let jobAccess = $state<Field>(emptyField());
@@ -77,13 +62,6 @@
   // both of its guards look like one-liners.
   $effect(() => {
     model = seedField(me.loaded, me.data?.default_model ?? NO_DEFAULT, model);
-  });
-  // @decision(DL-062)
-  $effect(() => {
-    gitName = seedField(me.loaded, me.data?.git_name ?? '', gitName);
-  });
-  $effect(() => {
-    gitEmail = seedField(me.loaded, me.data?.git_email ?? '', gitEmail);
   });
   // @decision(DL-043)
   $effect(() => {
@@ -105,20 +83,16 @@
   // list could not be read.
   const keys = $derived(models.loaded ? keyNote(groups) : '');
   const dirty = $derived(changed(model));
-  // @decision(DL-062)
-  const identityDirty = $derived(changed(gitName, gitEmail));
   // @decision(DL-043)
   const accessDirty = $derived(changed(sessionAccess, jobAccess));
   // @decision(DL-049)
   const durationDirty = $derived(changed(jobDuration));
   const durations = $derived(jobDurationOptions(me.data?.quota?.max_job_duration, jobDuration.value));
-  // Any PROFILE save blocks every profile button, not just its own; see
-  // DL-062. The credentials form is deliberately not included: it
-  // writes a different endpoint and row, and already refuses its own
-  // double-submit.
+  // Any save on the page blocks every Save, not just its own; see
+  // DL-062.
   //
   // @decision(DL-062) @decision(DL-014)
-  const pending = $derived(saving || savingIdentity || savingAccess || savingDuration);
+  const pending = $derived(saving || savingAccess || savingDuration);
 
   // A stale note is worse than none: "will run on X" beside a select
   // showing Y, or a refusal of a model no longer chosen.
@@ -135,33 +109,6 @@
   function reconsider() {
     note = '';
     failure = undefined;
-  }
-
-  // @decision(DL-062)
-  async function saveTheIdentity(event: SubmitEvent) {
-    event.preventDefault();
-    if (pending) return;
-    savingIdentity = true;
-    identityFailure = undefined;
-    identityNote = '';
-    try {
-      const saved = await saveIdentity(gitName.value, gitEmail.value, (body) =>
-        api.PATCH('/api/v1/me', { body }),
-      );
-      const name = saved.git_name ?? '';
-      const email = saved.git_email ?? '';
-      gitName = { stored: name, value: name };
-      gitEmail = { stored: email, value: email };
-      identityNote = savedIdentityNote(saved);
-      // Same race as the model save: a /me already in flight would land
-      // with the OLD profile and, the fields no longer being diverged,
-      // seed it straight back over this write.
-      void me.refresh();
-    } catch (err) {
-      identityFailure = err;
-    } finally {
-      savingIdentity = false;
-    }
   }
 
   // @decision(DL-043)
@@ -220,11 +167,6 @@
     accessFailure = undefined;
   }
 
-  function reconsiderIdentity() {
-    identityNote = '';
-    identityFailure = undefined;
-  }
-
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (pending) return;
@@ -251,23 +193,10 @@
   }
 </script>
 
-<h1 class="{pageTitle} mb-8">Settings</h1>
-
-<!-- Sections are set apart by space and their heading, not rules. Each
-     has one sentence of help; the rest is behind a disclosure named for
-     its question. @decision(DL-056) -->
+<!-- @decision(DL-221) -->
 <section class="mb-12">
   <h2 class="{sectionTitle} mb-1.5">Default model</h2>
-  <p class="mt-0 mb-1 max-w-[64ch] text-soft">
-    What a session or job runs on when it names no model of its own.
-  </p>
-  <details class="{more} mb-5">
-    <summary class={moreSummary}>How to override it</summary>
-    <p class="mt-1.5 mb-0">
-      Every launch can still override it: <code class="font-mono text-ink">--model</code> on the command
-      line, or the field on the job form.
-    </p>
-  </details>
+  <p class="mt-0 mb-5 max-w-[64ch] text-soft">Used when a session or job names no model.</p>
 
   {#if me.error}
     <div class="mb-5"><Problem error={me.error} what="your settings" /></div>
@@ -318,7 +247,7 @@
     <!-- Explains why Save is disabled until the profile arrives. -->
     {#if !me.loaded && me.error}
       <p class="mb-4 max-w-[64ch] text-md text-gold-t">
-        Your current default could not be read, so there is nothing here to change yet.
+        Your current settings could not be read, so there is nothing here to change yet.
       </p>
     {/if}
 
@@ -326,53 +255,10 @@
   </form>
 </section>
 
-<!-- The OpenCode sign-in comes before the pasted keys: it is the
-     provider set-up most people will use. @decision(DL-015) -->
-<section class="mb-12">
-  <OpenCodeConnect onChanged={() => void models.refresh()} />
-</section>
-
-<section class="mb-12">
-  <!-- Storing or removing a key changes which models can be picked
-       above, and GET /api/v1/models has already answered. -->
-  <Credentials onChanged={() => void models.refresh()} />
-  <!-- @decision(DL-077) @decision(DL-118) -->
-  <RoutedCredentials admin={me.data?.admin ?? false} />
-</section>
-
-<!-- Its own section, which a server that keeps no templates leaves
-     out. @decision(DL-121) -->
-<Templates />
-
-<!-- Admin only; a server that keeps no App, no allowlist or no service
-     accounts draws nothing, and a non-admin's page asks for none.
-     @decision(DL-062) @decision(DL-129) @decision(DL-142) -->
-{#if me.data?.admin}
-  <section class="mb-12">
-    <OrgSettings />
-  </section>
-  <section class="mb-12">
-    <Allowlist />
-  </section>
-  <section class="mb-12">
-    <ServiceAccounts />
-  </section>
-{/if}
-
 <!-- @decision(DL-043) -->
 <section class="mb-12">
   <h2 class="{sectionTitle} mb-1.5">Git access</h2>
-  <p class="mt-0 mb-1 max-w-[64ch] text-soft">
-    Which repositories a sandbox's git credentials are used on when the launch does not say.
-  </p>
-  <details class="{more} mb-5">
-    <summary class={moreSummary}>The choices, and what overrides them</summary>
-    <p class="mt-1.5 mb-0">
-      Only the ones it starts with, or every repository they reach. Jobs have their own setting, since
-      they run unattended. <code class="font-mono text-ink">--git-access</code> and the job form override
-      both.
-    </p>
-  </details>
+  <p class="mt-0 mb-5 max-w-[64ch] text-soft">Which repositories a sandbox's git credentials are used on.</p>
 
   {#if accessFailure}
     <div class="mb-5"><Problem error={accessFailure} what="your git access" /></div>
@@ -395,12 +281,6 @@
       <Done status class="mb-4">{accessNote}</Done>
     {/if}
 
-    {#if !me.loaded && me.error}
-      <p class="mb-4 max-w-[64ch] text-md text-gold-t">
-        Your current git access could not be read, so there is nothing here to change yet.
-      </p>
-    {/if}
-
     <button type="submit" class={primary} disabled={pending || !accessDirty}
       >{savingAccess ? 'Saving…' : 'Save'}</button
     >
@@ -408,17 +288,9 @@
 </section>
 
 <!-- @decision(DL-049) -->
-<section class="mb-12">
+<section>
   <h2 class="{sectionTitle} mb-1.5">Job time limit</h2>
-  <p class="mt-0 mb-1 max-w-[64ch] text-soft">How long a job may run unattended when it does not say.</p>
-  <details class="{more} mb-5">
-    <summary class={moreSummary}>What counts, and what overrides it</summary>
-    <p class="mt-1.5 mb-0">
-      Time spent steering a job does not count. <code class="font-mono text-ink">--max-duration</code>,
-      <code class="font-mono text-ink">sandbox.job_max_duration</code> in your config, and the job form
-      override it.
-    </p>
-  </details>
+  <p class="mt-0 mb-5 max-w-[64ch] text-soft">How long a job may run. Time spent steering it does not count.</p>
 
   {#if durationFailure}
     <div class="mb-5"><Problem error={durationFailure} what="your job time limit" /></div>
@@ -439,73 +311,6 @@
 
     <button type="submit" class={primary} disabled={pending || !durationDirty}
       >{savingDuration ? 'Saving…' : 'Save'}</button
-    >
-  </form>
-</section>
-
-<!-- Relies on DL-014's PATCH creating a missing profile row.
-     @decision(DL-062) -->
-<section>
-  <h2 class="{sectionTitle} mb-1.5">Git identity</h2>
-  <p class="mt-0 mb-1 max-w-[64ch] text-soft">
-    Who commits are authored as, which need not be who you sign in as.
-  </p>
-  <details class="{more} mb-5">
-    <summary class={moreSummary}>Which launches use it</summary>
-    <p class="mt-1.5 mb-0">
-      It applies to launches that name no author of their own, which is what the browser starts;
-      <code class="font-mono text-ink">spov fly</code> and <code class="font-mono text-ink">spov jobs create</code>
-      send your local git config instead. Leave both empty to use the server's own identity.
-    </p>
-  </details>
-
-  {#if identityFailure}
-    <div class="mb-5"><Problem error={identityFailure} what="your git identity" /></div>
-  {/if}
-
-  <!-- novalidate: type="email" is for the keyboard only. The server
-       accepts any author, so the browser must not add a rule. -->
-  <form id="identity-form" class="max-w-[46ch]" onsubmit={saveTheIdentity} novalidate>
-    <label class={fieldLabel} for="git-name">Name</label>
-    <input
-      id="git-name"
-      class="{field} mb-4"
-      bind:value={gitName.value}
-      oninput={reconsiderIdentity}
-      placeholder="Ada Lovelace"
-      autocomplete="name"
-      aria-describedby="git-identity-notes"
-    />
-
-    <label class={fieldLabel} for="git-email">E-mail</label>
-    <input
-      id="git-email"
-      type="email"
-      class="{field} mb-4"
-      bind:value={gitEmail.value}
-      oninput={reconsiderIdentity}
-      placeholder="ada@example.com"
-      autocomplete="email"
-      spellcheck="false"
-      aria-describedby="git-identity-notes"
-    />
-
-    <!-- Pointed at by both inputs. A half-identity warning nobody hears
-         is a warning that did not run. -->
-    <div id="git-identity-notes">
-      {#if identityNote}
-        <Done status class="mb-4">{identityNote}</Done>
-      {/if}
-
-      {#if !me.loaded && me.error}
-        <p class="mb-4 max-w-[64ch] text-md text-gold-t">
-          Your current identity could not be read, so there is nothing here to change yet.
-        </p>
-      {/if}
-    </div>
-
-    <button type="submit" class={primary} disabled={pending || !identityDirty}
-      >{savingIdentity ? 'Saving…' : 'Save'}</button
     >
   </form>
 </section>

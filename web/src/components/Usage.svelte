@@ -60,22 +60,16 @@
       <span class="rounded-full border border-rule px-2 py-0.5 text-sm">Coming soon</span>
     </div>
     <p class="m-0 mt-1 text-sm leading-snug">
-      Not tracked yet. spov never meters the tokens sessions send to model providers, so the provider
-      invoice can be much higher than the sandbox figure above.
+      Not tracked yet. The provider's invoice can be much higher than the sandbox figure above.
     </p>
   </section>
 
   <section id="how-sandbox-cost-is-estimated" class="max-w-[70ch]">
     <h2 class="{sectionTitle} mb-2">How sandbox cost is estimated</h2>
-    <p class="mt-0 mb-3 text-soft">
-      Every sandbox figure is a floor. It is worked out from the resources each session asked for and how
-      long it ran. Modal charges the higher of requested and actual use, so the real amount can only be
-      more. spov never sees an invoice, and nothing here should be reconciled against one.
-    </p>
+    <!-- @decision(DL-221) -->
     <p class="m-0 text-soft">
-      This is compute only and excludes model tokens. On the session list, ages update live and a session
-      close to its time limit says so in gold, because its sandbox costs money while nobody is looking at
-      it. A session's own sandbox cost is in its Sandbox details.
+      A floor, from the resources each session asked for and how long it ran: Modal bills the higher of requested
+      and actual use. Compute only, without model tokens.
     </p>
   </section>
 {:else if !usage.error}

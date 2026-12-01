@@ -1,0 +1,9 @@
+---
+// @decision(DL-219)
+import Settings from '../../../layouts/Settings.astro';
+import AdminPage from '../../../components/AdminPage.svelte';
+---
+
+<Settings page="organisation" title="GitHub App">
+  <AdminPage client:load page="organisation" />
+</Settings>

@@ -27,7 +27,7 @@ const stub = vi.hoisted(() => {
     updated_at: "2026-11-27T09:00:00Z",
     history: [],
   };
-  const state = { createStatus: 201, runStatus: 202 };
+  const state = { createStatus: 201, runStatus: 202, listStatus: 200 };
   const calls: { method: string; url: string; body?: unknown }[] = [];
   const fetched = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(String(input), init);
@@ -39,6 +39,11 @@ const stub = vi.hoisted(() => {
     if (url.includes("/api/v1/models")) return json({ providers: [] });
     if (url.includes("/api/v1/me/templates")) return json({ templates: [] });
     if (url.includes("/api/v1/me")) return json({ user_id: "u", org_id: "o", admin: false });
+    if (url.endsWith("/api/v1/schedules") && method === "GET") {
+      return state.listStatus === 200
+        ? json({ schedules: [] })
+        : json({ title: "Not Implemented", status: 501, detail: "schedules need a hosted server" }, 501);
+    }
     if (url.endsWith("/api/v1/schedules") && method === "POST") {
       return state.createStatus === 201
         ? json(view, 201)
@@ -58,6 +63,7 @@ const stub = vi.hoisted(() => {
 
 import { nav } from "../lib/api/client";
 import ScheduleForm from "./ScheduleForm.svelte";
+import Schedules from "./Schedules.svelte";
 import ScheduleView from "./ScheduleView.svelte";
 
 async function settle() {
@@ -181,5 +187,32 @@ describe("a schedule's page", () => {
     await settle();
     expect(target.querySelector('[data-testid="schedule-started"]')).toBeNull();
     expect(target.textContent).toContain("still running");
+  });
+});
+
+/**
+ * A server that fires no schedules answers 501: the list says so in one
+ * line and offers no New schedule.
+ *
+ * @decision(DL-220)
+ */
+describe("the schedule list on a server without schedules", () => {
+  it("says so in a line and offers nothing to create", async () => {
+    stub.state.listStatus = 501;
+    try {
+      const target = document.createElement("div");
+      document.body.append(target);
+      const app = mount(Schedules, { target });
+      for (let i = 0; i < 30; i++) await Promise.resolve();
+      flushSync();
+      expect(target.querySelector('[data-testid="schedules-local"]')?.textContent).toBe(
+        "Schedules are not available on this server.",
+      );
+      expect(target.querySelector('a[href="/schedules/new/"]')).toBeNull();
+      unmount(app);
+      target.remove();
+    } finally {
+      stub.state.listStatus = 200;
+    }
   });
 });

@@ -1,0 +1,9 @@
+---
+// @decision(DL-219) @decision(DL-077) @decision(DL-118)
+import Settings from '../../../layouts/Settings.astro';
+import RoutedCredentialsPage from '../../../components/RoutedCredentialsPage.svelte';
+---
+
+<Settings page="routed" title="Routed credentials">
+  <RoutedCredentialsPage client:load />
+</Settings>

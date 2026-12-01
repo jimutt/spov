@@ -264,7 +264,7 @@ describe("the Service accounts section", () => {
     expect(tokenReads()).toBe(before + 1);
 
     expect(p.q("service-token-text")?.textContent).toBe(SECRET);
-    expect(p.q("service-token-issued")?.textContent).toContain("cannot be shown again");
+    expect(p.q("service-token-issued")?.textContent).toContain("it is not shown again");
     expect(p.q("service-token-issued")?.textContent).toContain("SPOV_SERVER_TOKEN");
     // Drawn once, and kept out of storage, the address and the console.
     expect(document.body.innerHTML.split(SECRET)).toHaveLength(2);
@@ -359,7 +359,7 @@ describe("the Service accounts section", () => {
     toggle(p, "release-bot");
     await settle();
     await issueToken(p);
-    expect(p.q("service-token-issued")?.textContent).toContain("Press Done before doing anything else here.");
+    expect(p.q("service-token-issued")?.textContent).toContain("it is not shown again");
     expect(p.q("service-token-issued")?.textContent).toContain("until you press Done or leave the page");
     const blocked = [
       ...buttons(p, "service-account-tokens-toggle"),
@@ -500,11 +500,13 @@ describe("the Service accounts section", () => {
     p.done();
   });
 
-  it("draws nothing on a server with no service accounts", async () => {
+  // @decision(DL-219)
+  it("says in one line that a server has no service accounts", async () => {
     stub.listStatus = 501;
     const p = await mounted();
     expect(p.target.querySelector("h2")).toBeNull();
     expect(p.target.querySelector("form")).toBeNull();
+    expect(p.q("settings-unsupported")?.textContent).toBe("Not available on this server.");
     p.done();
   });
 

@@ -37,7 +37,6 @@
     canStop,
     composerStatus,
     controlsNote,
-    deliveryNote,
     draftProblem,
     newMessageID,
     offersAfter,
@@ -277,12 +276,10 @@
   const problem = $derived(draftProblem(text, drafted.length));
   // A choice the page no longer offers is sent as the default.
   const following = $derived<After>(choosesAfter ? after : 'continue');
-  // Stoppable AND in flight: Interrupt is drawn, and the note may name
-  // it, only then.
+  // Stoppable AND in flight: Interrupt is drawn.
   //
   // @decision(DL-059)
   const stoppable = $derived(canStop(jobState) && inFlight);
-  const note = $derived(deliveryNote(jobState, following, jobKnown, stoppable));
 
   // Interrupt, and what came back.
   //
@@ -315,13 +312,12 @@
   // @decision(DL-059) @decision(DL-054)
   const releasable = $derived(resumable(jobState) && jobId !== undefined);
 
-  // One bar above the box: the state, then every control, with what
-  // they do behind its (i).
+  // One bar above the box: the state, then every control. Only Resume
+  // job on a blocked job is explained, behind an (i).
   //
-  // @decision(DL-059)
+  // @decision(DL-059) @decision(DL-221)
   const status = $derived(resume ? null : composerStatus(jobState, inFlight, asking, working));
-  // @decision(DL-144)
-  const explained = $derived(controlsNote(jobState, stoppable, releasable, inFlight ? 0 : working));
+  const explained = $derived(controlsNote(jobState, releasable));
   let controlsOpen = $state(false);
   // Whether the options a phone folds away are open.
   //
@@ -380,7 +376,6 @@
   //
   // @decision(DL-117)
   const keepFocus = (event: Event) => event.preventDefault();
-  let noteOpen = $state(false);
   let resuming = $state(false);
   let resumeFailure = $state<unknown>(undefined);
 
@@ -464,7 +459,6 @@
   let imageModels = $state<{ models: string[]; image_input?: string[] | null }[] | undefined>(undefined);
   let modelsAsked = false;
   const imageWarning = $derived(drafted.length > 0 && mayNotReadImages(model, imageModels));
-  let imageInfo = $state(false);
   let draftKeys = 0;
 
   // A file's first bytes, or the whole of it as a data: URL, read by the
@@ -788,19 +782,17 @@
             >{resuming ? 'Resuming…' : 'Resume job'}</button
           >
         {/if}
-        {#if explained.length > 0}
+        {#if explained}
           <span data-testid="composer-controls-info"
-            ><InfoToggle label="What these do" controls="composer-controls-note" bind:open={controlsOpen} /></span
+            ><InfoToggle label="What Resume job does" controls="composer-controls-note" bind:open={controlsOpen} /></span
           >
         {/if}
       </span>
     </div>
-    {#if controlsOpen && explained.length > 0}
-      <div id="composer-controls-note" class="-mt-1 mb-3 text-sm leading-snug text-soft" data-testid="composer-resume-note">
-        {#each explained as line (line.control)}
-          <p class="m-0"><b class="font-semibold text-ink">{line.control}:</b> {line.does}</p>
-        {/each}
-      </div>
+    {#if controlsOpen && explained}
+      <p id="composer-controls-note" class="-mt-1 mb-3 text-sm leading-snug text-soft" data-testid="composer-resume-note">
+        {explained}
+      </p>
     {/if}
   {/if}
 
@@ -994,7 +986,6 @@
         <!-- On a running job only: what follows this one message.
              @decision(DL-059) @decision(DL-052) -->
         {#if choosesAfter}
-          <span class="flex items-center gap-2">
           <label class="flex items-center gap-2 text-md text-soft">
             Then
             <select
@@ -1007,16 +998,6 @@
               <option value="handover">hand over to me</option>
             </select>
           </label>
-          <!-- What follows the message, behind the choice it explains;
-               names Interrupt only while it is on the page. Send has no
-               line of its own. @decision(DL-059) @decision(DL-117) -->
-          <span data-testid="composer-note-info"
-            ><InfoToggle label="What happens after you send" controls="composer-note" bind:open={noteOpen} /></span
-          >
-          </span>
-          {#if noteOpen}
-            <p id="composer-note" class="m-0 max-w-[68ch] text-sm text-soft md:w-full" data-testid="composer-note">{note}</p>
-          {/if}
         {/if}
 
         <!-- Switching applies from the agent's next step; the reasoning
@@ -1028,29 +1009,18 @@
       </div>
     </form>
     <!-- Which files were not attached, and whether the model may not read
-         images; quiet lines, never a refusal. @decision(DL-207) -->
+         images; quiet lines, never a refusal. @decision(DL-207) @decision(DL-221) -->
     {#if attachNote}
       <p class="mt-1.5 mb-0 text-sm text-soft" role="status" data-testid="composer-attach-note">{attachNote}</p>
     {/if}
     {#if imageWarning}
-      <p class="mt-1.5 mb-0 flex items-center gap-1.5 text-sm text-soft" data-testid="composer-image-warning">
-        This model may not read images
-        <InfoToggle label="What happens to an image it cannot read" controls="composer-image-info" bind:open={imageInfo} />
-      </p>
-      {#if imageInfo}
-        <p id="composer-image-info" class="mt-1 mb-0 max-w-[68ch] text-sm text-soft">
-          The model list does not say it takes images. If it does not, OpenCode tells the agent the image could not be read,
-          and the agent can tell you.
-        </p>
-      {/if}
+      <p class="mt-1.5 mb-0 text-sm text-soft" data-testid="composer-image-warning">This model may not read images</p>
     {/if}
   {:else}
     <!-- The reason, not an absent box — the same reasoning DL-013 gives
          for keeping an unavailable provider in the model list.
-         @decision(DL-059) @decision(DL-052) -->
-    <p class="m-0 text-md text-soft" data-testid="composer-refusal">
-      {allowed.why} spov will not send a message it knows would not be read.
-    </p>
+         @decision(DL-059) @decision(DL-052) @decision(DL-221) -->
+    <p class="m-0 text-md text-soft" data-testid="composer-refusal">{allowed.why}</p>
   {/if}
 
 </section>

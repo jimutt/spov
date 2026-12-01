@@ -62,11 +62,8 @@
 
 
 <div class="max-w-[720px]">
-  <h1 class="{pageTitle} mb-1.5">New job</h1>
-  <p class="mt-0 mb-8 max-w-[64ch] text-soft">
-    An agent works in a sandbox until it says it is done. Then spov judges what it left behind, with
-    your check if you give one.
-  </p>
+  <!-- @decision(DL-221) -->
+  <h1 class="{pageTitle} mb-8">New job</h1>
 
   {#if failure}
     <div class="mb-6"><Problem error={failure} what="that job" /></div>
@@ -85,9 +82,9 @@
     <div class="mb-6"><Problem error={me.error} what="your account default" /></div>
   {/if}
 
-  <!-- One sentence of help per field; the rest is behind a disclosure
-       named for its question, so the sentences that record a decision
-       stay one click away. @decision(DL-056) -->
+  <!-- Help only where a field says something a reader would not know;
+       a longer answer is behind a disclosure named for its question.
+       @decision(DL-056) @decision(DL-221) -->
   <form onsubmit={start}>
     <!-- @decision(DL-195) -->
     <JobFields bind:draft {repos} {models} {me} {templates} />
@@ -104,8 +101,7 @@
           Works unattended for up to <b class="font-semibold text-ink"
             >{runs === null ? 'its time limit' : spokenLength(runs)}</b
           >
-          on <b class="font-semibold text-ink">{repoPhrase(draft.repos)}</b>. Its sandbox is billed for as long as
-          it runs, which can be longer.
+          on <b class="font-semibold text-ink">{repoPhrase(draft.repos)}</b>.
         </p>
       {/if}
       <button type="submit" class={primaryLarge} disabled={starting || problems.length > 0}

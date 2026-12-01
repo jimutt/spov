@@ -144,7 +144,7 @@ A template can set any of:
 A setting a template leaves out stays as it would be without the template. A
 template holds no secret, no repository and no model.
 
-Make and change templates in the web app, under Settings, Sandbox templates.
+Make and change templates in the web app, under Settings → Templates.
 Both launch forms have a Template choice, which is None unless you pick one.
 From the CLI:
 

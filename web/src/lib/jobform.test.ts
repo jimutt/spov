@@ -387,7 +387,9 @@ describe("why a model cannot be picked", () => {
       models: [`${id}/m`],
     });
 
-  // @decision(DL-061) @decision(DL-013)
+  // Which providers lack a key is on their optgroups; the prose only
+  // says one cannot be chosen.
+  // @decision(DL-061) @decision(DL-013) @decision(DL-221)
   it("is prose beside the select, not only an attribute on it", () => {
     const note = keyNote(
       modelGroups([
@@ -395,50 +397,18 @@ describe("why a model cannot be picked", () => {
         keyed("groq", "Groq", false),
       ]),
     );
-    expect(note).toContain("OpenRouter");
-    expect(note).toContain("Groq");
+    expect(note).toBe("Only providers with a key can be chosen.");
   });
 
-  // @decision(DL-061)
-  it("stays one sentence when seven of eight providers have no key", () => {
+  // @decision(DL-061) @decision(DL-221)
+  it("stays one short sentence however many providers have no key", () => {
     const note = keyNote(
       modelGroups([
         keyed("openrouter", "OpenRouter", true),
-        ...[
-          "anthropic",
-          "openai",
-          "google",
-          "groq",
-          "xai",
-          "deepseek",
-          "mistral",
-        ].map((id) => keyed(id, id, false)),
+        ...["anthropic", "openai", "google", "groq", "xai", "deepseek", "mistral"].map((id) => keyed(id, id, false)),
       ]),
     );
-    expect(note.split(/[.!?](\s|$)/).filter((p) => p.trim()).length).toBe(1);
-    expect(note).not.toMatch(/_API_KEY/);
-    expect(note.length).toBeLessThan(180);
-    expect(note).toMatch(/^OpenRouter has a key;/);
-  });
-
-  it("agrees its verbs with the counts on both sides", () => {
-    const one = keyNote(
-      modelGroups([keyed("a", "A", true), keyed("b", "B", false)]),
-    );
-    expect(one).toBe(
-      "A has a key; B does not, so it is listed but cannot be chosen.",
-    );
-    const many = keyNote(
-      modelGroups([
-        keyed("a", "A", true),
-        keyed("b", "B", true),
-        keyed("c", "C", false),
-        keyed("d", "D", false),
-      ]),
-    );
-    expect(many).toBe(
-      "A and B have a key; C and D do not, so they are listed but cannot be chosen.",
-    );
+    expect(note).toBe("Only providers with a key can be chosen.");
   });
 
   // A deployment with no keys at all: the select offers only OpenCode's
@@ -484,8 +454,7 @@ describe("why a model cannot be picked", () => {
       "Groq (needs GROQ_API_KEY)",
     );
     expect(keyNote(groups)).toBe(
-      "Anthropic has a key; OpenCode Go, OpenCode Zen and Groq do not, so they are listed but cannot be chosen." +
-        " Connect OpenCode in Settings to use OpenCode Go and OpenCode Zen.",
+      "Only providers with a key can be chosen. Connect OpenCode in Settings to use OpenCode Go and OpenCode Zen.",
     );
     expect(keyNote(modelGroups([opencode("opencode-go", "OpenCode Go", false)]))).toBe(
       "No provider has a key, so only OpenCode's own default can run." +

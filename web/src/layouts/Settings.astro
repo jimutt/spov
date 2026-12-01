@@ -1,0 +1,28 @@
+---
+// A settings page: the heading, the navigation between the pages, and
+// the page's own content beside it.
+//
+// @decision(DL-219)
+import Base from './Base.astro';
+import SettingsNav from '../components/SettingsNav.svelte';
+import { pageTitle } from '../components/ui';
+
+interface Props {
+  /** The page's id in SETTINGS_PAGES. */
+  page: string;
+  /** The page's own name, for the document title. */
+  title: string;
+}
+
+const { page, title } = Astro.props;
+---
+
+<Base title={`${title} — Settings — spov`}>
+  <h1 class={`${pageTitle} mb-6`}>Settings</h1>
+  <div class="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-12">
+    <SettingsNav client:load current={page} />
+    <div class="min-w-0">
+      <slot />
+    </div>
+  </div>
+</Base>

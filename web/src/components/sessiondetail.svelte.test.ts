@@ -608,9 +608,7 @@ describe("a subagent on the session page", () => {
     expect(page.control("composer-status")?.textContent).toContain("1 subagent working");
     expect(page.stop(), "Interrupt was drawn for a subagent").toBeNull();
     expect(page.control("job-state")?.textContent).toContain("1 subagent working");
-    page.control("composer-controls-info")?.querySelector("button")?.click();
-    await settle();
-    expect(page.control("composer-resume-note")?.textContent).toContain("read when the agent's next turn starts");
+    expect(page.control("composer-controls-info"), "subagents need no (i)").toBeNull();
 
     for (const ev of subagentLog.filter((e) => e.pos > 30)) stub.say(ev);
     await settle();
@@ -1314,7 +1312,9 @@ describe("what the job delivered", () => {
     expect(list).toContain("Findings");
     expect(list).toContain("Too large");
     expect(page.said()).toContain("the migration notes");
-    expect(page.said()).toContain("part of what was asked");
+    // The badge says it; no line repeats it. @decision(DL-221)
+    expect(page.said()).toContain("Succeeded, partly");
+    expect(page.said()).not.toContain("part of what was asked");
     expect(stub.files(), "a body was fetched before anyone asked").toEqual([]);
 
     const read = Array.from(page.target.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Read");
@@ -1668,7 +1668,7 @@ describe("the session page's cost", () => {
     expect((sandbox as HTMLDetailsElement).open).toBe(false);
     expect(sandbox!.textContent).toContain("Sandbox cost");
     expect(sandbox!.textContent).toContain("at least $4.82");
-    expect(sandbox!.textContent).toContain("does not include model tokens");
+    expect(sandbox!.textContent).toContain("Excludes model tokens");
     // The figure is drawn once, and only inside the disclosure.
     expect(page.said().split("at least $4.82")).toHaveLength(2);
     page.done();

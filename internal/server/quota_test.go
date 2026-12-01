@@ -430,3 +430,21 @@ func TestEmptyQuotaAssertsNothing(t *testing.T) {
 		t.Errorf("an empty override changed the quota: %+v", got)
 	}
 }
+
+// /me says whether the server is local, so the settings navigation can
+// leave out the organisation's pages, which a local server lacks.
+//
+// @decision(DL-219)
+func TestMeSaysWhetherTheServerIsLocal(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		f := newAPIFixtureWith(t, func(d *Deps) { d.Local = local })
+		_, body := f.do(http.MethodGet, "/api/v1/me", nil)
+		var me MeView
+		if err := json.Unmarshal(body, &me); err != nil {
+			t.Fatal(err)
+		}
+		if me.Local != local {
+			t.Errorf("Deps.Local %v: /me local = %v", local, me.Local)
+		}
+	}
+}

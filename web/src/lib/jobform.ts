@@ -463,16 +463,15 @@ function names(groups: ModelGroup[]): string {
 }
 
 /**
- * keyNote says which providers the caller can actually pick from, as
- * visible prose beside the select — a disabled optgroup is commonly
- * skipped by a screen reader. Leads with what is available; the exact
- * variable to set stays on the optgroup rather than being repeated here
- * for every unavailable provider.
+ * keyNote says, as visible prose beside the select, that a provider
+ * without a key cannot be picked — a disabled optgroup is commonly
+ * skipped by a screen reader. Which providers those are, and the
+ * variable to set, stay on the optgroups.
  *
  * A provider an OpenCode sign-in would unlock gets a second sentence
  * saying so; `where` is where the sign-in is, from the reader's page.
  *
- * @decision(DL-061) @decision(DL-013) @decision(DL-015)
+ * @decision(DL-061) @decision(DL-013) @decision(DL-015) @decision(DL-221)
  */
 export function keyNote(groups: ModelGroup[], where = "in Settings"): string {
   const have = groups.filter((g) => g.available);
@@ -481,9 +480,7 @@ export function keyNote(groups: ModelGroup[], where = "in Settings"): string {
   const first =
     have.length === 0
       ? "No provider has a key, so only OpenCode's own default can run."
-      : `${names(have)} ${have.length === 1 ? "has" : "have"} a key; ` +
-        `${names(lack)} ${lack.length === 1 ? "does" : "do"} not, ` +
-        `so ${lack.length === 1 ? "it is" : "they are"} listed but cannot be chosen.`;
+      : "Only providers with a key can be chosen.";
   const unlock = lack.filter((g) => g.signIn);
   if (unlock.length === 0) return first;
   return `${first} Connect OpenCode ${where} to use ${names(unlock)}.`;

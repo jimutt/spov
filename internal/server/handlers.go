@@ -741,6 +741,11 @@ type MeView struct {
 	//
 	// @decision(DL-198)
 	ServerVersion string `json:"server_version,omitempty" doc:"The server's spov version, such as 0.11.0"`
+	// Local is set on a local server, where the organisation's settings
+	// do not exist although the caller is an admin.
+	//
+	// @decision(DL-219)
+	Local bool `json:"local,omitempty" doc:"True on a local server, which has no organisation settings"`
 }
 
 // patchMeInput updates the caller's profile. The fields are pointers so
@@ -1396,7 +1401,7 @@ func (s *Server) registerMe() {
 //
 // @decision(DL-044) @decision(DL-014)
 func (s *Server) meView(ctx context.Context, p auth.Principal) MeView {
-	v := MeView{UserID: p.UserID, OrgID: p.OrgID, Email: p.Email, Admin: p.Admin, ServerVersion: version.Get().Version}
+	v := MeView{UserID: p.UserID, OrgID: p.OrgID, Email: p.Email, Admin: p.Admin, ServerVersion: version.Get().Version, Local: s.deps.Local}
 	// One read feeds both the identity and the quota: /me is the
 	// endpoint a client polls, and two fetches of the same row would
 	// also log the same failure twice.
