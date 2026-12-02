@@ -393,15 +393,21 @@ func (s *Service) reopen(ctx context.Context, sess store.Session, name string, t
 	return out, err
 }
 
-// markResumed writes the resume's seam into the session's log.
+// resumedFromTranscript starts the resume marker's text when the
+// session came back without its snapshot; the browser labels its divider
+// by it (TestTheResumeMarkerMatchesTheBrowser).
+//
+// @decision(DL-227)
+const resumedFromTranscript = "resumed from its transcript"
+
+// markResumed writes the resume's marker into the session's log.
 //
 // @decision(DL-087)
 func (s *Service) markResumed(ctx context.Context, sess store.Session, plan runPlan, was string) {
-	how := "from its snapshot: the workspace is as it was when it stopped"
+	text := fmt.Sprintf("resumed from its snapshot: the workspace is as it was when it stopped (run %d)", plan.N)
 	if plan.Origin == store.RunFromTranscript {
-		how = "from its transcript: the repositories are cloned fresh, and uncommitted changes are gone"
+		text = fmt.Sprintf("%s: the repositories are cloned fresh, and uncommitted changes are gone (run %d)", resumedFromTranscript, plan.N)
 	}
-	text := fmt.Sprintf("resumed %s (run %d)", how, plan.N)
 	if was != sess.Name {
 		text += fmt.Sprintf("; another session had taken the name %s, so it is now %s", was, sess.Name)
 	}
