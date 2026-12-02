@@ -1,224 +1,110 @@
 # The server and the dashboard
 
-`spov serve` is spov's control plane: it holds the credentials, creates the
-sandboxes and supervises the jobs. The `spov` CLI and the web dashboard are both
-clients of it. You rarely start it yourself.
+`spov serve` is spov's control plane: it manages credentials, launches sandboxes, and supervises autonomous jobs. Both the CLI and the web dashboard are HTTP clients of it.
 
-## Local or with a database
+## Local vs. hosted server
 
-| | **Local** | **With a server and a database** |
+| | **Local (default)** | **Hosted (with Postgres)** |
 |---|---|---|
-| Setup | None: the CLI starts its own server | `spov serve` with Postgres; see [`deploy/README.md`](../deploy/README.md) |
+| Setup | Automatic — the CLI spawns it on demand | `spov serve` + Postgres ([deploy/README.md](../deploy/README.md)) |
 | Interactive sessions (`spov fly`) | Yes | Yes |
-| Autonomous jobs (`spov jobs create`) | No | Yes |
-| Web dashboard | No | Yes, with GitHub sign-in |
-| Credentials | On your machine (keyring or a 0600 file) | Per user, encrypted on the server |
-| Users | You | Several, with an allowlist and quotas |
+| Autonomous jobs & schedules | No | Yes |
+| Web dashboard | No | Yes (GitHub sign-in) |
+| Credentials | Local OS keyring (or `0600` file) | Per-user, encrypted in Postgres |
+| Users | Single user | Multi-user allowlist, quotas, service accounts |
 
-The server with a database can run on your own machine too. It is what the
-dashboard and jobs need, not a remote host.
+You can also run `spov serve` with Postgres on your own machine — a database is what unlocks jobs, schedules, and the dashboard, not a remote host.
 
 ## The local server
 
-By default there is nothing to set up. The CLI starts a server for itself the
-first time it needs one (`spov serve --local`, on an ephemeral loopback port),
-finds it again through `~/.local/state/spov/server.json`, and the server exits
-after a minute with nothing to do (end the `spov serve --local` process to
-restart it sooner, say after storing a model key). Its log is `~/.local/state/spov/server.log`,
-which is where to look if a launch fails early. After an upgrade the old
-server is stopped and replaced, so two builds never share one.
+By default, there is nothing to run or configure. When you run a CLI command, spov starts `spov serve --local` on an ephemeral loopback port, records it in `~/.local/state/spov/server.json`, and lets it exit automatically after 1 minute idle (kill the process sooner if you want it to pick up newly stored model keys right away).
 
-The local server keeps its sessions' history on disk, so a stopped session can
-be resumed after a restart ([local-history.md](local-history.md)).
+- Logs live at `~/.local/state/spov/server.log`.
+- Upgrading `spov` automatically stops an older local server so mismatched builds never collide.
+- Session history is journaled on disk so stopped sessions stay resumable across restarts ([local-history.md](local-history.md)).
 
 ## A hosted server
 
-A server is used instead of the local one when it is named: the `--server`
-flag, then `SPOV_SERVER`, then `server.url` in config. Sign in with
-`spov login`: spov prints a code to enter in a browser and stores the token
-that comes back. `spov whoami` shows who the server sees, and `spov logout`
-revokes the token.
+Point the CLI at a hosted server via `--server <url>`, `SPOV_SERVER`, or `server.url` in `~/.config/spov/config.yaml`.
 
-Running a server, with its database, browser login, allowlist, quotas,
-credentials, health checks and the published image, is covered in
-[`deploy/README.md`](../deploy/README.md). That page also covers the limits on
-image builds and the 60-second cache of the repository listing.
+```sh
+spov login       # prints a code to approve in your browser and stores a CLI token
+spov whoami      # shows your authenticated user and org
+spov logout      # revokes the CLI token
+```
 
-> **Before you share a server with others,** read
-> [Running a shared server safely](security.md). Model keys in the server's
-> environment are given to every user's sessions
-> ([Shared model keys](security.md#shared-model-keys)), and spend is limited per
-> user as a rate, with no total cap ([Cost](security.md#cost)).
+See [`deploy/README.md`](../deploy/README.md) for setting up Postgres, GitHub OAuth, the allowlist, quotas, image build limits, and repository listing caching.
+
+> **Before sharing a server with others,** read [Running a shared server safely](security.md). Model provider keys in the server's environment are shared with every signed-in user's sessions ([Shared model keys](security.md#shared-model-keys)), and spend is bounded by rate/concurrency limits rather than a total dollar cap ([Cost](security.md#cost)).
 
 ## The web dashboard
 
-A server with a database also serves a dashboard, signed in to with GitHub.
-[`deploy/README.md`](../deploy/README.md) covers the OAuth app and the
-allowlist.
+A server backed by Postgres serves the web dashboard with GitHub OAuth sign-in:
 
-- **Sessions**: every session, live, with its state, its job if it has one,
-  and its age. A row leads with the session's title when it has one (the
-  title OpenCode gave its conversation, or for a job the one the preparation
-  pass gave it), else with its repository.
-- **Jobs**: every job, filtered by All, Active, Needs you (blocked or steered)
-  and Finished, with each job's outcome. A row leads with the job's title,
-  else the first line of its goal.
-- **Schedules**: jobs that start on a cadence, each with its next runs and its
-  last run's outcome; also linked from the jobs page.
-- **Start a session** and **Start a job**: from a form each, with a picker of
-  your repositories. The job form makes the same job as `spov jobs create`.
-- **A session's page** is also its job's page:
-  - the live transcript;
-  - the job's state, time limit, verdict gate by gate, and its pull request or
-    report;
-  - a message box to steer it, a model switch, and answers to the agent's
-    permission questions. A `/` at the start of a message picks one of the
-    sandbox's skills to attach. The **+** button, a paste or a file dropped on
-    the page attaches up to four images (PNG, JPEG, GIF or WebP; 10 MiB each,
-    20 MiB together), with a note when the model does not take images. spov
-    keeps no copy of them: the page shows them until it is reloaded, and after
-    that a message names its files;
-  - **Interrupt** to stop the current turn, **Resume** to hand a paused job
-    back or reopen a stopped session, **Cancel job** and **End session**. The
-    last two act only on a second press, and End session's question says what
-    a resume would bring back. A session spov stopped for going without
-    activity ([Cost](sandbox.md#cost)) says so in its transcript;
-  - what credentials and environment variables the sandbox was given.
-- **Usage**: sessions, sandbox hours and estimated sandbox cost this month.
-  Model token cost is marked as not yet tracked.
-- **Settings**, a page per area under a side navigation:
-  - **Account**: **Defaults** (default model, git access, job time limit),
-    **Git identity**, and **Access tokens**, your sign-ins to spov, one per
-    terminal that ran `spov login`, which you can revoke;
-  - **Sandboxes**: **Credentials** (the OpenCode connection, forge tokens and
-    provider keys), **Routed credentials** and **Templates**;
-  - **Organisation**, for an admin on a hosted server: the organisation's
-    **GitHub App** (see [credentials.md](credentials.md#github)), **People**,
-    who may sign in ([below](#who-may-sign-in)), and **Service accounts**.
+- **Sessions:** Live list of sessions with state, job badge, and age. Rows lead with the session's title (set by OpenCode or a job's prep pass) or its repository.
+- **Jobs:** Filterable by **All**, **Active**, **Needs you** (`blocked` or `steered`), and **Finished**, leading with each job's title or goal.
+- **Schedules:** Recurring jobs with upcoming runs and last run status (also linked from the Jobs page).
+- **Start a session / Start a job:** Launch forms with a repository picker, template selector, model/reasoning pickers, and (for `pr` jobs) branch/PR policy.
+- **Session & job detail page:** Shows the session and its job together in one view:
+  - Live transcript (the browser talks only to `spov serve`, never directly to a sandbox — leaving a tab open does not keep a sandbox alive)
+  - Job state, time budget, gate-by-gate verdict, deliverables (PRs or report previews), and sandbox credentials/env vars
+  - Composer for steering messages, switching models and reasoning modes, and answering permission prompts
+  - **Skills:** Type `/` at the start of a message to pick and attach a sandbox skill
+  - **Images:** Click **+**, paste, or drag-and-drop up to 4 images (`PNG`, `JPEG`, `GIF`, or `WebP`; 10 MiB each, 20 MiB total), with a note if the selected model may not accept images. spov does not store image bytes: thumbnails remain visible until reload, and afterward the message displays filename chips
+  - **Controls:** **Interrupt** (stop current turn), **Resume** (hand a paused job back or reopen a stopped session), and confirmed **Cancel job** / **End session** (End session tells you what a resume would restore). Idle-stopped sessions show why they stopped in the transcript
+- **Usage:** Month-to-date session count, sandbox hours, and estimated sandbox cost (model token cost is marked as untracked).
+- **Settings:** Organized into sub-pages under a sidebar:
+  - **Account:** **Defaults** (default model, git access, job time limit), **Git identity**, and **Access tokens** (active `spov login` tokens you can revoke)
+  - **Sandboxes:** **Credentials** (OpenCode login, forge tokens, provider keys), **Routed credentials**, and **Templates**
+  - **Organization** (hosted admins only): **GitHub App** ([credentials.md](credentials.md#github)), **People** ([below](#who-may-sign-in)), and **Service accounts** ([below](#service-accounts))
 
 ## Who may sign in
 
-A hosted server admits only the people on its allowlist, and the
-[service accounts](#service-accounts) its administrators create. An
-administrator manages the allowlist under **Settings → People**: add
-a person by their GitHub username, or by an address, and tick "administrator"
-for someone who should manage the list too.
+Hosted servers only allow users on the allowlist and [service accounts](#service-accounts) created by admins. Admins manage the allowlist under **Settings → People** (or via `/api/v1/allowlist`; initial deployments seed from a file — see [`deploy/README.md`](../deploy/README.md#the-allowlist)).
 
-- **Use the GitHub username.** The server looks it up on GitHub when you add it
-  and shows the name GitHub has for that account, so you can see at once whether
-  you typed the right one. The entry is the account itself, not its name: it
-  keeps working after the person renames their account, and it does not admit
-  whoever takes a released name.
-- **An address works too**, but it must be the address the person's GitHub
-  account has as its primary, verified address, which is often a personal one.
-  When someone is refused, the page they see names both their account and their
-  address, so they can tell you either.
-- The list shows "never signed in" beside an entry nobody has used yet.
-- **Switch someone to the username form only after they have signed in once.**
-  A person on the list by address since before usernames were recorded is known
-  to the server by that address until their next sign-in. The list marks them
-  ("has not signed in since accounts were added"); removing their address before
-  they sign in ends everything of theirs even if their username is on the list.
-- Someone admitted only by username whose GitHub address belongs to an earlier
-  user of the server is refused, so that they cannot take over that user's
-  credentials and history. Add the address as well if they are that person.
-- **Removing a person** ends their browser sessions, cancels their jobs, stops
-  their sessions, revokes their CLI tokens and deletes their stored credentials.
-  Their history and templates are kept. If another entry still covers them (an
-  address and a username for the same person), they keep their access and
-  nothing of theirs is ended.
-
-The same list is the `/api/v1/allowlist` API, for scripts, and a new deployment
-is seeded from a file. [`deploy/README.md`](../deploy/README.md#the-allowlist)
-covers both.
-
-The browser never talks to a sandbox directly. The page shows what the server
-has recorded, and an open tab does not keep a sandbox alive.
+- **Prefer GitHub usernames (`@login`):** spov looks up the account on GitHub when added and stores its numeric GitHub ID. Access survives username renames, never transfers if a username is recycled, and doesn't care which email the user signs in with.
+- **Email addresses also work:** Matches the user's **primary, verified** GitHub email at sign-in. If someone is denied access, the refusal page shows both their GitHub username and email so they can share either with an admin.
+- **Migrating legacy email entries:** Entries created before GitHub IDs were tracked show *"has not signed in since accounts were added"*. Add their `@login`, let them sign in once to bind their account, and *then* remove the email entry — removing it beforehand off-boards them even if `@login` is already listed.
+- **Preventing account takeover:** Someone admitted only by `@login` whose GitHub email already belongs to an earlier user row is refused until an admin adds the email entry too.
+- **Off-boarding:** Removing the last entry covering a user immediately pauses their schedules, ends browser sessions, cancels unfinished jobs, stops live sessions, revokes CLI tokens, and deletes stored credentials (history and templates are preserved). If another entry still covers them, nothing is ended.
 
 ## Service accounts
 
-A pipeline that starts jobs should not hold a person's token: the jobs would be
-that person's, count against their quota, and stop when they leave. A hosted
-server has **service accounts** for this: users an administrator creates, which
-never sign in and are never on the allowlist.
+For CI/CD pipelines that trigger jobs, use a **service account** rather than a personal token so jobs have their own quotas and keep running if an employee leaves.
 
-- An administrator creates one by name and issues it tokens on the Settings
-  page, under **Service accounts**, or through `/api/v1/service-accounts`;
-  there is no command for it.
-  [`deploy/README.md`](../deploy/README.md#service-accounts) has the calls.
-- A token lasts a year unless the administrator chooses a lifetime, up to three
-  years, or none. An account holds at most ten usable tokens at once, enough to
-  issue a new one, switch the pipeline's secret and revoke the old one.
-- The pipeline uses the token as `SPOV_SERVER_TOKEN`. The account then does what
-  any user who is not an administrator may: start and read its own sessions and
-  jobs, store its own credentials, list and revoke its own tokens. It cannot
-  issue itself a token or change its commit author, and is never an
-  administrator.
-- Removing an administrator does not revoke the service tokens they issued, so
-  the pipelines keep running; the token listing shows who issued each, and they
-  should be rotated.
-- It stores its own forge token with `spov credentials add` under its own spov
-  token. spov does not renew a stored token, so the pipeline's owner rotates it.
-- Its quotas and request limits are a user's, with the same defaults, and an
-  administrator changes its quota as they do anyone's. Administrators see and
-  control its sessions and jobs as they do anyone's.
-- Deleting it refuses its tokens at once and then ends what it has running and
-  stored, as removing a person does. Its name stays taken and its history is
-  kept.
+- Admins create service accounts, set their commit author, and issue/revoke tokens under **Settings → Service accounts** or `/api/v1/service-accounts` (there is no CLI subcommand; see [`deploy/README.md`](../deploy/README.md#service-accounts) for `curl` examples).
+- Service accounts never sign in via browser or device flow, never appear on the allowlist, and can never be admins.
+- Tokens default to a 1-year lifetime (configurable up to 3 years, or non-expiring), with up to **10 usable tokens** per account for seamless rotation.
+- Pipelines authenticate by setting `SPOV_SERVER_TOKEN` to the issued token. The account can run sessions/jobs, store its own forge credentials (`spov credentials add`), and revoke its own token, but cannot issue new tokens or override its configured git author.
+- Removing an admin does **not** revoke service tokens they issued (so pipelines don't break); the token list shows who issued each token so you can rotate them.
+- Deleting a service account immediately invalidates its tokens and off-boards its running jobs, sessions, schedules, and stored credentials (its name stays reserved and history is kept).
 
 ## Limits
 
-The server limits how often and how much one client may ask of it, so that one
-user or one anonymous address cannot take it down. The limits are fixed; only
-`server.trusted_proxies` is a setting. A refused request is a 429 with a
-`Retry-After` header (in seconds) and a message saying which limit refused it,
-which the CLI prints and the dashboard shows.
+The server enforces fixed in-memory rate and concurrency limits per replica to prevent overload. Only `server.trusted_proxies` is configurable. Rate-limited requests return `429` with a `Retry-After` header in seconds and a message naming the limit.
 
-| Limit | Value | Refused with |
+| Limit | Value | Response |
 |---|---|---|
-| Sign-ins started from one address (`GET /login` and `POST /device/code` together) | 30 a minute | 429 |
-| Sign-ins started from one network (an IPv4 /24 or an IPv6 /48) | 300 a minute | 429 |
-| CLI polls for a sign-in token from one address (`POST /device/token`) | 120 a minute | 429 `slow_down`, which makes the CLI poll less often |
-| CLI polls for a sign-in token from one network | 1,200 a minute | 429 `slow_down` |
-| Browser sign-ins in progress on one replica | 10,000 started within 15 minutes | 503 with `Retry-After` |
-| CLI sign-ins (device codes) in progress on one replica | 10,000 started within 10 minutes | 503 with `Retry-After` |
-| Of each of those two, the places one network holds | 500 | 429 with the wait until that network's oldest start ends |
-| API requests (`/api/v1/*`) per user | 600 a minute, after a burst of 100 | 429 |
-| Session creates, job creates and session resumes per user | 20 a minute | 429 |
-| Open live views (event streams) per user | 20 | 429 on the next |
-| Requests in progress per user, streams not counted | 32 | 429 |
-| Request body | 1 MiB; 24 MiB on session create, job create and resume, which carry a sync bundle; 28 MiB on a message, which may carry images | 413 |
-| Time to send a request body | 30 s; 5 minutes on those four routes | the request fails (408 on the API) |
-| Messages with images in progress | 2 per user, 8 per replica | 429 |
-| Time to send the headers | 10 s | the connection is closed |
-| An idle keep-alive connection | closed after 2 minutes | |
+| Sign-ins started per IP (`GET /login`, `POST /device/code`) | 30 / min | `429` |
+| Sign-ins started per network (IPv4 `/24`, IPv6 `/48`) | 300 / min | `429` |
+| CLI device-token polls per IP (`POST /device/token`) | 120 / min | `429` (`slow_down`) |
+| CLI device-token polls per network | 1,200 / min | `429` (`slow_down`) |
+| In-progress browser sign-ins per replica (15 min window) | 10,000 | `503` with `Retry-After` |
+| In-progress CLI device codes per replica (10 min window) | 10,000 | `503` with `Retry-After` |
+| Share of either sign-in cap held by one network | 500 | `429` with wait time |
+| API requests (`/api/v1/*`) per user | 600 / min (burst 100) | `429` |
+| Session creates, job creates, resumes, and schedule run-nows per user | 20 / min | `429` |
+| Open live event streams per user | 20 | `429` |
+| Concurrent non-stream requests in flight per user | 32 | `429` |
+| Request body size | 1 MiB (24 MiB for create/resume bundles; 28 MiB for messages with images) | `413` |
+| Request body read timeout | 30 s (5 min on those four routes) | `408` |
+| In-flight messages with images | 2 per user, 8 per replica | `429` |
+| Request header timeout | 10 s | connection closed |
+| Idle keep-alive timeout | 2 min | connection closed |
 
-An IPv6 address counts as its /64 for the per-address limits. The sign-in
-limits count a request only once the browser guard has accepted it, so a
-request it refuses (a cross-site page sending visitors to `/login`, say) uses
-up nothing. The per-network share keeps one allocation from filling a cap and
-leaving everyone else at 503, but sources spread over 20 or more networks can
-still fill a cap until their starts leave its window; the cap then answers 503
-for everyone.
-
-A user is the account a credential belongs to; the shared `SPOV_SERVER_TOKEN`
-is one user. `/livez`, `/readyz`, `/startupz`, `/opencode-pin.json`, the web
-app's own files and the Prometheus listener are not limited. A live view
-reopens every five minutes and has no time limit across reopens.
-
-`spov jobs wait` and the wait in `spov attach` sleep for a 429's `Retry-After`
-(at least their poll interval, at most a minute) and read again, so a wait over
-the request limit slows down rather than failing. The dashboard opens a live
-view refused with a 429 once more after its `Retry-After` (between one second
-and a minute) and shows the refusal only if that is refused too.
-
-Every limit is kept in memory by each replica, so N replicas allow N times as
-much, and a restart starts each count again. The two sign-in caps bound how
-many sign-in rows one replica can create while the rows live.
-
-**Behind a reverse proxy every client shares the proxy's address** for the
-per-address limits, until `server.trusted_proxies` names the proxy
-([configuration](configuration.md#behind-a-reverse-proxy-servertrusted_proxies)).
-Until then the server logs one warning the first time a request arrives with an
-`X-Forwarded-For` header it ignores. Refusals are counted in
-`spov_requests_limited_total` ([metrics](metrics.md)).
+Notes on how limits behave:
+- IPv6 clients are grouped by `/64` for per-IP limits. Requests rejected by the browser guard spend no sign-in quota.
+- `/livez`, `/readyz`, `/startupz`, `/opencode-pin.json`, static web assets, and the Prometheus listener are exempt. Live event streams reopen every 5 minutes without a cumulative time limit.
+- `spov jobs wait` and `spov attach` automatically honor `Retry-After` (capped at 1 minute) instead of failing on `429`; the dashboard retries a `429` stream open once after `Retry-After`.
+- Limits are per replica in memory (`N` replicas allow `N×` throughput and reset on restart).
+- **Behind a reverse proxy:** Configure `server.trusted_proxies` ([configuration.md](configuration.md#behind-a-reverse-proxy-servertrusted_proxies)) so sign-in limits read client IPs from `X-Forwarded-For` instead of grouping all traffic under the proxy's IP. Refusals increment `spov_requests_limited_total` ([metrics.md](metrics.md)).

@@ -1,47 +1,35 @@
 # Local session history
 
-A local `spov serve` keeps its sessions in a journal under
-`$XDG_DATA_HOME/spov/sessions/` (`~/.local/share/spov/sessions/` by default),
-so a stopped session is still listed, and can be resumed, after the server
-exits. A hosted server keeps the same things in Postgres.
+A local `spov serve` journals sessions under `$XDG_DATA_HOME/spov/sessions/` (default `~/.local/share/spov/sessions/`), so stopped sessions stay visible in `spov ls` and can be resumed even after the local server exits. Hosted servers store the same data in Postgres.
 
-The layout follows Claude Code's convention of one append-only JSONL file per
-session (`~/.claude/projects/<cwd>/<id>.jsonl`), rather than OpenCode's single
-SQLite database, because spov's local engine is the in-memory store and only
-needs its writes made durable (DL-091).
+spov writes one append-only JSONL transcript per session alongside a small metadata file, keeping the local server's in-memory store durable without needing a local database.
 
-## Layout
+## Directory layout
 
-```
+```text
 sessions/
-  .lock                      held by the running server; a second one refuses to start
-  <session-id>/              mode 0700
-    session.json             the session's row and its runs, rewritten whole
-    transcript.jsonl         conversations, messages and events, appended
+  .lock                  held by the running local server (prevents concurrent instances)
+  <session-id>/          mode 0700
+    session.json         session metadata and runs (atomically rewritten)
+    transcript.jsonl     conversations, messages, and events (append-only)
 ```
 
-`session.json` is one line, `{"format":1,"session":{...},"runs":[...]}`. It is
-replaced through a renamed temporary file, so it is always one version or the
-other.
+`session.json` is a single JSON object (`{"format":1,"session":{...},"runs":[...]}`) updated atomically via temp file + rename.
 
-`transcript.jsonl` starts with a header and then holds one record per line:
+`transcript.jsonl` starts with a header followed by one JSON record per line:
 
-```
+```json
 {"type":"header","format":1,"session":"01K...","created":"2026-11-06T09:00:00Z"}
-{"type":"conversation","conversation":{"id":"01K...","opencode_id":"ses_...","title":"...","info":{"json":{...}}, ...}}
-{"type":"message","message":{"id":"01K...","conversation_id":"01K...","role":"assistant","text":"...","raw":{"json":{...}}, ...}}
-{"type":"event","event":{"id":"01K...","pos":42,"seq":17,"source":"opencode","name":"session.step.started","raw":{"json":{...}}, ...}}
+{"type":"conversation","conversation":{"id":"01K...","opencode_id":"ses_...","title":"...","info":{"json":{...}}}}
+{"type":"message","message":{"id":"01K...","conversation_id":"01K...","role":"assistant","text":"...","raw":{"json":{...}}}}
+{"type":"event","event":{"id":"01K...","pos":42,"seq":17,"source":"opencode","name":"session.step.started","raw":{"json":{...}}}}
 ```
 
-Each record is the stored row whole. A later record for the same conversation
-or message ID replaces an earlier one, which is how a message updated at the
-end of a turn is kept without editing the file. A byte field (`raw`, `info`) is
-`{"json": ...}` when it holds compact JSON, and `{"base64": "..."}` otherwise.
-An image attached to a message is not kept: its entry in the message's or the
-event's `files` keeps the name and type, and `spov_sha256` and `spov_size` in
-place of the bytes.
+- Later records with the same conversation or message ID supersede earlier ones (letting messages update at the end of a turn without rewriting the file).
+- Raw byte fields (`raw`, `info`) are stored as `{"json": ...}` when valid compact JSON, or `{"base64": "..."}` otherwise.
+- Image attachment bytes are never stored — file entries keep only name, media type, `spov_sha256`, and `spov_size`.
 
-## Reading it
+## Inspecting with `jq`
 
 ```sh
 cd ~/.local/share/spov/sessions/<session-id>
@@ -51,13 +39,7 @@ jq '.session | {name, state, stopped_at}' session.json
 
 ## Retention and repair
 
-- A stopped session's directory is deleted `history.retention` (default
-  `720h`, 30 days) after it stopped, when a server starts. `0` keeps
-  everything. A session whose exit snapshot is still kept stays until the
-  snapshot is pruned (DL-093).
-- A last line cut short by a crash is dropped when the server next starts, and
-  a transcript mostly made of superseded records is compacted then (DL-092).
-- A directory whose `session.json` cannot be read, or whose `format` this
-  build does not know, is skipped with a warning and left on disk.
-- Deleting a session's directory while no server runs forgets it. Its
-  sandbox, if one is still running, is adopted again by the reconciler.
+- **Automatic cleanup:** When the local server starts, it deletes stopped session directories older than `history.retention` (default `720h` / 30 days; `0` keeps forever). Sessions with an active exit snapshot are kept until the snapshot is pruned.
+- **Crash recovery & compaction:** Truncated trailing lines from a crash are dropped on next startup, and transcripts with many superseded records are compacted automatically.
+- **Unreadable or newer formats:** Directories with unreadable `session.json` or unknown format versions are skipped with a warning and left untouched on disk.
+- **Manual deletion:** Deleting a session directory while no local server is running forgets that session (if its Modal sandbox is still alive, the reconciler adopts it again).

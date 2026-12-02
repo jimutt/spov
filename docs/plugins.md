@@ -1,132 +1,60 @@
 # OpenCode plugins
 
-spov runs OpenCode 2, and an OpenCode 2 plugin works in a spov sandbox the way
-it works on your own machine: OpenCode installs it from npm and loads it when
-the session's first conversation starts. This page says where a plugin can
-come from, what it needs from the sandbox, and what does not work yet.
+spov runs OpenCode 2, so OpenCode 2 plugins work in a sandbox just as they do locally: OpenCode installs them from npm and loads them when the first conversation starts.
 
-> **OpenCode 2 only.** OpenCode 2 has a new plugin API, and plugins written
-> for OpenCode 1 do not run on it until they are ported. A plugin's README or
-> its npm dependencies say which it supports: an OpenCode 2 plugin depends on
-> `@opencode/plugin`, an OpenCode 1 plugin only on `@opencode-ai/plugin`.
-> OpenCode 2's config key is `plugins` (plural); 1.x guides say `plugin`.
+> **OpenCode 2 only.** Plugins written for OpenCode 1 use a different API and do not run until ported. Check a plugin's README or dependencies: OpenCode 2 plugins depend on `@opencode/plugin` (OpenCode 1 used `@opencode-ai/plugin`), and OpenCode 2's config key is `plugins` (plural).
 
-## Two ways to add a plugin
+## Adding plugins
 
-### Your own list: `sandbox.plugins`
+### 1. In config, CLI, or templates (`sandbox.plugins`)
 
-List npm packages in your config, and every interactive session gets them,
-wherever it starts and however many repositories it has:
+List npm package specs in `~/.config/spov/config.yaml` or `.spov.yaml` to attach plugins to every interactive session, regardless of which or how many repos you launch:
 
 ```yaml
-# ~/.config/spov/config.yaml, or a project's .spov.yaml
 sandbox:
   plugins:
     - envsitter-guard@0.1.1
     - opencode-rules@2.0.0
 ```
 
-- **`--plugin <spec>`** on `spov fly` replaces the list for one launch; repeat
-  it for several.
-- **A sandbox template** can carry a list too (the **OpenCode plugins** field
-  on the Templates page, or `plugins` in the template's JSON). A launch from a
-  template takes its list unless the launch names its own, as with the
-  template's other settings. In the browser, a template is how a session gets
-  your plugins.
-- **Each entry is an npm package spec:** `name` or `@scope/name`, optionally
-  `@version`, a tag such as `@latest`, or a semver range such as `@^2.0.0`. A
-  URL, a git repository or a path is refused, so a plugin only ever comes from
-  the npm registry. At most 16.
-- spov writes the list into the sandbox's own OpenCode config
-  (`~/.config/opencode/opencode.json`), where `opencode plugin add` would put
-  it on your machine. The session's page lists them under **Workspace**.
+- **CLI override:** `--plugin <spec>` on `spov fly` replaces `sandbox.plugins` for that launch (repeatable).
+- **Sandbox templates:** Set **OpenCode plugins** under **Settings → Templates** (or `plugins` via API) — this is how browser launches attach plugins.
+- **Allowed specs:** Package names (`name` or `@scope/name`) with an optional `@version`, tag (`@latest`), or semver range (`@^2.0.0`), up to **16** plugins. URLs, git repos, and local paths are rejected so plugins only come from npm.
+- spov writes the list to `~/.config/opencode/opencode.json` in the sandbox and displays active plugins under **Workspace** on the session page.
 
-Pin a version (`name@1.2.3`) when you want every sandbox to run the same code:
-a bare name or a tag installs whatever is newest when the sandbox starts.
+Pin exact versions (`name@1.2.3`) if you want reproducible sandboxes — bare names and tags install the latest version at startup.
 
-### The repository's own `opencode.json`
+### 2. From a repository's own `opencode.json`
 
-A repository that configures OpenCode for its contributors keeps working in
-spov: its `opencode.json` (with `plugins`) and its `.opencode/` directory
-(local plugin files, rules, commands and agents) are read by OpenCode when the
-session runs inside that repository. A session runs inside its repository
-when it has exactly one: a synced `spov fly` in a checkout, `spov fly --repo
-owner/name`, or a browser launch of one repository, on a server that runs the
-credential proxy. Without the proxy, a server keeps the tokens inside the
-sandbox, so it starts such a session in `/workspace` instead and the
-repository's configuration does not load. `landing: .` in your config starts
-a one-repository session in `/workspace` on purpose, for a repository whose
-configuration you would rather not run.
+When an interactive session launches with a **single repository** on a server running the credential proxy, OpenCode starts inside that repo's directory and automatically loads its `opencode.json` and `.opencode/` directory (local plugins, rules, commands, agents).
 
-The repository's whole `opencode.json` applies, as it would for a local
-OpenCode run in the checkout: its `permission` rules, `model`, MCP servers and
-agents as well as its plugins. A repository that allows every action removes
-the prompts spov's own config keeps for the git credentials, and a
-repository's `model` replaces the one you launched with.
+- Everything in the repo's `opencode.json` applies — including `permission` rules, `model`, MCP servers, and agents. To prevent loading an untrusted repo's config, set `landing: .` to start in `/workspace` instead.
+- Multi-repo sessions start in `/workspace`, so individual repo `opencode.json` files are not loaded unless you set `landing: <dir>`. `sandbox.plugins` loads either way.
+- When both `sandbox.plugins` and a repo's `opencode.json` define plugins, OpenCode merges them.
 
-A session with several repositories starts in `/workspace`, the folder that
-holds them, which is no repository: OpenCode reads none of their
-`opencode.json` files there, as it would not if you started it in the parent
-folder of two checkouts on your machine. `landing: <directory>` in your config
-starts such a session in one of them, and then only that repository's
-configuration loads. Plugins in `sandbox.plugins` load either way.
+## What plugins need from the sandbox
 
-When both are present, OpenCode merges them: the session gets your plugins and
-the repository's.
+- **npm access:** Included under `open` (default) and `install` egress. Under `agent`, spov automatically allows `registry.npmjs.org` when `sandbox.plugins` is set. For plugins defined only in a repo's `opencode.json`, add `registry.npmjs.org` to `sandbox.egress_extra_domains` yourself under `agent` (spov cannot see repo configs before cloning).
+- **External APIs:** If a plugin calls another host (telemetry, model downloads, external services), add it to `sandbox.egress_extra_domains` under `install` or `agent`.
+- **Secrets:** Never put plugin API keys in `sandbox.env` (they are stored in plain text). Store them as [routed credentials](credentials.md#private-registries-and-other-services) for the plugin's host and header; the proxy replaces whatever placeholder the plugin sends.
+- **Startup time:** Plugins install on the first conversation, adding a few seconds (or more for large native dependencies). Snapshot resumes preserve installed plugins; transcript resumes reinstall them.
 
-## What a plugin needs from the sandbox
+## How plugins appear in the transcript
 
-- **The npm registry, to install.** Under the `open` egress preset (the
-  default) and `install`, it is reachable. Under `agent`, spov adds
-  `registry.npmjs.org` when the launch has `sandbox.plugins`, and the launch
-  says so. A repository's own plugins are read only after the clone, so spov
-  cannot see them at launch: under `agent`, add the registry yourself with
-  `sandbox.egress_extra_domains: [registry.npmjs.org]`. Without it the
-  session runs without those plugins, and nothing else says so.
-- **Its own hosts.** A plugin that calls a service of its own (a telemetry
-  endpoint, a model download, an API) needs that host reachable: add it to
-  `sandbox.egress_extra_domains` under `install` or `agent`.
-- **Its own credentials.** Never put a plugin's API key in `sandbox.env`,
-  which is shown with the session. Store it as a
-  [routed credential](credentials.md#private-registries-and-other-services)
-  for the service's host, with the header the plugin sends it in: the
-  credential proxy sets it on the plugin's requests to that host and replaces
-  whatever value the plugin sent, so the plugin's own setting can hold any
-  placeholder.
-- **Time and space, once per sandbox.** A plugin installs when the first
-  conversation starts, which delays the first answer by the install's time
-  (seconds for most, more for a plugin with large native dependencies). A
-  session resumed from its snapshot keeps what was installed and does not
-  install again; one resumed from its transcript is a fresh sandbox and
-  installs again.
+Synthetic messages injected by OpenCode or a plugin (such as rules or recalled memories) appear folded in the session transcript as **Added by OpenCode or a plugin**, never attributed to you, the agent, or spov. Plugin tool calls render just like built-in tool calls.
 
-## In the transcript
+## Current limitations
 
-A plugin that adds text to the conversation (rules, reminders, recalled
-memories) does it with a message OpenCode marks as synthetic. The session's
-page draws such a message folded, as **Added by OpenCode or a plugin**, and
-never as yours, the agent's or spov's. A plugin's tools are drawn like any
-other tool call.
+- **Jobs:** `spov jobs create` ignores `sandbox.plugins` (and template plugins) because a job's permission allowlist blocks unknown plugin tools. A job landed inside a repo (`sync` jobs or `--landing <repo>`) still loads that repo's own `opencode.json`.
+- **TUI extensions:** Because `spov attach` runs your local `opencode` binary, any TUI-side plugin UI must be installed locally rather than in the sandbox.
+- **Server-wide defaults:** Hosted servers don't apply a global plugin list to every user — use a sandbox template instead.
 
-## What does not work yet
+## Tested plugins
 
-- **Jobs.** `spov jobs create` adds no plugins: a job's permission policy
-  allows only the actions its kind needs, and a plugin's tools are not on
-  that list. A job that runs inside its repository (a sync job, or one
-  created with `--landing <repo>`) still loads that repository's own
-  `opencode.json`.
-- **The TUI's side of a plugin.** A plugin can also extend OpenCode's terminal
-  UI. `spov attach` uses the `opencode` on your machine, so that part comes
-  from the plugins installed there, not from the sandbox.
-- **A server-wide list.** There is no list a hosted server applies to every
-  session; use a template.
+Verified in real spov sandboxes on OpenCode 2.3.0:
 
-## Tried in spov
-
-These were run in real spov sandboxes on OpenCode 2.3.0:
-
-| Plugin | What it does | Result |
+| Plugin | Purpose | Result |
 |---|---|---|
-| `envsitter-guard` | Blocks reading `.env` files, adds safe `envsitter_*` tools | Its 15 tools reached the agent; `read` and a shell `cat` of `.env` were refused |
-| `opencode-rules` | Injects Markdown rules from `.opencode/rules/` into the prompt | The repository's rule was injected and followed |
-| `opencode-mem` | Persistent memory with a local vector store | Installed (1.3 GB with its native dependencies), downloaded its embedding model through the proxy, stored memories, kept them across a resume |
+| `envsitter-guard` | Blocks reading `.env` files, adds safe `envsitter_*` tools | All 15 tools worked; `read` and shell `cat` on `.env` were blocked |
+| `opencode-rules` | Injects Markdown rules from `.opencode/rules/` | Repo rules were injected and followed |
+| `opencode-mem` | Persistent memory with a local vector store | Installed (1.3 GB with native deps), downloaded its embedding model through the proxy, persisted memories across resume |
