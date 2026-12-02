@@ -1420,7 +1420,7 @@ describe("resuming a stopped session", () => {
 // A resumed session already has a transcript, so the page cannot lean on
 // an empty one to say its sandbox is booting.
 //
-// @decision(DL-222) @decision(DL-154)
+// @decision(DL-226) @decision(DL-154)
 describe("a resumed session whose sandbox is starting", () => {
   it("says it is resuming under the transcript, with no composer, until it runs", async () => {
     stub.sessionState("starting");

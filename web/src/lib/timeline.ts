@@ -303,7 +303,7 @@ export interface Opening {
  * its way. Null once anything is on screen while live, or for any other
  * state.
  *
- * @decision(DL-154) @decision(DL-222)
+ * @decision(DL-154) @decision(DL-226)
  */
 export function openingAsk(entries: number, phase: "starting" | "live" | "other", job: boolean): Opening | null {
   if (phase === "starting" && entries > 0) {

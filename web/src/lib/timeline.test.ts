@@ -604,7 +604,7 @@ describe("an empty live session", () => {
     expect(openingAsk(1, "other", false)).toBeNull();
   });
 
-  // @decision(DL-222)
+  // @decision(DL-226)
   test("says a session with a transcript is resuming while its sandbox boots", () => {
     expect(openingAsk(7, "starting", false)).toMatchObject({ ask: "Resuming the session", busy: true });
     expect(openingAsk(7, "starting", true)).toMatchObject({ ask: "Resuming the job's sandbox", busy: true });
