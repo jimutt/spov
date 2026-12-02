@@ -1417,6 +1417,36 @@ describe("resuming a stopped session", () => {
   });
 });
 
+// A resumed session already has a transcript, so the page cannot lean on
+// an empty one to say its sandbox is booting.
+//
+// @decision(DL-226) @decision(DL-154)
+describe("a resumed session whose sandbox is starting", () => {
+  it("says it is resuming under the transcript, with no composer, until it runs", async () => {
+    stub.sessionState("starting");
+    const page = await open();
+    stub.say({
+      name: "spov.session.resumed",
+      source: "spov",
+      text: "resumed from its snapshot: the workspace is as it was when it stopped (run 2)",
+      at: "2026-09-16T10:01:00Z",
+      pos: 1,
+    });
+    await settle();
+    const ask = page.control("opening-ask");
+    expect(ask?.textContent).toContain("Resuming the session");
+    expect(ask?.querySelector(".animate-spin")).not.toBeNull();
+    expect(page.box()).toBeNull();
+    // The resume itself is a quiet divider, its sentence behind a press.
+    // @decision(DL-227)
+    const divider = page.control("session-divider");
+    expect(divider?.querySelector("button")?.textContent).toContain("Resumed");
+    expect(page.control("session-divider-text")?.textContent).toContain("the workspace is as it was when it stopped");
+    expect(divider?.querySelector(".border-rust")).toBeNull();
+    page.done();
+  });
+});
+
 // The page reads the sandbox's reasoning modes for the composer once per
 // sandbox while the session runs, again when its sandbox changes, and
 // while none are read, now and then a bounded number of times.

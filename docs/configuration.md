@@ -1,42 +1,28 @@
 # Configuration reference
 
-spov reads its configuration in layers, each overriding the one before:
+spov loads configuration in four layers, with each layer overriding the previous one:
 
-1. built-in defaults;
-2. the **user** file, `~/.config/spov/config.yaml` (or `$XDG_CONFIG_HOME/spov/config.yaml`);
-3. the **project** file, `.spov.yaml` in the current directory or its nearest ancestor;
-4. `SPOV_*` **environment variables**.
+1. Built-in defaults
+2. **User file:** `~/.config/spov/config.yaml` (or `$XDG_CONFIG_HOME/spov/config.yaml`)
+3. **Project file:** `.spov.yaml` in the current directory or nearest ancestor
+4. **`SPOV_*` environment variables**
 
-A later layer **replaces** a list rather than merging it, so a project that
-declares `repos:` lists every repository it wants. Secrets never go in these
-files; `spov credentials add` stores them in the credential store.
-`spov config show` prints the merged result and the files and variables it was
-built from.
+Later layers **replace** lists rather than appending to them (so a project `.spov.yaml` declaring `repos:` replaces your user `repos:`), while `sandbox.env` maps merge by key. Never put secrets in config files — store them with `spov credentials add`. Run `spov config show` to inspect the merged config and where each value came from.
 
-A project file usually arrives with a repository someone else wrote, so it may
-not set `platforms` or `server.url`: both decide where your tokens are sent.
-spov refuses a `.spov.yaml` that sets either, naming the file and the key; move
-them to the user file (or use `SPOV_SERVER` or `--server` for the server).
+**Project file restrictions:** Because `.spov.yaml` comes from a repository you may not control, spov refuses a project file that sets `platforms`, `server` (`server.url`), `updates`, `snapshots`, `history`, `sandbox.template`, or `sandbox.job_template`. Set those in your user file (or use `SPOV_SERVER` / `--server` / `SPOV_UPDATES_CHECK`).
 
-`spov serve` reads no project file, local or hosted: its configuration is the
-user file and the environment. The CLI's local server is started in its state
-directory, so the directory you ran a command in does not configure it. A hosted
-server reads its own; see [`deploy/README.md`](../deploy/README.md).
+**`spov serve` never reads `.spov.yaml`:** Both local and hosted servers load only their user config file and environment variables. See [`deploy/README.md`](../deploy/README.md) for hosted server config.
 
 ## Every key
 
-This sample sets every key spov reads, as a user file: a project file may not set
-`platforms` or `server.url`. `scripts/check.sh` checks it: it must load and
-validate, set every key the schema has, and come back whole from
-`spov config show` (`TestTheConfigurationSampleIsComplete`). Two keys are
-commented out, because setting them would make the file invalid.
+This sample sets every key spov recognizes as a user config file (two mutually exclusive/unsupported keys are commented out so the sample validates cleanly). `scripts/check.sh` verifies this sample loads, sets every schema key, and round-trips through `spov config show`.
 
 ```yaml
 version: 1                          # the only schema version
 
 # --- Git platforms and repositories (CLI) ---------------------------------
 platforms:
-  - name: codefloe                  # referenced by repos[].platform and by `spov credentials add`
+  - name: codefloe                  # referenced by repos[].platform and `spov credentials add`
     kind: forgejo                   # github | forgejo | gitea | gitlab (docs/forges.md)
     base_url: https://codefloe.com  # required for forgejo and gitea; github defaults to https://github.com (set it for GHE), gitlab to https://gitlab.com
     account: alice                  # the user the token belongs to, or the org a GitHub App is installed on
@@ -44,9 +30,9 @@ platforms:
     kind: github
     base_url: https://github.com
     account: acme
-    prefer: personal                # personal | shared: which credential a launch from here tries first on a hosted server (docs/github-access.md)
+    prefer: personal                # personal | shared: which credential a launch tries first on a hosted server (docs/github-access.md)
 
-repos:                              # cloned into /workspace/<dir> when a session starts; a gitlab owner may be a group path (group/subgroup)
+repos:                              # cloned into /workspace/<dir> at launch; gitlab owners may be group paths (group/subgroup)
   - platform: codefloe
     owner: alice
     name: widgets
@@ -55,7 +41,7 @@ repos:                              # cloned into /workspace/<dir> when a sessio
     name: api
     dir: backend                    # default: the repository's name
 
-landing: widgets                    # the repository directory OpenCode starts in, or . for /workspace; default: the one repository, else /workspace
+landing: widgets                    # repo directory OpenCode starts in, or . for /workspace; default: the single repo, else /workspace
 
 # --- The sandbox ------------------------------------------------------------
 sandbox:
@@ -63,61 +49,61 @@ sandbox:
   memory_mib: 4096                  # default 2048
   cpu_limit: 2                      # hard ceilings, at least the request; 0 means none
   memory_limit_mib: 8192
-  timeout: 4h                       # an interactive session's lifetime; default 4h, at most 12h. A job's follows from its clock
-  idle_timeout: 30m                 # an interactive session's; default 30m, at least 1m, at most timeout. A job's equals its timeout
+  timeout: 4h                       # interactive session lifetime; default 4h, max 12h (jobs derive theirs from wall clock)
+  idle_timeout: 30m                 # interactive idle timeout; default 30m, min 1m, max timeout (jobs equal timeout)
   regions: [eu]                     # Modal regions, broad (us, eu, ap) or narrow (us-east, eu-west, ...)
   cloud: aws                        # aws | gcp | oci | auto
-  workdir: /workspace               # absolute; every session lands in /workspace regardless
-  egress: install                   # open | install | agent; default open, for sessions and jobs
-  egress_extra_domains: [pkg.example.com]  # added to the preset, at most 16, sent with each launch; not allowed with open
-  inbound_cidrs: [203.0.113.0/24]   # who may reach the sandbox's edge
-  git_access: repos                 # repos | all, for spov fly; the server treats it as a preference
-  job_git_access: repos             # repos | all, for spov jobs create; never inherits git_access
-  credentials: [acme-npm]           # keep only these of your routed credentials for spov fly, or [none]; only narrows (or pass --credentials / --no-credentials)
-  job_credentials: [none]           # the same for spov jobs create; never inherits credentials
-  needs: [npm.acme.com]             # hosts the project needs; a launch says when no routed credential covers one
-  template: acme                    # user file only: the sandbox template spov fly launches from (or pass --template / --no-template)
-  job_template: acme-jobs           # user file only: the same for spov jobs create; never inherits template
-  job_max_duration: 2h              # a job's wall clock when --max-duration is unset; at least 1m, clamped to your limit (quotas.max_job_duration)
-  job_sync_hold: 1h                 # how long a finished sync job's sandbox is held for spov jobs apply when --hold is unset; 30m by default, at least 1m
-  sync: false                       # unset (the default): a plain spov fly inside a checkout syncs it; true: always (--sync); false: never (--no-sync)
+  workdir: /workspace               # absolute; sessions land under /workspace
+  egress: install                   # open | install | agent; default open for sessions and jobs
+  egress_extra_domains: [pkg.example.com]  # added to install/agent, max 16; not allowed with open
+  inbound_cidrs: [203.0.113.0/24]   # CIDRs allowed to reach the sandbox edge
+  git_access: repos                 # repos | all for spov fly (treated as a preference by the server)
+  job_git_access: repos             # repos | all for spov jobs create; never inherits git_access
+  credentials: [acme-npm]           # restrict routed credentials for spov fly, or [none]; only narrows
+  job_credentials: [none]           # same for spov jobs create; never inherits credentials
+  needs: [npm.acme.com]             # hosts the project expects; warns at launch if no routed credential covers one
+  template: acme                    # user file only: default sandbox template for spov fly
+  job_template: acme-jobs           # user file only: default sandbox template for spov jobs create; never inherits template
+  job_max_duration: 2h              # default job wall clock when --max-duration is unset; min 1m, clamped to quotas.max_job_duration
+  job_sync_hold: 1h                 # how long a finished sync job holds its sandbox when --hold is unset; default 30m, min 1m
+  sync: false                       # unset (default): plain spov fly in a checkout syncs it; true: always; false: never
   addons: [rust, postgres@16, node@22]  # dotnet, java, php, playwright, postgres, redis, ruby, rust; or bun, go, node, python, uv
   apt: [libvips-dev]                # extra Debian packages
-  env:                              # environment variables in the sandbox, for sessions and jobs; not for secrets (see below)
+  env:                              # non-secret env vars in the sandbox for sessions and jobs (see below)
     NODE_ENV: development
     OPENCODE_LOG_LEVEL: info
-  plugins: [envsitter-guard@0.1.1]  # OpenCode 2 plugins (npm package specs) for interactive sessions; --plugin replaces it (docs/plugins.md)
-  # image: my-custom-image          # an image spov did not build; refused together with addons or apt
-  # gpu: a10g                       # recognised only to be refused: v2 sandboxes have no GPU
+  plugins: [envsitter-guard@0.1.1]  # OpenCode 2 npm plugins for interactive sessions; --plugin replaces it (docs/plugins.md)
+  # image: my-custom-image          # custom image not built by spov; cannot be combined with addons or apt
+  # gpu: a10g                       # recognized only to be refused: v2 sandboxes do not support GPUs
 
 # --- OpenCode ------------------------------------------------------------------
 opencode:
-  version: 2.4.2                    # the pin: the sandbox must match it, the local client is graded against it
+  version: 2.4.2                    # pinned OpenCode version: sandbox must match exactly, local client is graded against it
   port: 4096
 
 # --- Modal -----------------------------------------------------------------------
 modal:
   app: spov                         # default spov
-  environment: main                 # default: Modal's own default environment
-  build_on_demand: true             # the server builds an add-on variant on its first launch; default true
+  environment: main                 # default: Modal's default environment
+  build_on_demand: true             # build add-on variants on first launch; default true
 
 # --- Commit identity ----------------------------------------------------------------
 git:
   name: Alice Example               # default: your local git config
   email: alice@example.com
-  allow_all: false                  # server only: lets git_access all use the deployment's own credentials (a local server always allows it)
+  allow_all: false                  # server only: allows git_access=all on deployment credentials (always allowed locally)
 
-# --- The server the CLI talks to -----------------------------------------------------
+# --- Server connection & proxy -------------------------------------------------------
 server:
-  url: https://spov.example.com     # --server and SPOV_SERVER take precedence; empty means a local server
-  trusted_proxies: [10.0.0.0/8, 192.0.2.10]  # spov serve only: reverse proxies whose X-Forwarded-For the per-address limits read; default none
+  url: https://spov.example.com     # --server and SPOV_SERVER override; empty means local server
+  trusted_proxies: [10.0.0.0/8, 192.0.2.10]  # spov serve only: reverse proxies trusted for X-Forwarded-For; default none
 
 # --- Update notices (user file only) ------------------------------------------------
 updates:
-  check: true                       # once a day, ask GitHub for the latest release and say when there is a newer one; default true
+  check: true                       # check GitHub once per day for a newer release; default true
 
-# --- Read only by spov serve ---------------------------------------------------------
-quotas:                             # per-user defaults; 0 means the built-in default, not unlimited
+# --- Server-only settings (read only by spov serve) ----------------------------------
+quotas:                             # per-user defaults; 0 means built-in default, not unlimited
   max_concurrent_sessions: 5
   max_concurrent_jobs: 4
   max_job_duration: 4h
@@ -125,283 +111,148 @@ quotas:                             # per-user defaults; 0 means the built-in de
   max_cpu: 4
   max_memory_mib: 16384
 
-snapshots:                          # exit snapshots for resume; servers under the credential proxy that keep their sessions
-  enabled: true                     # false takes no new snapshots; those kept age out
-  retention: 168h                   # 1h to 720h (Modal keeps one 30 days)
+snapshots:                          # exit snapshots for resume (requires credential proxy + persistent store)
+  enabled: true                     # false disables new snapshots; existing ones age out
+  retention: 168h                   # 1h to 720h (Modal retains snapshots up to 30 days)
   max_per_user: 20                  # oldest pruned first; 0 means no cap
 
-history:                            # a local server's session history, under $XDG_DATA_HOME/spov/sessions
-  retention: 720h                   # kept this long after a session stopped; 0 keeps it forever
-  max_session_mib: 1024             # any server: one session's stored events and messages; past it its recording stops
+history:                            # session history retention and storage limits
+  retention: 720h                   # local server only: delete stopped sessions after this duration; 0 keeps forever
+  max_session_mib: 1024             # any server: max stored events/messages per session before recording stops
 
-metrics:                            # see docs/metrics.md; OTLP is configured by OTEL_EXPORTER_OTLP_* instead
-  prometheus_listen: 127.0.0.1:9464 # serves GET /metrics on its own listener, unauthenticated; empty serves none
+metrics:                            # see docs/metrics.md; OTLP uses OTEL_EXPORTER_OTLP_* env vars
+  prometheus_listen: 127.0.0.1:9464 # serves unauthenticated GET /metrics on its own listener; empty disables
 
-prep:                               # the server's own model call that prepares a job's goal
+prep:                               # control-plane model call that prepares a job's goal
   base_url: https://openrouter.ai/api/v1  # any OpenAI-compatible endpoint; requires model
   model: anthropic/claude-haiku-4.5
-  key_env: SPOV_PREP_API_KEY        # the variable holding its key; default: detected from the environment
+  key_env: SPOV_PREP_API_KEY        # env var holding its API key; default: auto-detected from environment
 ```
 
 ## Who reads what
 
-| Section | Read by |
+| Section / Key | Read by |
 |---|---|
-| `repos`, `landing`, `server`, `updates` | the CLI |
-| `platforms` | the CLI, and `spov serve`, which resolves its deployment credentials by platform name |
-| `sandbox`, `git.name`, `git.email` | the CLI, which sends them with each request; the server uses its own as defaults |
-| `opencode` | the CLI, and `spov serve`, whose pin it publishes |
-| `modal`, `quotas`, `prep`, `metrics`, `git.allow_all`, `server.trusted_proxies` | `spov serve` |
+| `repos`, `landing`, `server.url`, `updates` | CLI |
+| `platforms`, `opencode` | CLI and `spov serve` |
+| `sandbox`, `git.name`, `git.email` | CLI (sent with each request); `spov serve` uses its own as defaults |
+| `modal`, `quotas`, `snapshots`, `history`, `metrics`, `prep`, `git.allow_all`, `server.trusted_proxies` | `spov serve` only |
 
-The server's own `sandbox.addons` and `sandbox.apt` apply to a request that
-names neither, such as a session started from the browser.
-
-`platforms`, `server` and `updates` belong in the user file only (above). `spov serve`
-reads no project file.
+The server's own `sandbox.addons` and `sandbox.apt` apply whenever a launch doesn't specify them (such as sessions started from the web dashboard).
 
 ### Update notices: `updates.check`
 
-spov asks GitHub, at most once a day,
-which release is the latest: one `HEAD` request to
-`https://github.com/jimutt/spov/releases/latest`, which shows GitHub this
-machine's address. When a newer release exists, `spov fly` says so in one line
-as its launch view closes, and `spov version` says so too:
+At most once a day, spov sends a single `HEAD` request to `https://github.com/jimutt/spov/releases/latest` (exposing your IP to GitHub). When a newer release exists, `spov fly` prints a one-line notice as its launch view closes, and `spov version` prints it too:
 
-```
+```text
 spov 0.11.2 is available (you have 0.11.0): spov update
 ```
 
-A spov installed with Homebrew names `brew upgrade --cask spov` instead. The
-answer is kept in `update-check.json` in spov's state directory
-(`$XDG_STATE_HOME/spov`, else `~/.local/state/spov`), a failed request
-included. Nothing is asked or said
-when stderr is not a terminal, when `CI` is set, or on a build that is not a
-release.
+Homebrew installs suggest `brew upgrade --cask spov` instead. Results (including failures) are cached in `update-check.json` under `$XDG_STATE_HOME/spov` (default `~/.local/state/spov`). Nothing is checked or printed when stderr is not a TTY, when `CI` is set, or on non-release builds.
 
-`updates.check: false` in the user file, or `SPOV_UPDATES_CHECK=false`, turns
-the check off: no request is made at all. `spov update` still works when you run
-it. With a hosted server, `spov version` also says when the server runs another
-build (`the server runs 0.10.2 (this spov is 0.11.0)`); that line asks only your server and stays on.
+Set `updates.check: false` in your user config or `SPOV_UPDATES_CHECK=false` to disable the check completely (`spov update` still works manually). Against a hosted server, `spov version` also notes if the server runs a different version — that check only queries your own server and stays enabled.
 
 ### Behind a reverse proxy: `server.trusted_proxies`
 
-`spov serve` limits how often one client address may start a sign-in and poll
-for a CLI token (the limits are in [`server.md`](server.md#limits)). The address
-is the connection's peer. Behind a reverse proxy or a load balancer that peer is
-the proxy, so every client shares one address, and one busy office or one
-attacker can use up everyone's sign-ins, until you name the proxy here.
+`spov serve` rate-limits sign-ins and CLI device-token polls by client IP ([Limits](server.md#limits)). Behind a reverse proxy or load balancer, every connection appears to come from the proxy's IP unless you list the proxy's IP or CIDR ranges in `server.trusted_proxies` (file-only, like all list keys).
 
-`server.trusted_proxies` is a list of addresses and CIDR ranges, empty by
-default. For a request whose peer is in it, spov reads `X-Forwarded-For` from
-the right and takes the first address that is not itself in the list, so a
-client cannot choose its address by sending the header itself. From any other
-peer the header is ignored, and the first such request logs one warning naming
-this setting. An entry that is not an address or a range, or a range with host
-bits set (`10.0.0.1/8`), refuses to start the server. Like every list it is set
-only in the file, not through `SPOV_*`. Name only the proxies you run: a range
-that covers the clients themselves lets them choose their address. The setting
-is read by these limits alone; cookies, redirects and the browser guard never
-read a forwarded header.
+- For requests from a trusted peer, spov reads `X-Forwarded-For` from the right and uses the first address not in `trusted_proxies`, preventing clients from spoofing their IP.
+- For untrusted peers, `X-Forwarded-For` is ignored (logging one warning on the first occurrence).
+- Invalid addresses or CIDRs with host bits set (`10.0.0.1/8`) prevent the server from starting.
+- Only list proxies you control. `trusted_proxies` is used solely for rate limits — never for cookies, redirects, or the browser guard.
 
 ### A project file can only take routed credentials away
 
-Every session gets the routed credentials you hold (`spov credentials add <name>
---host ...`), except those you stored with `--attach asked`. `sandbox.credentials`,
-in your user file or a project file, keeps only the ones it names, and `[none]`
-keeps none; it never attaches one you did not already get, so a repository you
-clone from someone else cannot send your credentials anywhere new. A launch's own
-`--credentials a,b` attaches exactly those, asked-only ones included, and
-`--no-credentials` attaches none.
+By default, sessions receive all your routed credentials except those stored with `--attach asked`. Setting `sandbox.credentials` (or `sandbox.job_credentials`) in your user file or `.spov.yaml` restricts that set (or clears it with `[none]`). A project file can **never** add credentials you wouldn't otherwise attach. To override explicitly on a single launch, pass `--credentials a,b` or `--no-credentials`.
 
 ### A project file cannot name a sandbox template
 
-A [sandbox template](sandbox.md#sandbox-templates) can attach routed credentials,
-including the ones you stored with `--attach asked`, so `sandbox.template` and
-`sandbox.job_template` are read from your user file only. A project file that
-sets either is refused when it is loaded. `--template` on the command line is
-yours to give.
+Because a [sandbox template](sandbox.md#sandbox-templates) can attach `--attach asked` routed credentials, `sandbox.template` and `sandbox.job_template` are only allowed in your user config file.
 
-When a launch names a template, the template takes the place of `sandbox.egress`,
-`egress_extra_domains`, `addons`, `apt`, `env` and `git_access` from every config
-file for that launch, and the launch says which ones it replaced. Only a flag
-overrides a template. `sandbox.credentials` still narrows the template's list,
-because it can only take access away.
+When a launch uses a template, the template replaces `sandbox.egress`, `egress_extra_domains`, `addons`, `apt`, `env`, `plugins`, and `git_access` (`job_git_access` for jobs) from your config files and notes which keys were replaced. Only CLI flags override a template. `sandbox.credentials` still narrows the template's credential list.
 
 ### A project file can ask for git access `all`
 
-`sandbox.git_access` and `sandbox.job_git_access` are allowed in a project file.
-With `all`, the sandbox's proxy adds your token to requests for **every**
-repository on each forge you hold a token for, not only the session's. A
-repository you clone from someone else can therefore ask for it, and its
-`AGENTS.md`, which the agent is told to read, can then instruct the agent to
-fetch your other private repositories and send them out over open egress. Before
-launching in a repository you did not write, check its `.spov.yaml` for
-`git_access: all`. The session page lists each credential's git access, and
-`--git-access repos` on the launch overrides the file.
+`sandbox.git_access` and `sandbox.job_git_access` *are* allowed in `.spov.yaml`. With `all`, the proxy injects your git token for **every** repository it can reach on that forge, not just the session's repos. Before launching inside an untrusted repo, check its `.spov.yaml` for `git_access: all` (pass `--git-access repos` to override).
 
 ## Environment variables
 
-Every scalar key has a variable built from its path, upper-cased, with dots as
-underscores: `SPOV_SANDBOX_TIMEOUT=2h`, `SPOV_MODAL_BUILD_ON_DEMAND=false`,
-`SPOV_GIT_ALLOW_ALL=1`. Lists (`platforms`, `repos`, `regions`, `addons`, `apt`
-and the other list keys) can be set only in a file. `spov config show` lists
-the variables it applied and the `SPOV_*` variables it ignored. A value that is
-empty counts as unset. A variable that is not a config key is reported as
-ignored there, even when something else reads it, such as `SPOV_SERVER` below.
-`SPOV_SERVER_URL` does set `server.url`.
+Every scalar config key maps to an uppercase `SPOV_*` variable with dots replaced by underscores — for example, `SPOV_SANDBOX_TIMEOUT=2h`, `SPOV_MODAL_BUILD_ON_DEMAND=false`, `SPOV_GIT_ALLOW_ALL=1`, and `SPOV_SERVER_URL`. List keys (`platforms`, `repos`, `regions`, `addons`, `apt`, `trusted_proxies`, etc.) and `sandbox.env` can only be set in YAML files.
 
-### Variables that are not config keys
+Empty values count as unset. Run `spov config show` to see which `SPOV_*` variables were applied and which were ignored (variables read directly outside config layers, like `SPOV_SERVER`, appear as ignored there).
 
-These are read directly, not through the config layers. A hosted deployment's
-full list, with what each one does, is in [`deploy/README.md`](../deploy/README.md).
+### Direct environment variables (not config keys)
+
+See [`deploy/README.md`](../deploy/README.md) for full hosted deployment details.
 
 | Variable | Read by | Meaning |
 |---|---|---|
-| `SPOV_SERVER` | the CLI | The server's URL; `--server` wins over it, and it wins over `server.url`. |
-| `SPOV_SERVER_TOKEN` | the CLI, `spov serve` | The CLI sends it as its bearer token. A hosted server refuses to start without it, or with one under 32 characters (`openssl rand -hex 32` makes a good one). |
-| `SPOV_DATABASE_URL` | `spov serve` | Postgres. Jobs and browser login need it. |
-| `SPOV_MIGRATE_ON_START` | `spov serve` | `1`, `true`, `yes` or `on` applies the migrations before listening. |
-| `SPOV_PUBLIC_URL` | `spov serve` | The externally visible origin, which the browser guard, cookies and login redirects use. |
-| `SPOV_LISTEN` | `spov serve` | The address to bind when `--listen` is not given; default `127.0.0.1:8080`. |
-| `SPOV_TOKENS_IN_SANDBOX` | `spov serve` | `1` lets a hosted server built without the credential proxy start, with every sandbox holding its tokens. |
-| `SPOV_CREDENTIAL_KEY`, `SPOV_CREDENTIAL_KEY_OLD` | `spov serve` | Seals users' stored credentials; the second is the previous key during a rotation. |
-| `SPOV_GITHUB_APP_ID`, `SPOV_GITHUB_APP_PRIVATE_KEY` | `spov serve` | The organisation's GitHub App. |
-| `SPOV_PLATFORM_TOKEN_<NAME>` | `spov serve` | The organisation's token for the platform called `<name>`, upper-cased, with anything but letters and digits as `_`. |
-| `SPOV_GITHUB_OAUTH_CLIENT_ID`, `SPOV_GITHUB_OAUTH_CLIENT_SECRET` | `spov serve` | The OAuth app for browser login; both or neither. |
-| `SPOV_ALLOWLIST_FILE` | `spov serve` | Seeds a new deployment's allowlist. |
+| `SPOV_SERVER` | CLI | Server URL (`--server` overrides it; it overrides `server.url`) |
+| `SPOV_SERVER_TOKEN` | CLI, `spov serve` | Bearer token. Hosted servers require one of at least 32 characters (`openssl rand -hex 32`). |
+| `SPOV_DATABASE_URL` | `spov serve` | Postgres connection string (required for jobs, schedules, and web login) |
+| `SPOV_MIGRATE_ON_START` | `spov serve` | `1`/`true`/`yes`/`on` runs migrations before listening (for dev/Compose) |
+| `SPOV_PUBLIC_URL` | `spov serve` | External origin used by the browser guard, cookies, and OAuth redirects |
+| `SPOV_LISTEN` | `spov serve` | Bind address when `--listen` is unset (default `127.0.0.1:8080`) |
+| `SPOV_TOKENS_IN_SANDBOX` | `spov serve` | `1` permits starting a hosted server built without the credential proxy |
+| `SPOV_CREDENTIAL_KEY`, `SPOV_CREDENTIAL_KEY_OLD` | `spov serve` | AES-256-GCM encryption keys for stored credentials (`_OLD` is for key rotation) |
+| `SPOV_GITHUB_APP_ID`, `SPOV_GITHUB_APP_PRIVATE_KEY` | `spov serve` | Organization GitHub App (overrides Settings) |
+| `SPOV_PLATFORM_TOKEN_<NAME>` | `spov serve` | Organization token for platform `<name>` (uppercase, non-alphanumerics as `_`) |
+| `SPOV_GITHUB_OAUTH_CLIENT_ID`, `SPOV_GITHUB_OAUTH_CLIENT_SECRET` | `spov serve` | GitHub OAuth app for web login (set both or neither) |
+| `SPOV_ALLOWLIST_FILE` | `spov serve` | Seed file for a brand-new deployment's allowlist |
 
 ## Environment variables in the sandbox
 
-`sandbox.env` sets environment variables in every session's and job's
-sandbox, as a map of name to value. It is for ordinary settings: `NODE_ENV`,
-a test database's URL, a locale, a feature flag, OpenCode's own
-`OPENCODE_LOG_LEVEL`. They are not secrets: spov stores them with the
-session, shows them on the session page and in `spov ls --json`, and they are
-visible in Modal's control plane. A token or a key belongs in a routed
-credential (`spov credentials add <name> --host ...`), which the credential
-proxy holds outside the sandbox.
+`sandbox.env` sets non-secret environment variables in every session and job container (for things like `NODE_ENV`, test DB URLs, locales, feature flags, or `OPENCODE_LOG_LEVEL`). Values are stored in plain text, shown on the session page and in `spov ls --json`, and visible in Modal. Store secrets as [routed credentials](credentials.md#private-registries-and-other-services).
 
-- **Values are text.** Quote one YAML would read as something else: `"true"`,
-  `"1.10"`, `"0755"`, `"2024-01-01"`. An unquoted one is refused rather than
-  rewritten (YAML would send `true` as `1` and `1.10` as `1.1`).
-- **Layers merge by name.** A project file's `sandbox.env` adds to your user
-  file's, and overrides it name by name, unlike lists, which a later layer
-  replaces. An empty `env:` in a project file clears the user file's. There
-  is no `SPOV_*` variable for it.
-- **`--env KEY=VALUE`** on `spov fly` and `spov jobs create` sets one more,
-  over the config; repeat it for several. `KEY=` sets an empty value.
-- **The server's own `sandbox.env`** is the base under every request's, so a
-  session started from the browser gets it too. A local server reads your
-  user file, so it is the same map.
-- **A resumed session** gets its variables again.
-
-Some names are refused, because they would change how spov sets up the
-sandbox, how a forge CLI authenticates or how OpenCode is configured. A
-refusal names the variable and the rule:
-
-- every name spov sets itself: `HOME`, `PATH`, the add-ons' variables, the
-  proxy's, the provider keys (`ANTHROPIC_API_KEY` and the rest) and
-  `OPENCODE_PASSWORD`;
-- anything starting with `SPOV_`, `GIT_`, `LD_`, `XDG_` (it moves where
-  OpenCode, mise and the forge CLIs read the config spov writes) or `MISE_`;
-- `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`; the proxy and trust-store
-  variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`,
-  `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`,
-  `CURL_CA_BUNDLE`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`);
-- the forge CLIs' token and host overrides (`GH_TOKEN`, `GITHUB_TOKEN`,
-  `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `GH_HOST`, `GH_CONFIG_DIR`,
-  `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`, `GITLAB_HOST`, `GITLAB_URI`, `GL_HOST`,
-  `GLAB_CONFIG_DIR`, `GITEA_TOKEN`, `GITEA_SERVER_URL`);
-- the OpenCode variables that touch its authentication, where its
-  configuration or model list comes from, or its own plumbing:
-  `OPENCODE_PASSWORD`, `OPENCODE_SERVER_PASSWORD`, `OPENCODE_API_KEY`,
-  `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_CONFIG_DIR`,
-  `OPENCODE_CLI_CONFIG_CONTENT`, `OPENCODE_CONFIG_PROJECT_DISABLE`,
-  `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_MODELS_URL`,
-  `OPENCODE_MODELS_PATH`, `OPENCODE_CLIENT`, `OPENCODE_ROUTE`,
-  `OPENCODE_SESSION_ID`, `OPENCODE_FLAGS`, and anything starting with
-  `OPENCODE_PTY_` or `OPENCODE_SSH_ASKPASS_`. Every other `OPENCODE_*` is
-  allowed.
-
-Names are compared without regard to case. A name is letters, digits and `_`,
-not starting with a digit, at most 128 bytes; a value is at most 4 KiB. A
-session takes at most 64 variables and 32 KiB in all, the server's base
-included. `spov fly` and `spov jobs create` check before asking the server, the
-server checks again, and `spov serve` refuses to start on a bad
-`sandbox.env` of its own.
+- **Strings only:** Quote values YAML would parse as booleans, numbers, or dates (`"true"`, `"1.10"`, `"0755"`, `"2024-01-01"`). Unquoted non-strings are rejected rather than coerced.
+- **Merging:** Project `sandbox.env` merges key-by-key over user `sandbox.env` (an empty `env:` clears it). `--env KEY=VALUE` overrides both (`KEY=` sets an empty value). The server's `sandbox.env` serves as the base layer underneath every request.
+- **Limits:** Case-insensitive names matching `[A-Za-z_][A-Za-z0-9_]*` (max 128 bytes), max 4 KiB per value, max 64 variables and 32 KiB total per session.
+- **Reserved names (refused):**
+  - Variables managed by spov: `HOME`, `PATH`, add-on vars, proxy vars, provider API keys (`ANTHROPIC_API_KEY`, etc.), and `OPENCODE_PASSWORD`
+  - Prefixes: `SPOV_`, `GIT_`, `LD_`, `XDG_`, `MISE_`
+  - Shell, proxy, and CA trust overrides: `BASH_ENV`, `ENV`, `SHELLOPTS`, `BASHOPTS`, `IFS`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`, `JDK_JAVA_OPTIONS`
+  - Forge CLI overrides: `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`, `GH_HOST`, `GH_CONFIG_DIR`, `GITLAB_TOKEN`, `GITLAB_ACCESS_TOKEN`, `GITLAB_HOST`, `GITLAB_URI`, `GL_HOST`, `GLAB_CONFIG_DIR`, `GITEA_TOKEN`, `GITEA_SERVER_URL`
+  - Protected OpenCode vars: `OPENCODE_PASSWORD`, `OPENCODE_SERVER_PASSWORD`, `OPENCODE_API_KEY`, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CLI_CONFIG_CONTENT`, `OPENCODE_CONFIG_PROJECT_DISABLE`, `OPENCODE_DISABLE_PROJECT_CONFIG`, `OPENCODE_MODELS_URL`, `OPENCODE_MODELS_PATH`, `OPENCODE_CLIENT`, `OPENCODE_ROUTE`, `OPENCODE_SESSION_ID`, `OPENCODE_FLAGS`, plus `OPENCODE_PTY_*` and `OPENCODE_SSH_ASKPASS_*` (all other `OPENCODE_*` vars are allowed)
 
 ## Add-ons
 
-`sandbox.addons` takes `name` or `name@version`. A bare name gets spov's tested
-version. spov checks a version's shape, not a list, so a release newer than spov
-works; one that does not exist fails the build:
+`sandbox.addons` accepts `name` (installs spov's default) or `name@version`. Version syntax is validated by format rather than a hardcoded list, so newer upstream releases work automatically:
 
-| Add-on | Versions | Default |
+| Add-on | Accepted versions | Default |
 |---|---|---|
-| `postgres` | a major, from apt.postgresql.org: `postgres@14` | 17 |
-| `php` | major.minor, from deb.sury.org: `php@8.1`; Composer comes with it | 8.4 |
-| `redis` | major.minor or exact, from packages.redis.io: `redis@7.2`, `redis@7.2.16` | 8.0 |
-| `node`, `python`, `go`, `bun`, `uv` | any version mise installs: `node@22` | the base image's |
+| `dotnet` | semver (`10`, `10.0`, `10.0.404`), via mise | `10.0.404` |
+| `java` | Temurin major or full release (`21`, `21.0.13+9.0.LTS`), via mise | `21.0.13+9.0.LTS` |
+| `php` | `major.minor` from `deb.sury.org` (`php@8.1`); includes Composer | `8.4` |
+| `playwright` | exact semver (`1.65.1`); installs Chromium in `/ms-playwright` | `1.65.1` |
+| `postgres` | major version from `apt.postgresql.org` (`postgres@14`); auto-started | `17` |
+| `redis` | `major.minor` or exact from `packages.redis.io` (`redis@7.2`, `redis@7.2.16`); auto-started | `8.0` |
+| `ruby` | semver (`3.4`, `3.4.13`), via mise | `3.4.13` |
+| `rust` | `stable` or semver (`1.90`, `1.100.1`), via mise/rustup | `1.100.1` |
+| `node`, `python`, `go`, `bun`, `uv` | any semver mise installs (`node@22`, `python@3.12`) | base image version |
 
-Naming a default language pins it in the image in place of the base's version;
-the base's stays installed, and a repository's own version file still wins. An
-entry at the base's own version builds nothing. Any add-on, or any `apt` package the base image
-does not already have, makes the session's image a variant of the base. A server
-builds a variant on its first launch, which takes seconds to a few minutes, once,
-unless `modal.build_on_demand` is false. In that case an operator prebuilds it
-with `spov serve image build --addons ... --apt ...`. The default toolchain and
-the add-ons are described in [The sandbox](sandbox.md).
+Pinning a default language installs it alongside the base version (setting it as the sandbox default; repo version files still win). Requesting a default language at the base image's exact version is a no-op.
 
-On a shared (hosted) server, on-demand builds are limited per person; a local
-server has no such limit. The limits are one running at a time (a second launch
-waits), and five new image variants in any 24 hours, after which a launch or job
-create is refused with a 429 naming the time the next is allowed. The server
-keeps these counts in memory, so they are per replica and start again with a
-restart. They are not configurable. A deployment that does not want users to
-trigger builds at all sets `modal.build_on_demand: false`.
+Any add-on or extra `apt` package creates a variant image built automatically on first launch (unless `modal.build_on_demand: false`, in which case prebuild via `spov serve image build --addons ... --apt ...`). On hosted servers, on-demand builds are limited per user in memory to **1 concurrent build** and **5 new variants per 24 hours** (`429` with retry time beyond that). Local servers have no build limits.
 
 ### Partial versions follow new releases
 
-A partial version such as `node@22`, `java@21`, `postgres@14` or `rust@stable`
-is resolved by the server to the newest release it covers, from mise's version
-index or the add-on's apt repository, and the image is named after the exact
-release. The answer is kept for an hour. The server needs egress to
-`mise-versions.jdx.dev`, `apt.postgresql.org`, `packages.sury.org` and
-`packages.redis.io`; a lookup that fails falls back to the version as written.
+Partial versions (`node@22`, `java@21`, `postgres@14`, `rust@stable`) are resolved by the server against mise's version index or the upstream apt `Packages` index (cached for 1 hour; requires egress to `mise-versions.jdx.dev`, `apt.postgresql.org`, `packages.sury.org`, and `packages.redis.io`).
 
-When a new patch is out, a launch boots the newest image already built for the
-same add-ons and builds the new one in the background, so the next launch gets
-it. With `modal.build_on_demand: false` launches stay on the last build until an
-operator runs `spov serve image build --addons ...`, which resolves, builds and
-prints the exact versions. A session's `installed_addons` says which releases
-its sandbox got.
+When a newer patch ships, launches immediately boot the previous build while building the new patch in the background so the next launch gets it. With `modal.build_on_demand: false`, launches stay on the last prebuilt image until an operator runs `spov serve image build --addons ...`. A session's `installed_addons` field records the exact versions booted.
 
-A local server keeps these answers and the record of what is built in
-`variants.json` beside its `server.json` in `~/.local/state/spov`; a hosted
-server keeps the records in its database.
+Build metadata is stored in Postgres on hosted servers and in `~/.local/state/spov/variants.json` locally.
 
 ### Pruning unused images
 
-The server records every image it publishes and when a launch last used it, and
-once a day deletes those unused for long enough:
+The server tracks every image it publishes and prunes unused ones daily:
 
-| Image | Deleted after this long unused |
+| Image type | Deleted after unused for |
 |---|---|
-| a variant a newer build of the same add-ons replaced | 7 days |
-| the newest variant of its add-ons, only while `build_on_demand` is on | 30 days |
-| a base image of an older OpenCode pin, or a variant built on one | 30 days |
-| a proxy image of an older spov build | 7 days |
+| Variant replaced by a newer build of the same add-ons | 7 days |
+| Latest variant of its add-ons (only when `build_on_demand` is enabled) | 30 days |
+| Base image (or variants) from an older OpenCode pin | 30 days |
+| Proxy image from an older spov build | 7 days |
 
-The current base and proxy images, and any image a live session was created
-from, are never deleted. A launch that needs a deleted variant builds it again;
-a deleted base image is rebuilt with `spov serve image build`.
-`spov serve image prune --dry-run` lists what would go, and `spov serve image
-prune` runs it now; run it from the deployed build, since it spares that build's
-base and proxy images.
+Current base/proxy images and images backing live sessions are never deleted. Run `spov serve image prune --dry-run` to preview or `spov serve image prune` to prune immediately (run from the deployed build).
 
-Each deployment keeps its own registry. If two share a Modal environment, such as
-a local and a hosted server, one can delete an image the other still records. A
-launch that hits such an image marks it deleted and the next launch rebuilds it;
-`spov serve image build --rebuild` republishes one by hand. Give each deployment
-its own Modal environment to avoid this. An image that is not in the registry is
-never deleted by spov; delete it in Modal's console if it is unused.
+Each server maintains its own image registry — give separate deployments (like local vs. hosted) separate Modal environments so one doesn't prune an image the other still expects. Use `spov serve image build --rebuild` to manually republish a deleted image.

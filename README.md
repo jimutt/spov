@@ -27,153 +27,99 @@
   <a href="https://spov.dev/#video"><img alt="Watch the video (3 min): spov fly's launch view, an ASCII curlew beside the launch steps" src="docs/assets/video-poster.png" width="720"></a>
 </p>
 
-spov starts an [OpenCode](https://opencode.ai) agent in a fresh
-[Modal](https://modal.com) sandbox with only the repositories you choose,
-connects your terminal to it, and brings the agent's work back to your
-checkout when you are done. Or hand it a goal, and it works on its own until it
-has opened a pull request or written a report.
+spov runs an [OpenCode](https://opencode.ai) agent inside a fresh [Modal](https://modal.com) sandbox with only the repositories you choose. Connect from your terminal, work normally, and have the agent's commits and edits synced back to your local checkout when you quit — or hand off a goal and let it work unattended until it opens a pull request or writes a report.
 
 ```sh
 cd your-repo
 spov fly
 ```
 
-> **OpenCode 2 only.** spov runs [OpenCode 2](https://opencode.ai/v2/docs) in
-> its sandboxes and expects OpenCode 2 on your machine for the terminal UI.
-> OpenCode 1 and plugins written only for it are not supported; see
-> [OpenCode plugins](docs/plugins.md).
+> **OpenCode 2 only.** spov runs [OpenCode 2](https://opencode.ai/v2/docs) in its sandboxes and expects OpenCode 2 locally for the terminal UI. OpenCode 1 and v1-only plugins are not supported; see [OpenCode plugins](docs/plugins.md).
 
-> **Early days.** spov is young: everything described here works and is
-> exercised against real Modal, GitHub, GitLab and Forgejo, but its interfaces
-> may still change between releases.
+> **Early days.** Everything documented here works and is tested against real Modal, GitHub, GitLab, and Forgejo, though interfaces may still change between releases.
 
 ## Why spov
 
-- **Not on your laptop.** The agent works in a sandbox of its own, with the
-  repositories it needs and nothing else: not your home directory, your SSH
-  keys or your other projects. Each sandbox is thrown away afterwards.
-- **Your credentials stay out of its reach.** Git tokens, model API keys and
-  registry tokens are held by a proxy beside the sandbox, which adds each only
-  to the requests it is meant for. The agent sees placeholders.
-- **Your work comes back to you.** Inside a checkout, `spov fly` starts from
-  your current branch, unpushed commits included, and copies the agent's
-  commits and changes back when you quit. Nothing is overwritten.
-- **Hand off whole tasks.** A job works unattended until it opens a pull
-  request or writes a report, and spov checks the result itself (the pull
-  request exists, your check command passes) before calling it a success.
-- **No sandbox outlives its use.** Modal bills a sandbox for as long as it
-  exists, so spov ends it when you quit, idles it out when nobody is attached,
-  and gives every sandbox a hard time limit.
-- **Terminal or browser.** The OpenCode TUI you know, or OpenCode's web UI;
-  with a [server](docs/server.md), also a dashboard to start, watch and steer
-  sessions and jobs.
+- **Off your laptop.** Each agent runs in its own disposable sandbox with only the repos it needs — no access to your home directory, SSH keys, or other projects.
+- **Credentials stay out of the sandbox.** Git tokens, model API keys, and registry tokens live in a sidecar proxy that injects them only into allowed requests. Inside the sandbox, the agent only sees placeholders.
+- **Work syncs back safely.** Inside a git checkout, `spov fly` starts from your current branch (including unpushed commits) and copies commits and uncommitted edits back when you exit. Nothing is overwritten.
+- **Hand off whole tasks.** Autonomous jobs run unattended until they open a PR or write a report, and spov independently verifies the result (your check command passes, the PR or report exists) before marking a job successful.
+- **Sandboxes don't linger.** Modal bills for wall-clock time, so spov stops sandboxes when you quit, shuts down idle sessions automatically, and enforces hard time limits.
+- **Terminal or browser.** Use the OpenCode TUI you already know, OpenCode's web UI, or spov's own [web dashboard](docs/server.md) to launch, watch, and steer sessions and jobs.
 
 ## Get started
 
 You need:
 
-- Linux or macOS (on Windows, WSL) with `git`;
-- a [Modal](https://modal.com) account, where the sandboxes run and are billed;
-- a GitHub account, with [`gh`](https://cli.github.com) signed in on this
-  machine or a GitHub App (Forgejo, Gitea and GitLab work too:
-  [credentials.md](docs/credentials.md#forgejo-gitea-and-gitlab));
-- a model: an OpenCode Go or Zen subscription, or an API key such as
-  `ANTHROPIC_API_KEY`.
+- Linux or macOS (WSL on Windows) with `git`
+- A [Modal](https://modal.com) account (sandboxes run and are billed there)
+- A GitHub account with [`gh`](https://cli.github.com) signed in, or a GitHub App (Forgejo, Gitea, and GitLab work too — see [Credentials](docs/credentials.md#forgejo-gitea-and-gitlab))
+- A model: an OpenCode Go or Zen subscription, or an API key like `ANTHROPIC_API_KEY`
 
-**1. Install spov**, with the OpenCode 2 version it expects:
+### 1. Install spov
+
+Install spov along with the pinned OpenCode 2 client:
 
 ```sh
 curl -fsSL https://github.com/jimutt/spov/releases/latest/download/install.sh | sh -s -- --with-opencode
 ```
 
-spov goes to `~/.local/bin`. `spov update` updates it: it verifies the
-release's signature, replaces the binary and installs the OpenCode version the
-new release expects (running the script again works too). spov checks for a new
-release once a day and says so in `spov fly` and `spov version`;
-`updates.check: false` turns that off
-([configuration.md](docs/configuration.md#update-notices-updatescheck)). With Homebrew, `brew install jimutt/tap/spov` installs spov alone; install OpenCode 2
-with its own installer (`curl -fsSL https://opencode.ai/v2/install | bash`).
-If brew says the cask is invalid, run `brew update` first.
+This installs `spov` to `~/.local/bin` and updates cleanly with `spov update`. On Homebrew, `brew install jimutt/tap/spov` installs `spov` alone; install OpenCode 2 separately (`curl -fsSL https://opencode.ai/v2/install | bash`).
 
 <details>
-<summary>Where it installs, how the download is checked, and pinning a version</summary>
+<summary>Install paths, signature verification, updates, and version pinning</summary>
 
-- spov goes to `~/.local/bin` (the script tells you if that is not on your
-  `PATH`), and OpenCode beside spov's data in `~/.local/share/spov/bin/`.
-- The [script](scripts/install.sh) checks the download against the release's
-  checksums, and their signature when `cosign` is installed. Without `cosign`
-  it installs once the checksum matches and says in one line that the
-  signature was not verified; `SPOV_REQUIRE_SIGNATURE=1` makes that a failure
-  instead.
-- `spov update` always verifies the signature, with Sigstore's own library and
-  no `cosign` needed; it reaches `tuf-repo-cdn.sigstore.dev` for that.
-  `spov update --version 0.11.0` installs a given release. An older one is a
-  downgrade, which it warns about and asks before it installs.
-- `… | SPOV_VERSION=0.2.0 sh -s -- --with-opencode` pins a release. A version
-  (`SPOV_VERSION`, or the OpenCode version a server names) must be `N.N.N` or
-  `N.N.N-prerelease`, or the script stops before it downloads anything.
+- **Install locations:** `spov` goes into `~/.local/bin` (the script warns if it is not on your `PATH`). The pinned OpenCode binary goes into `~/.local/share/spov/bin/`.
+- **Verification:** [scripts/install.sh](scripts/install.sh) verifies download checksums and checks the Sigstore signature when `cosign` is installed. Without `cosign`, it still verifies checksums and prints a one-line notice; set `SPOV_REQUIRE_SIGNATURE=1` to require a signature check.
+- **Updating:** `spov update` always verifies the release signature (via Sigstore, no `cosign` needed; connects to `tuf-repo-cdn.sigstore.dev`), swaps the binary, and installs the matching OpenCode version. Pass `--version 0.11.0` to install a specific release (downgrades prompt for confirmation). If Homebrew complains about an invalid cask, run `brew update` first.
+- **Update notices:** spov checks for a newer release at most once a day and shows a one-line notice in `spov fly` and `spov version`. Set `updates.check: false` to disable it ([configuration.md](docs/configuration.md#update-notices-updatescheck)).
+- **Pinning on install:** `… | SPOV_VERSION=0.2.0 sh -s -- --with-opencode` installs a specific release. Versions must match `N.N.N` or `N.N.N-prerelease`.
 
 </details>
 
-**2. Set up this machine**:
+### 2. Run setup
 
 ```sh
 spov init
 ```
 
-It checks what a first launch needs and offers to set up whatever is missing,
-asking before each change:
+`spov init` checks what a first launch needs and walks you through setting up anything missing, asking before every change:
 
-- **Modal**: runs Modal's own sign-in (`modal setup`) in your terminal;
-- **GitHub**: uses the `gh` CLI's login (and runs `gh auth login` if it is
-  not signed in), and writes the `platforms` entry in
-  `~/.config/spov/config.yaml` for you;
-- **a model**: signs you in with an OpenCode Go or Zen subscription, which
-  needs no API key, or takes a pasted API key;
-- **the sandbox image**: builds it once, which takes a few minutes.
+- **Modal:** runs `modal setup` in your terminal
+- **GitHub:** uses your `gh` login (running `gh auth login` if needed) and writes the `platforms` entry to `~/.config/spov/config.yaml`
+- **Model:** signs in to OpenCode Go or Zen (no API key needed) or stores a pasted API key
+- **Sandbox image:** builds the base image once (takes a few minutes)
 
-Run it again at any time: a step that is done is left alone. `spov init
---check` only reports, and exits 1 when something is missing.
+You can re-run `spov init` anytime — completed steps are skipped. `spov init --check` only checks and exits `1` if anything required is missing.
 
-**3. Launch a session** from a checkout of a repository on GitHub:
+### 3. Launch a session
+
+From any clean git checkout on GitHub:
 
 ```sh
 cd your-repo
 spov fly
 ```
 
-spov creates a sandbox, clones the repository at your current branch, waits
-for OpenCode, and hands your terminal to its TUI; the launch shows its
-progress and an estimated cost per hour. Work with the agent as you would
-locally. When you quit, its commits and uncommitted changes are copied into
-your checkout, and then the sandbox is terminated.
+spov creates a sandbox, clones your repo at your current branch, waits for OpenCode, and opens the TUI (showing launch progress and an estimated hourly sandbox cost along the way). When you quit, commits and uncommitted edits are synced back to your checkout and the sandbox is terminated.
 
-The checkout must be clean and on a branch to start (untracked files count):
-commit or stash first, or pass `--no-sync` to launch without syncing. From
-any other directory, `spov fly --repo owner/name` launches a repository's
-default branch instead.
+Your checkout must be clean and on a branch (untracked files count): commit or stash first, or pass `--no-sync` to skip syncing. From anywhere else, run `spov fly --repo owner/name` to start on a repo's default branch.
 
-### Setting up by hand
+<details>
+<summary>Manual setup (for scripting, GitHub Apps, or Forgejo / Gitea / GitLab)</summary>
 
-`spov init` runs these for you. Use them to script a setup, or for Forgejo,
-Gitea, GitLab or a GitHub App, which init does not set up.
+`spov init` runs the steps below automatically for GitHub via `gh`. Use manual commands to script setup or configure other forges and GitHub Apps.
 
-**Connect Modal**:
+**Connect Modal and build the base image:**
 
 ```sh
 uvx modal setup        # or: pipx run modal setup, or pip install modal && python3 -m modal setup
+spov serve image build # run once, and again when spov bumps its OpenCode pin
 ```
 
-This signs you in and writes `~/.modal.toml`; `MODAL_TOKEN_ID` and
-`MODAL_TOKEN_SECRET` work too. Then build the sandbox image once, which takes a
-few minutes and is needed again only when spov moves to a new OpenCode
-version:
+`modal setup` writes `~/.modal.toml` (`MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` work too).
 
-```sh
-spov serve image build
-```
-
-**Connect GitHub.** Create `~/.config/spov/config.yaml`:
+**Connect GitHub** in `~/.config/spov/config.yaml`:
 
 ```yaml
 platforms:
@@ -182,147 +128,111 @@ platforms:
     account: your-username
 ```
 
-and reuse `gh`'s login (`gh auth login` first if it is not signed in):
+Then link your `gh` login (`gh auth login` first if needed):
 
 ```sh
 spov credentials add github --from-gh
 ```
 
-A GitHub App is better still: it gives each session a token for just its own
-repositories ([credentials.md](docs/credentials.md#github)).
+A GitHub App is even better because each session gets a short-lived token scoped to only its repositories ([credentials.md](docs/credentials.md#github)).
 
-**Add a model.** Store an API key:
+**Add a model:** store an API key or sign in to OpenCode Go/Zen:
 
 ```sh
-spov credentials add ANTHROPIC_API_KEY    # or OPENROUTER_API_KEY, OPENAI_API_KEY, ...
+spov credentials add ANTHROPIC_API_KEY   # or OPENROUTER_API_KEY, OPENAI_API_KEY, ...
+# or:
+spov login opencode
 ```
 
-or sign in to OpenCode Go or Zen with `spov login opencode`.
+</details>
 
-### When something goes wrong
+### Troubleshooting
 
-- **Not sure what is missing**: `spov init --check` lists what a launch needs
-  and what this machine has.
-- **"image not published"**: the sandbox image is not built yet; run
-  `spov serve image build`.
-- **The agent cannot reach a model**: store a key (`spov init`, or `spov credentials add`). A key stored
-  while the local server runs is seen once it restarts, which it does after a
-  minute with nothing to do.
-- **An OpenCode version mismatch**: run the install command again.
-- **Anything else at launch**: the local server's log is
-  `~/.local/state/spov/server.log`, and `spov config show` prints the
-  configuration spov is using.
+- **Not sure what's missing?** Run `spov init --check`.
+- **"image not published":** Build the base image with `spov serve image build`.
+- **Agent can't reach a model:** Add a key via `spov init` or `spov credentials add`. If the local server is already running, it picks up new keys on restart (it exits automatically after 1 minute idle).
+- **OpenCode version mismatch:** Run `spov update` (or re-run the install script with `--with-opencode`).
+- **Anything else:** Check `~/.local/state/spov/server.log` and inspect your active config with `spov config show`.
 
 ## What you can do
 
-### Work with an agent
+### Interactive sessions
 
-| | |
+| Command | What it does |
 |---|---|
-| `spov fly` | Start a session, in this checkout or with `--repo owner/name` |
-| `spov fly --web` | The same, in OpenCode's web UI |
-| `spov ls` | Your sessions, with their state and age |
-| `spov attach <name>` | Join a running session again |
-| `spov stop <name>` | End one; `--sync` copies its work back first |
+| `spov fly` | Launch a session in this checkout (or with `--repo owner/name`) |
+| `spov fly --web` | Launch and open OpenCode's web UI in your browser |
+| `spov ls` | List your sessions with state and age |
+| `spov attach <name>` | Rejoin a running session |
+| `spov stop <name>` | Stop a session (`--sync` copies its work back first) |
 | `spov resume <name>` | Reopen a stopped session in a new sandbox |
 
-[Interactive sessions](docs/sessions.md) covers every flag, choosing
-repositories, resuming and scripting.
+See [Interactive sessions](docs/sessions.md) for all flags, repo selection, syncing, resuming, and `--json` output.
 
-### Hand off a task
+### Autonomous jobs
 
 ```sh
 spov jobs create --repo acme/app --check './app/scripts/check.sh' \
   "Fix the flaky retry test in internal/queue and open a pull request"
 ```
 
-A job runs until it delivers, and is judged on three gates: the check passes,
-the pull request or report exists, and the agent did something with no
-question left unanswered. You can follow it, steer it or take over at any
-point. Jobs need a server with a database, which the Compose file in
-[deploy/](deploy/README.md#compose) runs on your own machine; see
-[Autonomous jobs](docs/jobs.md).
+Jobs run unattended until they deliver a pull request, a report, or synced local changes, and spov checks three gates before marking them successful: your check passes, the deliverable exists, and the agent made progress with no unanswered questions. You can watch, steer, or take over anytime, or run recurring jobs on a cron schedule (`spov jobs schedule`).
 
-### Use the dashboard
+Jobs require a server with Postgres — the Compose file in [deploy/README.md](deploy/README.md#compose) runs one locally. See [Autonomous jobs](docs/jobs.md).
 
-A server with a database also serves a web dashboard, signed in to with
-GitHub, to start, watch and steer sessions and jobs, answer the agent's
-questions, and see what their sandboxes cost. See
-[The server and the dashboard](docs/server.md).
+### Web dashboard
+
+A server with Postgres also serves a web dashboard (with GitHub sign-in) for starting, watching, and steering sessions and jobs, managing schedules, answering agent questions, and tracking estimated sandbox costs. See [The server and the dashboard](docs/server.md).
 
 ## How it works
 
 ```text
 you ── spov (CLI or dashboard) ── spov serve ── Modal sandbox
-                                                 ├── OpenCode, your repositories in /workspace
-                                                 └── credential proxy, holding the tokens
+                                                 ├── OpenCode + your repos in /workspace
+                                                 └── credential proxy (holds all tokens)
 ```
 
-`spov serve` holds the credentials, creates the sandboxes and supervises the
-jobs; the CLI and the dashboard are its clients. On your own machine there is
-nothing to set up: the CLI starts a server for itself when it needs one. A
-team runs one server with Postgres for everyone, which also gives jobs and
-the dashboard ([deploy/README.md](deploy/README.md)).
+`spov serve` is the control plane: it manages credentials, creates sandboxes, and supervises jobs. Both the CLI and the web dashboard talk to it over HTTP. Locally, the CLI starts and stops `spov serve` automatically on demand. Teams run a single shared server backed by Postgres for multi-user access, jobs, schedules, and the dashboard ([deploy/README.md](deploy/README.md)).
 
-Each sandbox has a general-purpose toolchain (Python, Node, Bun, Go, build
-tools) and takes add-ons such as Rust, Java or Postgres. What is installed,
-how credentials are kept out of it, network access and cost are in
-[The sandbox](docs/sandbox.md). A
-[sandbox template](docs/sandbox.md#sandbox-templates) keeps a named set of
-those settings (network, registry credentials, variables, add-ons) to pick
-when you launch, from the dashboard or with `--template`.
+Every sandbox ships with a general-purpose toolchain (Python, Node, Bun, Go, build tools) and supports add-ons like Rust, Java, or Postgres. See [The sandbox](docs/sandbox.md) for installed tools, network rules, cost, and reusable [sandbox templates](docs/sandbox.md#sandbox-templates).
 
-## Configure it
+## Configuration
 
-spov reads `~/.config/spov/config.yaml`, then a project's `.spov.yaml`, then
-`SPOV_*` environment variables. A project file says what its repository
-needs:
+spov merges `~/.config/spov/config.yaml`, a project's `.spov.yaml`, and `SPOV_*` environment variables. Put repo-specific sandbox settings in `.spov.yaml`:
 
 ```yaml
 # .spov.yaml
 sandbox:
-  addons: [rust, postgres@16]    # beyond the default toolchain
+  addons: [rust, postgres@16]
   env:
     RUST_LOG: debug
 ```
 
-Commit it before your next `spov fly`, since a synced launch needs a clean
-checkout. `spov config show` prints the merged result and where each value
-came from. Secrets never live in these files; `spov credentials add` stores
-them.
-[configuration.md](docs/configuration.md) documents every key.
+Commit `.spov.yaml` before running `spov fly` (synced launches require a clean checkout). Run `spov config show` to inspect the merged config and where each value came from. Never put secrets in config files — store them with `spov credentials add`.
+
+See [Configuration reference](docs/configuration.md) for every key.
 
 ## Documentation
 
-The [documentation index](docs/README.md) lists every page by what you
-want to do.
+Browse the [documentation index](docs/README.md), or jump straight to a guide:
 
-- [Interactive sessions](docs/sessions.md): starting, syncing, resuming, and
-  `--json` output for scripts
-- [Autonomous jobs](docs/jobs.md): goals, checks, steering and how a job is
-  judged
-- [Credentials](docs/credentials.md): GitHub, Forgejo, Gitea and GitLab, model
-  providers, private registries
-- [The sandbox](docs/sandbox.md): toolchain, add-ons, environment variables,
-  security, network, sandbox templates, cost
-- [The server and the dashboard](docs/server.md): local or hosted, signing in,
-  the web dashboard
-- [Configuration reference](docs/configuration.md): every key
-- Reference: [forges](docs/forges.md), [GitHub access](docs/github-access.md),
-  [local history](docs/local-history.md), [metrics](docs/metrics.md),
-  [the HTTP API](docs/api/openapi.yaml)
-- Running a server: [deploy/README.md](deploy/README.md), and what to decide
-  before you share one: [Running a shared server safely](docs/security.md)
-- Reporting a vulnerability: [SECURITY.md](SECURITY.md)
+- [Interactive sessions](docs/sessions.md) — launching, syncing, resuming, and scripting with `--json`
+- [Autonomous jobs](docs/jobs.md) — goals, checks, steering, sync jobs, schedules, and verdicts
+- [Credentials](docs/credentials.md) — GitHub, Forgejo, Gitea, GitLab, model providers, and routed credentials
+- [The sandbox](docs/sandbox.md) — toolchain, add-ons, env vars, security, network access, templates, and cost
+- [OpenCode plugins](docs/plugins.md) — adding OpenCode 2 plugins via config, templates, or a repo's `opencode.json`
+- [The server and the dashboard](docs/server.md) — local vs. hosted mode, login, allowlist, service accounts, and rate limits
+- [Configuration reference](docs/configuration.md) — every config key and env var
+- **Reference:** [Forges](docs/forges.md) · [GitHub access](docs/github-access.md) · [Local history](docs/local-history.md) · [Metrics](docs/metrics.md) · [HTTP API (OpenAPI)](docs/api/openapi.yaml)
+- **Self-hosting:** [Deploying spov](deploy/README.md) · [Running a shared server safely](docs/security.md)
+- **Security:** [Reporting a vulnerability](SECURITY.md)
 
 ## Contributing
 
 <!-- Building from source lives in docs/development.md. @decision(DL-099) -->
 
-Building from source, the checks and the integration tests are in
-[docs/development.md](docs/development.md). [`AGENTS.md`](AGENTS.md) maps the
-codebase.
+See [docs/development.md](docs/development.md) for building from source, running checks, and integration tests. [`AGENTS.md`](AGENTS.md) maps the codebase.
 
-## Licence
+## License
 
 MIT. See [`LICENSE`](LICENSE).

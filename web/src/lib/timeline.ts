@@ -217,6 +217,34 @@ const NoteMarkers = new Set<string>([
 ]);
 
 /**
+ * DividerMarkers are spov's markers of a normal turn in a session's
+ * life, drawn as a quiet rule across the column with a short label (a
+ * resume), never as a seam: a seam is where the record may be broken.
+ *
+ * @decision(DL-227)
+ */
+const DividerMarkers = new Set<string>(["spov.session.resumed"]);
+
+/**
+ * ResumedFromTranscript starts a resume marker's text when the session
+ * came back without its snapshot. The server writes the same words
+ * (TestTheResumeMarkerMatchesTheBrowser).
+ *
+ * @decision(DL-227)
+ */
+export const ResumedFromTranscript = "resumed from its transcript";
+
+/**
+ * dividerLabel is a divider's short label: "Resumed", and "fresh clone"
+ * when the workspace did not come back from a snapshot.
+ *
+ * @decision(DL-227)
+ */
+export function dividerLabel(entry: EventEntry): string {
+  return entry.text?.startsWith(ResumedFromTranscript) ? "Resumed · fresh clone" : "Resumed";
+}
+
+/**
  * SeamTextLimit bounds how much of a seam's text is drawn, in
  * characters. A seam is normally one short sentence but `spov.job.evidence`
  * carries the plugin's whole evidence file, which must not print as
@@ -295,15 +323,22 @@ export interface Opening {
 }
 
 /**
- * openingAsk is what an empty transcript says while its session is new.
- * Starting: the sandbox is booting and there is no composer yet. Live
- * (the composer is drawn for the main conversation): a question for a
- * person's own session, a quiet line for a job's, whose goal is already
- * on its way. Null once anything is on screen, or for any other state.
+ * openingAsk is what a transcript says while its session is new or coming
+ * back. Starting: the sandbox is booting and there is no composer yet;
+ * with entries already on screen it is a resume, and says so under them.
+ * Live (the composer is drawn for the main conversation): a question for a
+ * person's own session, a quiet line for a job's, whose goal is already on
+ * its way. Null once anything is on screen while live, or for any other
+ * state.
  *
- * @decision(DL-154)
+ * @decision(DL-154) @decision(DL-226)
  */
 export function openingAsk(entries: number, phase: "starting" | "live" | "other", job: boolean): Opening | null {
+  if (phase === "starting" && entries > 0) {
+    return job
+      ? { ask: "Resuming the job's sandbox", hint: "The agent carries on once it is up.", busy: true }
+      : { ask: "Resuming the session", hint: "The message box appears once the agent is ready.", busy: true };
+  }
   if (entries > 0) return null;
   switch (phase) {
     case "starting":
@@ -1203,6 +1238,7 @@ export type Block =
   | { kind: "message"; key: string; entry: MessageEntry }
   | { kind: "seam"; key: string; entry: EventEntry }
   | { kind: "note"; key: string; entry: EventEntry }
+  | { kind: "divider"; key: string; entry: EventEntry }
   | { kind: "ask"; key: string; entry: EventEntry & { ask: Ask } }
   | { kind: "subagent"; key: string; entry: SubagentEntry }
   | { kind: "events"; key: string; events: EventEntry[] };
@@ -1246,8 +1282,8 @@ export function blocksOf(entries: Entry[]): Block[] {
       continue;
     }
     if (entry.seam) {
-      // @decision(DL-058)
-      const kind = NoteMarkers.has(entry.name) ? "note" : "seam";
+      // @decision(DL-058) @decision(DL-227)
+      const kind = DividerMarkers.has(entry.name) ? "divider" : NoteMarkers.has(entry.name) ? "note" : "seam";
       out.push({ kind, key: entry.key, entry });
       continue;
     }

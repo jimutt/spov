@@ -1,69 +1,38 @@
 # The sandbox
 
-Each session and job runs in a [Modal](https://modal.com) sandbox of its own:
-a container with your repositories cloned under `/workspace`, OpenCode running
-in it, and a credential proxy beside it. This guide covers what is installed,
-how to add to it, how credentials are kept out of it, and what it costs.
+Every session and job runs in its own isolated [Modal](https://modal.com) container with your repositories under `/workspace`, OpenCode running inside, and a credential proxy container beside it.
 
 ## What is installed
 
-Each sandbox has `git`, `ripgrep`, the pinned `opencode`, and the forge CLIs:
-`tea` for Forgejo and Gitea, `gh` for GitHub and `glab` for GitLab. They are
-set up for the credential spov cloned with, but hold a placeholder rather than
-the token (below).
+Every sandbox runs Debian 13 (trixie) with:
 
-It also has a general-purpose toolchain on Debian 13: build tools, Python with
-`uv`, Node LTS with corepack (pnpm, yarn), Bun and Go, at pinned versions,
-plus `jq`, `sqlite3`, `fd`, `zip` and `openssh-client`. A repository's own
-version files win inside it: `.nvmrc`, `.python-version`, `.tool-versions` and
-`mise.toml` through [mise](https://mise.jdx.dev), and `go.mod` through Go. A
-version that is not installed is downloaded on first use, which needs egress.
-The generated `/workspace/AGENTS.md` tells the agent what is installed.
+- **Core tools:** `git`, `ripgrep`, pinned `opencode`, and the forge CLIs — `gh` (GitHub), `tea` (Forgejo/Gitea), and `glab` (GitLab) — preconfigured with placeholders so traffic flows through the credential proxy.
+- **Default toolchain (pinned):** build tools (`build-essential`, `pkg-config`), Python + `uv`, Node LTS + corepack (`pnpm`, `yarn`), Bun, Go, plus `jq`, `sqlite3`, `fd`, `zip`, `unzip`, and `openssh-client`.
+- **Automatic version files:** A repo's `.nvmrc`, `.python-version`, `.tool-versions`, and `mise.toml` are respected via [mise](https://mise.jdx.dev), and `go.mod` via Go. Missing versions download on first use (requires egress).
 
-Docker is not available inside a sandbox.
+spov writes `/workspace/AGENTS.md` so the agent knows what is installed. Docker is not available inside a sandbox.
 
 ## Add-ons
 
-More can be added per project with `sandbox.addons`, a list of `name` or
-`name@version`:
+Add extra languages, databases, or system packages in your user config or a project's `.spov.yaml`:
 
 ```yaml
 sandbox:
   addons: [rust, postgres@16, node@22]
-  apt: [libvips-dev]          # extra Debian packages
+  apt: [libvips-dev]
 ```
 
-- The add-ons are `dotnet`, `java`, `php`, `playwright`, `postgres`, `redis`,
-  `ruby` and `rust`. A bare name gets spov's tested version; a partial
-  version such as `java@21` follows new releases: the server looks up the
-  newest match and boots the image built for it, and while a new patch
-  builds, sessions keep using the last build.
-- Postgres, PHP and Redis come from their upstream repositories and take any
-  version they publish: `postgres@14`, `php@8.1`, `redis@7.2` or
-  `redis@7.2.16`. Postgres and Redis are started when the sandbox boots.
-- The same list pins a default language into the image, such as `node@22`,
-  `python@3.12`, `go@1.24`, `bun@1.3` or `uv@0.9`, so it is not downloaded in
-  every session; a repository's own version file still wins.
+- **Curated add-ons:** `dotnet`, `java`, `php`, `playwright`, `postgres`, `redis`, `ruby`, and `rust`. A bare name installs spov's tested default; a partial version like `java@21` resolves to the newest matching release automatically (rebuilding new patches in the background while sessions keep booting the previous build).
+- **Services:** `postgres`, `php`, and `redis` install from upstream apt repos and accept any published version (`postgres@14`, `php@8.1`, `redis@7.2`). Postgres and Redis start automatically when the sandbox boots.
+- **Pinning default languages:** Include `node@22`, `python@3.12`, `go@1.24`, `bun@1.3`, or `uv@0.9` to bake that version into the image instead of downloading it every session (repo version files still take precedence).
 
-Add-ons or `apt` packages make the session's image a variant of the base,
-which the server builds on its first launch (seconds to a few minutes, once)
-unless `modal.build_on_demand` is false, in which case
-`spov serve image build --addons ... --apt ...` builds it. The server deletes
-images nobody has used for a while. Versions and defaults are in
-[configuration.md](configuration.md#add-ons).
+Adding any add-on or extra `apt` package creates an image variant built on first launch (seconds to a few minutes, once) unless `modal.build_on_demand` is `false` (in which case prebuild with `spov serve image build --addons ... --apt ...`). Unused variants are automatically pruned over time. See [configuration.md](configuration.md#add-ons) for versions and defaults.
 
-A shared (hosted) server limits how much one person can build; a local server
-does not, since it has one user on their own Modal account. Each person has one image build
-running at a time: a second launch of theirs waits for the first build to end.
-A request may start at most five new images in any 24 hours, failed builds
-included, and a launch past that is refused with a 429 that says when the next
-one is allowed. Booting an image that already exists, whoever built it, never
-counts and never waits, and neither does an operator's `spov serve image build`.
+**Build limits on hosted servers:** Hosted servers limit each user to **1 concurrent build** (a second launch waits) and **5 new variants per 24 hours** (failed builds count; exceeding returns `429` with the reset time). Booting an already-built variant or running `spov serve image build` never counts or waits. Local servers have no build limits.
 
 ## Environment variables
 
-Ordinary settings go in `sandbox.env`, in your user file or a project's
-`.spov.yaml`, or on one launch with `--env KEY=VALUE`:
+Pass non-secret environment variables via `sandbox.env` (in `~/.config/spov/config.yaml` or `.spov.yaml`) or `--env KEY=VALUE` on `spov fly` and `spov jobs create`:
 
 ```yaml
 sandbox:
@@ -72,124 +41,77 @@ sandbox:
     OPENCODE_LOG_LEVEL: info
 ```
 
-The two files merge by name, and `--env` on `spov fly` or `spov jobs create`
-sets one more over them. Quote a value YAML would read as a number or `true`.
-They reach every process in the sandbox, sessions and jobs alike, and are not
-secret: spov stores them with the session and shows them on its page. A token
-or a key goes in a [routed credential](credentials.md#private-registries-and-other-services)
-instead. Names spov relies on, such as `PATH`, `GITHUB_TOKEN` or
-`OPENCODE_CONFIG`, are refused;
-[configuration.md](configuration.md#environment-variables-in-the-sandbox)
-lists them.
+- User and project `sandbox.env` maps merge by key, and `--env` overrides both.
+- Always quote values that YAML would coerce (`"true"`, `"1.10"`, `"0755"`).
+- Variables are **not secret** — they are stored in plain text and shown on the session page. Use a [routed credential](credentials.md#private-registries-and-other-services) for tokens or API keys.
+- Protected variable names (such as `PATH`, `GITHUB_TOKEN`, or `OPENCODE_CONFIG`) are rejected. See [configuration.md](configuration.md#environment-variables-in-the-sandbox) for the full list.
 
 ## Credentials stay outside the sandbox
 
-Forge tokens and model provider keys do not enter the sandbox's main
-container, where the agent, its shell and the CLIs run. A credential proxy
-runs beside it in a sidecar container and holds them, and adds each only to
-the requests it allows: git on the session's repositories, and a fixed set of
-REST calls on them, with the merge endpoints, repository settings and similar
-refused for a stored token. So the clone URL and `git remote -v` show no
-token, and the agent cannot read one. [forges.md](forges.md) lists what the
-proxy allows.
+Forge tokens, model API keys, and routed credentials never enter the main sandbox container where the agent and its shell run. Instead, a **credential proxy** runs in a separate sidecar container and injects credentials only into allowed requests:
 
-**The agent can still use the credentials it is given.** It needs the git
-token to push, and it has a shell. What limits a prompt-injected agent is the
-credential's scope and the proxy's rules, not the sandbox. That is why a
-GitHub App token is narrowed per session, why a Forgejo token should be
-created for specific repositories, and why you should protect your default
-branch on the forge: a push reaches every branch the forge itself does not
-protect. A job's agent also runs under a permission allowlist and is steered
-away from the credential files, but that is a guardrail, not a boundary.
+- Git operations on the session's repositories
+- Allowed REST API calls (blocking merge endpoints, repo settings, keys/secrets, and deletion on stored tokens)
+- Model provider and configured routed-credential hosts
 
-The proxy is part of every release. A `spov` built from source without it
-puts the tokens in the sandbox, where the agent can read them, and warns; a
-hosted server refuses to start without it unless `SPOV_TOKENS_IN_SANDBOX=1`.
-See [development.md](development.md#building-from-source).
+Inside the sandbox, `git remote -v` and config files show placeholders, never real tokens, and the proxy scrubs credentials from HTTP responses. See [forges.md](forges.md) for exact endpoint rules.
+
+**What this means for security:** The agent cannot steal your raw tokens, *but it can still use the access those tokens grant* (for instance, pushing to unprotected branches). Always protect your default branch on the forge, use a GitHub App or narrowly scoped tokens where possible, and remember that a job's permission allowlist is a guardrail, not a security boundary.
+
+Every official release embeds the credential proxy. Source builds made without `scripts/build-proxy.sh` fall back to placing tokens inside the sandbox locally (with a warning) and refuse to start in hosted mode unless `SPOV_TOKENS_IN_SANDBOX=1`. See [development.md](development.md#building-from-source).
 
 ## Network access
 
-Sandboxes can reach the open internet unless `sandbox.egress` narrows it:
+Sandboxes have open internet access by default unless `sandbox.egress` restricts it:
 
-| `egress` | What the sandbox can reach |
+| Preset | Allowed outbound traffic |
 |---|---|
-| `open` (default, for jobs too) | Anywhere |
-| `install` | Everything `agent` allows, plus the package registries and toolchain downloads a first-use install needs |
-| `agent` | GitHub and the session's other forges; Anthropic, OpenAI, Gemini, OpenRouter and OpenCode's APIs; OpenCode's web search (`mcp.exa.ai`) |
+| `open` (default) | Anywhere (for both sessions and jobs) |
+| `install` | Everything in `agent`, plus package registries and toolchain downloads |
+| `agent` | GitHub and the session's forges; Anthropic, OpenAI, Gemini, OpenRouter, and OpenCode APIs; OpenCode web search (`mcp.exa.ai`) |
 
-`install` and `agent` allow TLS only, so a plain-HTTP registry or `git://`
-fails. Another model provider (Groq, xAI, DeepSeek, Mistral) needs its API host
-in `sandbox.egress_extra_domains`. `sandbox.egress_extra_domains` adds hosts to either (not to `open`), and
-a routed credential's hosts are added for it. A session with [`sandbox.plugins`](plugins.md) also reaches
-`registry.npmjs.org` under `agent`, where OpenCode installs them from.
+- `install` and `agent` allow TLS (HTTPS) only — plain HTTP registries and `git://` fail.
+- Add extra hosts to `install` or `agent` via `sandbox.egress_extra_domains` (not valid with `open`) — for example, for other model providers like Groq, xAI, DeepSeek, or Mistral.
+- Routed credential hosts are allowed automatically, and sessions with `sandbox.plugins` automatically get `registry.npmjs.org` under `agent`.
 
 ## Sandbox templates
 
-A **sandbox template** is a named set of the settings above that you keep on
-the server and pick when you launch. It is how a launch from the browser gets
-anything but the defaults, and how you keep one project's credentials out of
-another's sandboxes.
+A **sandbox template** is a saved, named bundle of sandbox settings stored on the server. Templates let browser launches use non-default settings and help keep project-specific credentials isolated from other sessions.
 
-A template can set any of:
+A template can define any combination of:
 
-| Setting | What it does |
+| Setting | Behavior |
 |---|---|
-| Egress | The preset, and extra domains for `install` or `agent` |
-| Routed credentials | Exactly the ones it lists, or none. This is the only way besides `--credentials` to attach one you stored with `--attach asked` |
-| Variables | Environment variables, merged by name under the launch's own |
-| Add-ons and apt packages | The image's add-ons, in place of the server's defaults |
-| Git access | `repos` or `all`, as a preference: where `all` is not allowed it falls back to `repos` and says so |
-| OpenCode plugins | [Plugins](plugins.md) for an interactive session, in place of `sandbox.plugins`; a job takes none |
+| Egress | Preset plus extra domains (for `install` or `agent`) |
+| Routed credentials | Exact list of credentials to attach (or none) — the only way besides `--credentials` to attach `asked` credentials |
+| Variables | Environment variables, merged under launch-time `--env` flags |
+| Add-ons & `apt` | Image add-ons and packages, replacing server defaults |
+| Git access | `repos` or `all` as a preference (falls back to `repos` with a note if `all` is not permitted) |
+| OpenCode plugins | [Plugins](plugins.md) for interactive sessions, replacing `sandbox.plugins` (ignored for jobs) |
 
-A setting a template leaves out stays as it would be without the template. A
-template holds no secret, no repository and no model.
+Unset fields keep their normal defaults. Templates never store secrets, repositories, or models, and they are personal to your account (though they can reference organization routed credentials).
 
-Make and change templates in the web app, under Settings → Templates.
-Both launch forms have a Template choice, which is None unless you pick one.
-From the CLI:
+Manage templates in the dashboard under **Settings → Templates**, pick one in either launch form (defaults to None), or use the CLI:
 
 ```sh
-spov templates                       # list them
-spov templates show acme             # what one sets
-spov fly --template acme             # launch from one
+spov templates                       # list your templates
+spov templates show acme             # inspect a template
+spov fly --template acme             # launch a session from it
 spov jobs create "..." --template acme
 spov templates remove acme
 ```
 
-A launch's own flags win over the template (`--env`, `--git-access`,
-`--credentials`, `--no-credentials`). Your config files' values for the same
-settings are not used for that launch; see
-[Configuration](configuration.md#a-project-file-cannot-name-a-sandbox-template).
-`sandbox.template` in your user file names a template for every `spov fly`,
-and `--no-template` launches without it.
-
-A session records the settings it was given. Changing or removing a template
-later changes no session, and a resumed session keeps what it had. If a
-template lists a routed credential you no longer hold, a launch from it is
-refused until you store the credential again or change the template.
-
-Templates are your own: there are no shared ones, and an organisation's routed
-credentials can be named in yours.
+- CLI flags (`--env`, `--git-access`, `--credentials`, `--no-credentials`, `--plugin`) override the template; config-file values for settings a template covers are skipped for that launch ([configuration.md](configuration.md#a-project-file-cannot-name-a-sandbox-template)).
+- Set `sandbox.template` (or `sandbox.job_template`) in your user config to apply a template by default, and pass `--no-template` to bypass it.
+- Sessions snapshot their resolved settings at launch, so editing or deleting a template never affects existing or resumed sessions. Launching a template that references a removed routed credential fails until you restore the credential or update the template.
 
 ## Cost
 
-A Modal sandbox bills for its whole wall-clock life, not for the work it does.
-spov therefore:
+Modal bills a sandbox for its entire wall-clock lifetime, whether idle or busy. To prevent surprise bills, spov:
 
-- terminates a session's sandbox when the TUI exits, unless you pass
-  `--keep`;
-- ends a job's sandbox when the job finishes, and bounds its unattended time;
-- caps `timeout` at 12 hours and defaults it to 4;
-- stops an interactive session that goes without activity for its idle
-  timeout (30 minutes by default). A message or answer you send, the agent's
-  work, and an attached TUI or `--web` browser all count, since the CLI tells
-  spov someone is reading. A dashboard tab left open on the session does not.
-  The stop is the ordinary one, so the session can be resumed (from its
-  snapshot where it keeps one), and its transcript says why it stopped. A job
-  is not idled out: its idle timeout equals its sandbox timeout, so it ends
-  when it delivers, reaches its time limit or is cancelled;
-- shows each sandbox's age in `spov ls`, and an estimated cost at launch and
-  in the dashboard.
+- **Terminates on exit:** Quitting the TUI terminates the sandbox unless you pass `--keep`.
+- **Auto-stops idle sessions:** Interactive sessions with no activity for `idle_timeout` (**30 minutes** default) are stopped cleanly and can be resumed (from snapshot when enabled). Messages, agent work, and an attached TUI or `--web` session count as activity; an open dashboard tab does not. Jobs never idle out — they end on completion, wall-clock limit, or cancellation.
+- **Caps lifetimes:** Interactive `timeout` defaults to **4 hours** and caps at **12 hours**. Jobs end when delivered and enforce their own wall-clock budget.
+- **Shows estimates:** Displays sandbox age in `spov ls` and estimated sandbox cost at launch and in the dashboard.
 
-If a launch fails partway, spov terminates whatever it created. If that fails
-too, it says so and tells you how to stop the sandbox by hand.
+If a launch fails midway, spov automatically terminates any partially created sandbox (or tells you how to clean it up manually if termination fails).

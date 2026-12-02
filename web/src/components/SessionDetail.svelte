@@ -49,6 +49,7 @@
     noteText,
     pendingAskIds,
     seamText,
+    dividerLabel,
     childIds,
     renamesMain,
     shownWarnings,
@@ -1308,6 +1309,32 @@
               <div class={details(block.key)} data-testid="message-details">
                 {speaker(block.entry.role)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}
               </div>
+            </div>
+          {:else if block.kind === 'divider'}
+            <!-- A normal turn in the session's life (a resume): a quiet
+                 rule with a short label, like a time divider; its whole
+                 sentence on hover, focus or a tap. @decision(DL-227) -->
+            <div class="group relative {row} my-6" data-testid="session-divider">
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-xs text-faint tabular-nums focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
+                aria-expanded={revealed.has(block.key)}
+                onclick={() => toggleDetails(block.key)}
+              >
+                <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
+                <span
+                  >{dividerLabel(block.entry)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}</span
+                >
+                <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
+              </button>
+              <!-- Over what follows rather than holding a line of its own,
+                   so the folded divider is one rule tall. -->
+              <p
+                class="{details(block.key)} pointer-events-none absolute inset-x-0 top-full z-10 m-0 bg-paper py-1 text-center"
+                data-testid="session-divider-text"
+              >
+                {sentence(seamText(block.entry))}.
+              </p>
             </div>
           {:else if block.kind === 'seam'}
             <!-- Where the recorder was not listening. Drawn across the
