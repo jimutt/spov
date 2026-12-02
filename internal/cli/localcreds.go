@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -272,6 +273,9 @@ func addLocalProvider(env *Env, name string, opts addOptions) error {
 	if err := validProviderVar(name); err != nil {
 		return err
 	}
+	if err := forwardedProviderVar(name); err != nil {
+		return err
+	}
 	if env.Credentials == nil {
 		return fmt.Errorf("no credential store configured")
 	}
@@ -307,7 +311,9 @@ func addLocalProvider(env *Env, name string, opts addOptions) error {
 }
 
 // validProviderVar keeps the credential key readable and rejects a name
-// that is obviously not an environment variable.
+// that is obviously not an environment variable. Whether spov uses it is
+// asked only of a local add (forwardedProviderVar): a hosted server
+// decides for itself, and any stored key can be removed.
 //
 // @decision(DL-008)
 func validProviderVar(name string) error {
@@ -321,9 +327,17 @@ func validProviderVar(name string) error {
 			return fmt.Errorf("%q is not an environment variable name; expected upper-case letters, digits and underscores", name)
 		}
 	}
-	// A name outside providerEnvVars is allowed: that list is what spov
-	// forwards from its own environment, not the set of keys a user may
-	// store.
+	return nil
+}
+
+// forwardedProviderVar refuses a variable spov never forwards to a
+// sandbox: stored, it would never be used.
+//
+// @decision(DL-223)
+func forwardedProviderVar(name string) error {
+	if !slices.Contains(providerEnvVars, name) {
+		return fmt.Errorf("%s is not used on this server; store one of: %s", name, strings.Join(providerEnvVars, ", "))
+	}
 	return nil
 }
 

@@ -41,6 +41,10 @@ type credentialsOutput struct {
 		//
 		// @decision(DL-008)
 		Enabled bool `json:"enabled"`
+		// Targets are the keys a credential can be stored under here.
+		//
+		// @decision(DL-222)
+		Targets []CredentialTarget `json:"targets"`
 	}
 }
 
@@ -107,6 +111,10 @@ func (s *Server) registerCredentials() {
 		if out.Body.Credentials == nil {
 			out.Body.Credentials = []CredentialView{}
 		}
+		out.Body.Targets = s.credentialTargets(ctx, p.OrgID, p.UserID, views)
+		if out.Body.Targets == nil {
+			out.Body.Targets = []CredentialTarget{}
+		}
 		return out, nil
 	})
 
@@ -125,6 +133,12 @@ func (s *Server) registerCredentials() {
 		}
 		if err := s.credentialsEnabled(); err != nil {
 			return nil, err
+		}
+		// A key no target names would be stored and never used.
+		//
+		// @decision(DL-223)
+		if targets := CredentialTargets(s.deps.CredentialPlatforms, false); !IsCredentialTarget(targets, platform) {
+			return nil, huma.Error422UnprocessableEntity(NotATargetError(platform, targets).Error())
 		}
 		// Verified before it is stored, so a token that cannot work is
 		// refused where the user can still fix it.

@@ -745,13 +745,6 @@ func (e *Env) dataDir() string {
 	return home + "/.local/share/spov"
 }
 
-func trimSlash(s string) string {
-	for len(s) > 0 && s[len(s)-1] == '/' {
-		s = s[:len(s)-1]
-	}
-	return s
-}
-
 // closeView tears down the launch view and releases anything it held
 // back, so warnings reach a terminal the user can actually read.
 //

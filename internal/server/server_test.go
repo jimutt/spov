@@ -20,6 +20,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/jimutt/spov/internal/auth"
+	"github.com/jimutt/spov/internal/config"
 	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/sandbox"
@@ -172,6 +173,10 @@ func newAPIFixtureWith(t *testing.T, adjust func(*Deps)) *apiFixture {
 		Defaults: Defaults{Image: "img", Port: 4096, Sandbox: store.SandboxConfig{CPU: 0.5, MemoryMiB: 2048, Timeout: time.Hour, IdleTimeout: 10 * time.Minute}, Egress: "open"},
 		User:     "tester",
 		Warn:     func(s string) { t.Log(s) },
+		// The forges a user may store a credential for.
+		//
+		// @decision(DL-223)
+		CredentialPlatforms: testCredentialPlatforms,
 		// See testStorePoll.
 		//
 		// @decision(DL-003)
@@ -773,4 +778,13 @@ func TestTheDocumentIsDeterministic(t *testing.T) {
 			t.Errorf("downgrade=%v: two dumps differ; the drift gate cannot hold", downgrade)
 		}
 	}
+}
+
+// testCredentialPlatforms are the API fixture's configured forges, so a
+// test may store a credential for each key it uses (DL-223).
+var testCredentialPlatforms = []config.Platform{
+	{Name: "github", Kind: config.KindGitHub},
+	{Name: "codefloe", Kind: config.KindForgejo, BaseURL: "https://codefloe.com"},
+	{Name: "gitlab", Kind: config.KindGitLab},
+	{Name: "corp-gitlab", Kind: config.KindGitLab, BaseURL: "https://gitlab.example.com"},
 }

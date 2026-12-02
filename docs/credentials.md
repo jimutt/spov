@@ -11,7 +11,7 @@ None of these secrets enter the sandbox where the agent runs. A credential proxy
 ## Where credentials are stored
 
 - **Local mode:** Stored in your OS keyring when available, or unencrypted in `~/.config/spov/credentials.json` (`0600`) with a one-time warning (common on WSL).
-- **Hosted mode:** Stored encrypted on the server per user (`SPOV_CREDENTIAL_KEY`) and used only for that user's sessions and jobs. Manage them in the dashboard under **Settings → Credentials**, or with the same CLI commands when pointed at the server.
+- **Hosted mode:** Stored encrypted on the server per user (`SPOV_CREDENTIAL_KEY`) and used only for that user's sessions and jobs. Manage them in the dashboard under **Settings → Credentials**, which lists every platform and provider the server can use and says when the organisation or the server already provides one, or with the same CLI commands when pointed at the server.
 
 ```sh
 spov credentials add <name>      # prompts without echo (git tokens are verified before saving)
@@ -19,7 +19,7 @@ spov credentials                 # list stored credentials
 spov credentials remove <name>   # remove one
 ```
 
-`<name>` is a platform name from your local config, a hosted platform key (`github`, `forgejo:<host>`, `gitea:<host>`, `gitlab:<host>`), or a model provider env var like `ANTHROPIC_API_KEY`. No command ever prints a stored secret back.
+`<name>` is a platform name from your local config, a hosted platform key (`github`, `forgejo:<host>`, `gitea:<host>`, `gitlab:<host>`), or a model provider env var like `ANTHROPIC_API_KEY`. Only a platform the server is configured with, or a provider variable spov passes to sandboxes, can be stored; anything else would never be used, so it is refused with the names that are. No command ever prints a stored secret back.
 
 Hosted deployments can also configure a shared organization credential for a platform. By default, launches use your personal credential first and fall back to the organization's (set `prefer: shared` on the platform in CLI config to flip that order). See [GitHub access](github-access.md).
 

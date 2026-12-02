@@ -4,6 +4,10 @@
 |----|-------|--------|-----------|------|
 | DL-227 | A resume is drawn as a quiet divider, not a seam | accepted | web | web, transcript, resume |
 | DL-226 | A resumed session says it is resuming under its transcript while its sandbox starts | accepted | web | session-page, resume |
+| DL-225 | The Credentials page stores a credential through a picker of its targets | accepted | web | credential-picker, credentials, settings |
+| DL-224 | A credential target says when the server already provides one | accepted | server | credential-picker, credentials |
+| DL-223 | A credential is stored only for a listed target | accepted | server | credential-picker, credentials |
+| DL-222 | The credentials listing names every target a credential can be stored for | accepted | server | credential-picker, credentials |
 | DL-221 | The interface explains only what a reader of similar tools would not know | accepted | web | web, design, copy |
 | DL-220 | The header names Sessions, Jobs, Schedules, Usage and Settings | accepted | web | web, navigation, schedules |
 | DL-219 | Settings is a set of sub-pages under a side navigation, Access tokens among them | accepted | web | web, settings, navigation |

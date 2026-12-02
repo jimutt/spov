@@ -360,6 +360,54 @@ components:
       required:
         - name
       type: object
+    CredentialTarget:
+      additionalProperties: false
+      properties:
+        checked:
+          description: Whether a store is verified against the platform first
+          type: boolean
+        forge:
+          description: The forge's kind, for a forge
+          enum:
+            - github
+            - forgejo
+            - gitea
+            - gitlab
+          type: string
+        host:
+          description: The forge's host, for a kind keyed per host
+          type: string
+        kind:
+          enum:
+            - forge
+            - provider
+          type: string
+        name:
+          description: "What a person reads: the configured platform's name, or the providers' names"
+          type: string
+        platform:
+          description: The key a store takes, as github, forgejo:codefloe.com or provider:OPENROUTER_API_KEY
+          type: string
+        provided_by:
+          description: Who already provides one, if anyone
+          enum:
+            - organisation
+            - server
+            - sign-in
+          type: string
+        stored:
+          description: Whether the caller holds one
+          type: boolean
+        variable:
+          description: The environment variable, for a provider
+          type: string
+      required:
+        - platform
+        - kind
+        - name
+        - checked
+        - stored
+      type: object
     CredentialView:
       additionalProperties: false
       properties:
@@ -412,9 +460,16 @@ components:
             - "null"
         enabled:
           type: boolean
+        targets:
+          items:
+            $ref: "#/components/schemas/CredentialTarget"
+          type:
+            - array
+            - "null"
       required:
         - credentials
         - enabled
+        - targets
       type: object
     DeliverableView:
       additionalProperties: false
