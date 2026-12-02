@@ -1,7 +1,8 @@
 # An Ingress for the nginx ingress controller. A sync-back streams up to
-# 1 GiB for up to 45 minutes, the live views hold their streams open, and
-# a synced launch sends a body of up to 24 MiB, so responses pass through
-# unbuffered, idle and total timeouts are long, and bodies may be 25 MiB
+# 1 GiB for up to 45 minutes, the live views hold their streams open, a
+# synced launch sends up to 24 MiB, and messages with images send up to
+# 28 MiB, so responses pass through unbuffered, idle and total timeouts
+# are long, and bodies allow 30 MiB
 # (deploy/README.md#long-responses-through-a-proxy). Set
 # server.trusted_proxies to the controller's pod network.
 #
@@ -14,7 +15,7 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    nginx.ingress.kubernetes.io/proxy-body-size: "30m"
 spec:
   ingressClassName: nginx
   tls:

@@ -2,6 +2,8 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-227 | A resume is drawn as a quiet divider, not a seam | accepted | web | web, transcript, resume |
+| DL-226 | A resumed session says it is resuming under its transcript while its sandbox starts | accepted | web | session-page, resume |
 | DL-225 | The Credentials page stores a credential through a picker of its targets | proposed | web | credential-picker, credentials, settings |
 | DL-224 | A credential target says when the server already provides one | accepted | server | credential-picker, credentials |
 | DL-223 | A credential is stored only for a listed target | accepted | server | credential-picker, credentials |

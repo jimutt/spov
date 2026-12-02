@@ -272,3 +272,22 @@ func TestTheNotRecordedWarningMatchesTheBrowser(t *testing.T) {
 			" in place of the question that opens it", want)
 	}
 }
+
+// The browser draws the resume marker as a divider by its name, and
+// labels a resume without a snapshot by the words its text starts with.
+//
+// @decision(DL-227)
+func TestTheResumeMarkerMatchesTheBrowser(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "timeline.ts"))
+	if err != nil {
+		t.Fatalf("reading the browser's copy: %v", err)
+	}
+	for _, want := range []string{
+		`export const ResumedFromTranscript = "` + resumedFromTranscript + `";`,
+		`"` + MarkerResumed + `"`,
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("web/src/lib/timeline.ts does not declare %s; a resume would be drawn as a broken record", want)
+		}
+	}
+}
