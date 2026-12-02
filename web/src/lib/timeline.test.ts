@@ -24,6 +24,8 @@ import {
   clipDetail,
   DetailLimit,
   openingAsk,
+  dividerLabel,
+  ResumedFromTranscript,
   stopNote,
   type Activity,
   type Block,
@@ -1862,5 +1864,27 @@ describe('a message that carried images', () => {
   test('a message with no text and no files is still dropped', () => {
     const t = buildTimeline([{ id: 'c1', messages: [{ id: 'msg_a', role: 'user', text: '', at: '2026-09-01T12:00:00Z' }] }], []);
     expect(mine(t)).toBeUndefined();
+  });
+});
+
+// A resume is a normal turn in a session's life: a quiet divider with a
+// short label, never a seam, which is where the record may be broken.
+//
+// @decision(DL-227)
+describe('a resume', () => {
+  test('is a divider, and a gap is still a seam', () => {
+    const blocks = blocksOf(
+      buildTimeline([], [
+        marker(1, 'spov.session.resumed', '2026-09-01T12:01:00Z', 'resumed from its snapshot: the workspace is as it was when it stopped (run 2)'),
+        marker(2, 'spov.recorder.gap', '2026-09-01T12:02:00Z', 'some events were not recorded'),
+      ]),
+    );
+    expect(blocks.map((b) => b.kind)).toEqual(['divider', 'seam']);
+  });
+
+  test('is labelled by whether the workspace came back', () => {
+    const entry = (text: string) => ({ text }) as EventEntry;
+    expect(dividerLabel(entry('resumed from its snapshot: the workspace is as it was when it stopped (run 2)'))).toBe('Resumed');
+    expect(dividerLabel(entry(`${ResumedFromTranscript}: the repositories are cloned fresh (run 3)`))).toBe('Resumed · fresh clone');
   });
 });

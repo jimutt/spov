@@ -1437,6 +1437,12 @@ describe("a resumed session whose sandbox is starting", () => {
     expect(ask?.textContent).toContain("Resuming the session");
     expect(ask?.querySelector(".animate-spin")).not.toBeNull();
     expect(page.box()).toBeNull();
+    // The resume itself is a quiet divider, its sentence behind a press.
+    // @decision(DL-227)
+    const divider = page.control("session-divider");
+    expect(divider?.querySelector("button")?.textContent).toContain("Resumed");
+    expect(page.control("session-divider-text")?.textContent).toContain("the workspace is as it was when it stopped");
+    expect(divider?.querySelector(".border-rust")).toBeNull();
     page.done();
   });
 });
