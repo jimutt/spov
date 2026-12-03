@@ -26,7 +26,7 @@
   import ConfirmAct from './ConfirmAct.svelte';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
-  import { danger, field, fieldMono, help, label, primary, secondary, sectionTitle } from './ui';
+  import { field, fieldMono, help, label, primary, secondary, sectionTitle } from './ui';
 
   // Every member sees the organisation's, which their sessions get too;
   // only an admin can change one. @decision(DL-074)
@@ -57,6 +57,8 @@
   let mode = $state<'add' | 'replace' | null>(null);
   let draft = $state(emptyRouteDraft());
   let saving = $state(false);
+  let removing = $state(false);
+  const busy = $derived(saving || removing);
   let note = $state('');
   let formEl = $state<HTMLFormElement | undefined>(undefined);
 
@@ -91,7 +93,7 @@
   }
 
   async function save() {
-    if (saving || !mode || problems.length > 0) return;
+    if (busy || !mode || problems.length > 0) return;
     const owner = draft.owner;
     const body = toRoutedBody(draft);
     saving = true;
@@ -117,8 +119,10 @@
     if (!confirmFirst) void save();
   }
 
+  // @decision(DL-230)
   async function removeOrg(name: string) {
-    if (!confirm(`Delete the organisation's routed credential ${name}? Every member's later sessions lose it.`)) return;
+    if (busy) return;
+    removing = true;
     failure = undefined;
     note = '';
     try {
@@ -127,11 +131,15 @@
       await orgRoutes.refresh();
     } catch (err) {
       failure = err;
+    } finally {
+      removing = false;
     }
   }
 
+  // @decision(DL-230)
   async function remove(name: string) {
-    if (!confirm(`Delete the routed credential ${name}?`)) return;
+    if (busy) return;
+    removing = true;
     failure = undefined;
     note = '';
     try {
@@ -140,6 +148,8 @@
       await routes.refresh();
     } catch (err) {
       failure = err;
+    } finally {
+      removing = false;
     }
   }
 </script>
@@ -175,22 +185,31 @@
           {#if rc.missing}
             <span class="text-md text-rust">its secret is missing: replace it</span>
           {/if}
-          <span class="ml-auto flex gap-2">
+          <div class="ml-auto flex flex-wrap items-start gap-2">
             <button
               type="button"
               class={secondary}
-              disabled={saving}
+              disabled={busy}
               onclick={() => open('replace', { route: rc.route, owner: 'me' })}>Replace</button
             >
-            <button type="button" class={danger} onclick={() => remove(rc.route.name)}>Delete</button>
-          </span>
+            <!-- @decision(DL-230) -->
+            <ConfirmAct
+              label="Delete"
+              question={`Delete the routed credential ${rc.route.name}?`}
+              yes="Delete"
+              disabled={busy}
+              name={`Delete ${rc.route.name}`}
+              run={() => remove(rc.route.name)}
+              testid={`routed-delete-${rc.route.name}`}
+            />
+          </div>
         </div>
       {/each}
     </div>
   {/if}
 
   {#if mode === null}
-    <button type="button" class="{secondary} mb-8" data-testid="routed-add" onclick={() => open('add')}
+    <button type="button" class="{secondary} mb-8" data-testid="routed-add" disabled={busy} onclick={() => open('add')}
       >Add credential</button
     >
   {:else}
@@ -382,15 +401,16 @@
             question="Replace {draft.name}? Every member's later sessions get the new route and secret."
             yes="Replace it"
             no="Not yet"
+            disabled={busy}
             run={save}
             testid="routed-org-replace"
           />
         {:else}
-          <button type="submit" class={primary} disabled={saving || problems.length > 0 || confirmFirst}
+          <button type="submit" class={primary} disabled={busy || problems.length > 0 || confirmFirst}
             >{saving ? 'Storing…' : mode === 'replace' ? 'Replace' : 'Store'}</button
           >
         {/if}
-        <button type="button" class={secondary} disabled={saving} onclick={close}>Cancel</button>
+        <button type="button" class={secondary} disabled={busy} onclick={close}>Cancel</button>
       </div>
     </form>
   {/if}
@@ -411,18 +431,27 @@
           {routedCredentialLine(rc.route)}{rc.route.attach === 'asked' ? ', only when a launch asks' : ''}
         </span>
         {#if admin}
-          <span class="ml-auto flex gap-2">
+          <div class="ml-auto flex flex-wrap items-start gap-2">
             <!-- Only where the personal form can be drawn. -->
             {#if routes.data}
               <button
                 type="button"
                 class={secondary}
-                disabled={saving}
+                disabled={busy}
                 onclick={() => open('replace', { route: rc.route, owner: 'org' })}>Replace</button
               >
             {/if}
-            <button type="button" class={danger} onclick={() => removeOrg(rc.route.name)}>Delete</button>
-          </span>
+            <!-- @decision(DL-230) -->
+            <ConfirmAct
+              label="Delete"
+              question={`Delete the organisation's routed credential ${rc.route.name}? Every member's later sessions lose it.`}
+              yes="Delete"
+              disabled={busy}
+              name={`Delete ${rc.route.name}`}
+              run={() => removeOrg(rc.route.name)}
+              testid={`routed-org-delete-${rc.route.name}`}
+            />
+          </div>
         {/if}
       </div>
     {/each}

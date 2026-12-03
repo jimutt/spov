@@ -31,6 +31,7 @@
 
   let groups = $state<ModelGroup[]>([]);
   let loaded = false;
+  let loading = $state(false);
   let chosen = $state('');
   let mode = $state('');
   let switching = $state(false);
@@ -51,16 +52,19 @@
   });
 
   async function load() {
-    // @decision(DL-161)
+    // @decision(DL-161) @decision(DL-231)
     if (!variants?.read) onStale?.();
     if (loaded) return;
     loaded = true;
+    loading = true;
     try {
       const body = await unwrap(await api.GET('/api/v1/models'));
       groups = modelGroups(body?.providers);
     } catch (err) {
       loaded = false;
       failure = err;
+    } finally {
+      loading = false;
     }
   }
 
@@ -100,6 +104,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="w-full max-w-[22rem] min-w-[14rem]" onfocusin={load} onpointerdown={load} data-testid="model-switch">
+  <!-- @decision(DL-231) -->
   <ModelPicker
     id="composer-model"
     bind:value={chosen}
@@ -109,6 +114,8 @@
     onchange={picked}
     allowCustom={false}
     showDefault={false}
+    placement="up"
+    {loading}
   />
   {#if switching}<p class="m-0 mt-1 text-sm text-soft">Switching…</p>{/if}
   {#if failure}<div class="mt-2"><Problem error={failure} what="switching the model" /></div>{/if}

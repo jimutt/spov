@@ -208,4 +208,17 @@ describe("the reasoning choice", () => {
     expect(c.stale).toHaveBeenCalledTimes(2);
     c.done();
   });
+
+  // @decision(DL-231)
+  it("opens the model picker upward", async () => {
+    const c = await draw("anthropic/claude-opus-5");
+    c.open();
+    await settle();
+    const trigger = document.querySelector('[data-testid="model-picker-value"]') as HTMLButtonElement;
+    trigger.click();
+    flushSync();
+    const list = document.querySelector('[data-testid="model-picker-list"]') as HTMLElement;
+    expect(list.dataset.placement).toBe("up");
+    c.done();
+  });
 });

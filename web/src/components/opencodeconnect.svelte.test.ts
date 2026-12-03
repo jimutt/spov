@@ -125,7 +125,7 @@ describe("connecting OpenCode from Settings", () => {
     stub.server.next = { state: "connected" };
     await tick();
     expect(page.target.querySelector("[data-testid=opencode-code]")).toBeNull();
-    expect(page.text()).toContain("Connected to OpenCode (organization org_1).");
+    expect(page.text()).toContain("Connected to OpenCode (organisation org_1).");
     expect(page.text()).toContain("Sessions can now use the opencode-go/ and opencode/ models.");
     expect(page.onChanged).toHaveBeenCalledOnce();
     // Connected: nothing to connect, something to disconnect.
@@ -167,35 +167,38 @@ describe("connecting OpenCode from Settings", () => {
 });
 
 describe("a stored sign-in", () => {
+  // @decision(DL-230)
   it("asks for a reconnect when OpenCode refused it, and can be forgotten", async () => {
     stub.server.connection = { enabled: true, connected: false, needs_reconnect: true };
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const page = render();
     await settle();
     expect(page.text()).toContain("OpenCode refused the stored sign-in");
     expect(page.button("Connect OpenCode")).toBeDefined();
 
-    page.button("Disconnect")!.click();
+    page.target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect"]')!.click();
     await settle();
-    expect(confirm).toHaveBeenCalledOnce();
+    expect(page.text()).toContain("Forget your OpenCode sign-in?");
+    expect(stub.server.deletes).toBe(0);
+    page.target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect-yes"]')!.click();
+    await settle();
     expect(stub.server.deletes).toBe(1);
     expect(page.text()).toContain("Not connected.");
     expect(page.button("Disconnect")).toBeUndefined();
     expect(page.onChanged).toHaveBeenCalledOnce();
-    confirm.mockRestore();
     page.done();
   });
 
+  // @decision(DL-230)
   it("is left alone when the confirmation is declined", async () => {
     stub.server.connection = { enabled: true, connected: true };
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const page = render();
     await settle();
-    page.button("Disconnect")!.click();
+    page.target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect"]')!.click();
+    await settle();
+    page.target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect-keep"]')!.click();
     await settle();
     expect(stub.server.deletes).toBe(0);
     expect(page.text()).toContain("Connected to OpenCode.");
-    confirm.mockRestore();
     page.done();
   });
 

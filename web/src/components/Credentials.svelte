@@ -23,21 +23,28 @@
     targetLabel,
     targetNotes,
   } from '../lib/settings';
+  import ConfirmAct from './ConfirmAct.svelte';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
-  import { danger, field, fieldMono, label, more, moreSummary, primary, sectionTitle } from './ui';
+  import { field, fieldMono, label, more, moreSummary, primary, sectionTitle } from './ui';
 
-  // onChanged fires whenever the stored set moves, for a page that
-  // shows the model list beside this section: storing a provider's key
-  // does not change a `have_key` answer already on screen. The settings
-  // pages draw the two apart (DL-219), so each reads the list afresh.
+  // onChanged fires whenever the stored set moves; refreshKey asks this
+  // section to re-read its targets when the sibling OpenCode sign-in
+  // changes on the same page.
   //
-  // @decision(DL-062)
-  let { onChanged }: { onChanged?: () => void } = $props();
+  // @decision(DL-062) @decision(DL-228)
+  let { onChanged, refreshKey = 0 }: { onChanged?: () => void; refreshKey?: number } = $props();
 
   const creds = resource(async (signal) =>
     unwrap(await api.GET('/api/v1/me/credentials', { signal })),
   );
+
+  let lastRefresh = 0;
+  $effect(() => {
+    if (refreshKey === lastRefresh) return;
+    lastRefresh = refreshKey;
+    void creds.refresh();
+  });
 
   let platform = $state('');
   const targets = $derived(creds.data?.targets ?? []);
@@ -45,13 +52,15 @@
   const advice = $derived(chosen?.kind === 'forge' ? forgeTokenAdvice(platform) : null);
   let token = $state('');
   let saving = $state(false);
+  let removing = $state(false);
+  const busy = $derived(saving || removing);
   let failure = $state<unknown>(undefined);
   let saved = $state<string | null>(null);
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
     const name = platform.trim();
-    if (!name || !token) return;
+    if (busy || !name || !token) return;
     // A name of `..` survives encodeURIComponent and resolves a segment
     // away, so this credentialed PUT would go to a path nobody named.
     // The server's own validation never gets the chance, because the
@@ -83,8 +92,10 @@
     }
   }
 
+  // @decision(DL-230)
   async function remove(name: string) {
-    if (!confirm(`Delete the credential for ${name}?`)) return;
+    if (busy) return;
+    removing = true;
     failure = undefined;
     try {
       const r = await api.DELETE('/api/v1/me/credentials/{platform}', {
@@ -95,6 +106,8 @@
       onChanged?.();
     } catch (err) {
       failure = err;
+    } finally {
+      removing = false;
     }
   }
 
@@ -140,7 +153,18 @@
           {#if facts}
             <span class="text-md text-soft">{facts}</span>
           {/if}
-          <button type="button" class="{danger} ml-auto" onclick={() => remove(cred.platform)}>Delete</button>
+          <!-- @decision(DL-230) -->
+          <div class="ml-auto">
+            <ConfirmAct
+              label="Delete"
+              question={`Delete the credential for ${name ?? cred.platform}?`}
+              yes="Delete"
+              disabled={busy}
+              name={`Delete ${name ?? cred.platform}`}
+              run={() => remove(cred.platform)}
+              testid={`credential-delete-${cred.platform}`}
+            />
+          </div>
         </div>
       {/each}
     </div>
@@ -191,7 +215,7 @@
         </div>
       {/if}
 
-      <button type="submit" class={primary} disabled={saving || !chosen}
+      <button type="submit" class={primary} disabled={busy || !chosen}
         >{saving ? (chosen?.checked ? 'Verifying…' : 'Storing…') : chosen?.stored ? 'Replace' : 'Store'}</button
       >
     </form>

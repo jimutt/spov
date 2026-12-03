@@ -117,9 +117,11 @@
 </script>
 
 <!-- On its own settings page a 501 says so, rather than an empty page.
-     @decision(DL-219) -->
+     @decision(DL-219) @decision(DL-232) -->
 {#if unsupported}
   <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{:else if !list.loaded && !list.error}
+  <p class="m-0 text-soft">Loading…</p>
 {/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->
@@ -146,9 +148,10 @@
     <p id="allowlist-entry-help" class="{help} mb-3" data-testid="allowlist-add-note">
       {typed || 'A username is looked up on GitHub, and the name it has there is shown back.'}
     </p>
+    <!-- @decision(DL-228) -->
     <label class="mb-3 flex items-center gap-2 text-md">
       <input type="checkbox" bind:checked={makeAdmin} data-testid="allowlist-add-admin" />
-      Administrator, who may change this list
+      Administrator
     </label>
     <button type="submit" class={primary} disabled={pending || !ref || typed !== ''}
       >{pending ? 'Working…' : 'Add'}</button

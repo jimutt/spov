@@ -1030,6 +1030,10 @@ describe("the box on a stopped session", () => {
     const body = stub.bodies()[0] as { message: { text: string; id: string } };
     expect(body.message.text).toBe("carry on");
     expect(body.message.id).toMatch(/^msg_/);
+    // Echoes the resume message immediately under its client-minted id. @decision(DL-229)
+    expect(c.track.open).toHaveBeenCalledTimes(1);
+    expect(c.track.open.mock.calls[0][0]).toMatchObject({ id: body.message.id, text: "carry on" });
+    expect(c.track.sent).toHaveBeenCalledWith(body.message.id, body.message.id);
     expect(onResumed).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(c.box());
     c.done();
@@ -1045,6 +1049,7 @@ describe("the box on a stopped session", () => {
     await settle();
     expect(c.box()!.value).toBe("carry on");
     expect(c.button()!.disabled).toBe(false);
+    expect(c.track.failed).toHaveBeenCalledTimes(1);
     c.done();
   });
 

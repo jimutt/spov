@@ -78,9 +78,11 @@
 </script>
 
 <!-- On its own settings page a 501 says so, rather than an empty page.
-     @decision(DL-219) -->
+     @decision(DL-219) @decision(DL-232) -->
 {#if unsupported}
   <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{:else if !org.loaded && !org.error}
+  <p class="m-0 text-soft">Loading…</p>
 {/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->
@@ -130,8 +132,9 @@
       {/if}
 
       {#if v.source !== 'environment'}
+        <!-- @decision(DL-228) -->
         <form class="mt-4 max-w-[46ch]" onsubmit={(e) => store(v.platform, e)} data-testid="org-github-form">
-          <label class={fieldLabel} for="app-id-{v.platform}">{v.source === 'stored' ? 'Replace with' : 'App ID'}</label>
+          <label class={fieldLabel} for="app-id-{v.platform}">App ID</label>
           <input
             id="app-id-{v.platform}"
             class="{field} mb-3"
@@ -161,7 +164,7 @@
           ></textarea>
           <p class="{help} mb-3">Checked before it is stored, and never shown again.</p>
           <button type="submit" class={primary} disabled={saving !== '' || problems.length > 0}
-            >{saving === v.platform ? 'Checking…' : 'Check and store'}</button
+            >{saving === v.platform ? 'Checking…' : v.source === 'stored' ? 'Check and replace' : 'Check and store'}</button
           >
         </form>
         {#if v.source === 'stored'}

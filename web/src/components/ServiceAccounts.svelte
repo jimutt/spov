@@ -300,9 +300,11 @@
 <svelte:window onpagehide={forget} />
 
 <!-- On its own settings page a 501 says so, rather than an empty page.
-     @decision(DL-219) -->
+     @decision(DL-219) @decision(DL-232) -->
 {#if unsupported}
   <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
+{:else if !list.loaded && !list.error}
+  <p class="m-0 text-soft">Loading…</p>
 {/if}
 <!-- Nothing until the server has answered, so a local server's 501 does
      not flash the heading. -->

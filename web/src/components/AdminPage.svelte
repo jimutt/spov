@@ -19,6 +19,9 @@
 
 {#if me.error}
   <Problem error={me.error} what="your account" />
+{:else if !me.loaded}
+  <!-- @decision(DL-232) -->
+  <p class="m-0 text-soft">Loading…</p>
 {:else if me.data && !mayOrganise(me.data)}
   <p class="m-0 text-soft" data-testid="admin-page-refused">
     {me.data.local ? 'A local server has no organisation settings.' : 'Only an admin can see this page.'}

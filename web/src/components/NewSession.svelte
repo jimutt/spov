@@ -7,7 +7,7 @@
   // @decision(DL-061) @decision(DL-121)
   import { api, nav, unwrap } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
-  import { Committed, defaultOptionLabel, keyNote, modelGroups, type RepoRef } from '../lib/jobform';
+  import { Committed, defaultModelNote, defaultOptionLabel, keyNote, modelGroups, type RepoRef } from '../lib/jobform';
   import { sessionProblems, startAndGo } from '../lib/sessionform';
   import { sentence } from '../lib/format';
   import { listTemplates } from '../lib/templates';
@@ -37,7 +37,10 @@
   const modes = $derived(formModes(models.data?.providers, model));
   const groups = $derived(modelGroups(models.data?.providers));
   const keys = $derived(keyNote(groups));
-  const inheritLabel = $derived(defaultOptionLabel(me.data?.default_model ?? '', me.loaded));
+  const accountDefault = $derived(me.data?.default_model ?? '');
+  const inheritLabel = $derived(defaultOptionLabel(accountDefault, me.loaded));
+  // @decision(DL-232)
+  const defaultNote = $derived(defaultModelNote(accountDefault, me.loaded, groups));
   let starting = $state(false);
   let failure = $state<unknown>(undefined);
   const problems = $derived(sessionProblems(selected));
@@ -96,7 +99,11 @@
         describedby="session-model-note"
         onchange={() => (mode = keptMode(mode, formModes(models.data?.providers, model)))}
       />
-      {#if keys}<p id="session-model-note" class={help}>{keys}</p>{/if}
+      <!-- @decision(DL-232) -->
+      <div id="session-model-note">
+        {#if defaultNote}<p class={help}>{defaultNote}</p>{/if}
+        {#if keys}<p class={help}>{keys}</p>{/if}
+      </div>
       {#if models.error}<div class="mt-2"><Problem error={models.error} what="the model list" /></div>{/if}
     </div>
     <!-- @decision(DL-189) -->

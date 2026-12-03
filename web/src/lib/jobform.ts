@@ -513,7 +513,7 @@ export function defaultOptionLabel(accountDefault: string, loaded: boolean): str
  * defaultModelNote speaks only when the account default cannot run here:
  * the first option already names it ("Your default (X)").
  *
- * @decision(DL-061) @decision(DL-062) @decision(DL-221)
+ * @decision(DL-061) @decision(DL-062) @decision(DL-221) @decision(DL-228)
  */
 export function defaultModelNote(
   accountDefault: string,
@@ -526,7 +526,7 @@ export function defaultModelNote(
   if (groups.length > 0 && !canLaunchOn(groups, model)) {
     return (
       `Your account default is ${model}, and this deployment cannot run it, so` +
-      " a job that names no model will be refused. Choose one below, or change" +
+      " a launch that names no model will be refused. Choose another, or change" +
       " your default in Settings."
     );
   }

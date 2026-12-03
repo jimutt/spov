@@ -13,6 +13,7 @@ import {
   controlsNote,
   inboxClosed,
   queuedNote,
+  composerInteractive,
   composerShown,
   delivered,
   draftProblem,
@@ -209,6 +210,15 @@ describe("whether the composer is drawn", () => {
     expect(composerShown("running", true)).toBe(false);
     expect(composerShown("stopped", false)).toBe(false);
     expect(composerShown(undefined, false)).toBe(false);
+  });
+
+  // @decision(DL-229)
+  it("mounts the composer while an interactive session is starting, never for a job", () => {
+    expect(composerInteractive("starting", false, false)).toBe(true);
+    expect(composerInteractive("starting", false, true)).toBe(false);
+    expect(composerInteractive("starting", true, false)).toBe(false);
+    expect(composerInteractive("running", false, true)).toBe(true);
+    expect(composerInteractive("stopped", false, false)).toBe(false);
   });
 });
 
@@ -499,6 +509,8 @@ describe("the echo's own label", () => {
     const base: Echo = { key: "k", id: "k", text: "t", at: 0, sending: true };
     expect(echoNote(base)).toMatch(/sending/i);
     expect(echoNote({ ...base, sending: false })).toContain("transcript");
+    // @decision(DL-229)
+    expect(echoNote({ ...base, sending: false, waiting: true })).toBe("Waiting for sandbox");
   });
 });
 

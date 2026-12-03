@@ -21,6 +21,8 @@
     onchange,
     allowCustom = true,
     showDefault = true,
+    placement = 'down',
+    loading = false,
   }: {
     value?: string;
     groups: ModelGroup[];
@@ -35,6 +37,10 @@
     allowCustom?: boolean;
     /** Whether the empty value is offered as the first entry. */
     showDefault?: boolean;
+    /** Which side of the trigger the dropdown opens on. @decision(DL-231) */
+    placement?: 'down' | 'up';
+    /** Whether the model list is still being fetched. @decision(DL-231) */
+    loading?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -119,7 +125,15 @@
     <p class="m-0 mt-1.5 text-sm {note.refused ? 'text-rust' : 'text-gold-t'}" data-testid="model-picker-custom">{note.text}</p>
   {/if}
   {#if open}
-    <div class="absolute z-20 mt-1 w-full min-w-[22rem] overflow-hidden rounded-ctl border border-rule-2 bg-paper shadow-md">
+    <!-- @decision(DL-231) -->
+    <div
+      data-testid="model-picker-list"
+      data-placement={placement}
+      class="absolute left-0 z-20 w-full sm:min-w-[22rem] overflow-hidden rounded-ctl border border-rule-2 bg-paper shadow-md {placement ===
+      'up'
+        ? 'bottom-full mb-1'
+        : 'mt-1'}"
+    >
       <input
         bind:this={search}
         bind:value={query}
@@ -192,7 +206,7 @@
             {/if}
           {/if}
         {:else}
-          <p class="m-0 px-2.5 py-2 text-md text-soft">No model matches.</p>
+          <p class="m-0 px-2.5 py-2 text-md text-soft">{loading ? 'Loading…' : 'No model matches.'}</p>
         {/each}
       </div>
     </div>

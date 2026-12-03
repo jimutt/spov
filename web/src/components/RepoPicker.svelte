@@ -81,8 +81,9 @@
         </span>
       </label>
     {:else}
+      <!-- @decision(DL-232) -->
       <p class="m-0 px-2.5 py-2 text-md text-soft">
-        {loaded ? 'No repository matches.' : 'Loading…'}
+        {loaded ? (repos.length === 0 && !filter.trim() ? 'No repositories.' : 'No repository matches.') : 'Loading…'}
       </p>
     {/each}
   </div>

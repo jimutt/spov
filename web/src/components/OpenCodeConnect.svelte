@@ -10,10 +10,11 @@
   import { api, unwrap, ApiError } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
   import { attemptLine, connectionLine, sleep, waitForSignIn, type Attempt } from '../lib/opencode';
+  import ConfirmAct from './ConfirmAct.svelte';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { danger, link, primary, sectionTitle } from './ui';
+  import { link, primary, sectionTitle } from './ui';
 
   // onChanged fires when the sign-in changes, for a page that shows the
   // model list beside this section.
@@ -27,7 +28,9 @@
   // confirmation. @decision(DL-056)
   let endedOk = $state(false);
   let failure = $state<unknown>(undefined);
-  let busy = $state(false);
+  let connecting = $state(false);
+  let disconnecting = $state(false);
+  const busy = $derived(connecting || disconnecting);
   let leave: AbortController | null = null;
 
   // Leaving the page stops the polling.
@@ -39,7 +42,7 @@
 
   async function connect() {
     if (busy) return;
-    busy = true;
+    connecting = true;
     failure = undefined;
     ended = '';
     leave?.abort(new Error('started again'));
@@ -60,12 +63,14 @@
       if (!leave?.signal.aborted) failure = err;
       attempt = null;
     } finally {
-      busy = false;
+      connecting = false;
     }
   }
 
+  // @decision(DL-230)
   async function disconnect() {
-    if (!confirm('Forget your OpenCode sign-in? Sessions already running keep it until they end.')) return;
+    if (busy) return;
+    disconnecting = true;
     failure = undefined;
     ended = '';
     try {
@@ -75,6 +80,8 @@
       onChanged?.();
     } catch (err) {
       failure = err;
+    } finally {
+      disconnecting = false;
     }
   }
 </script>
@@ -113,11 +120,19 @@
     <div class="flex flex-wrap gap-2">
       {#if !conn.data.connected || conn.data.needs_reconnect}
         <button type="button" class={primary} disabled={busy} onclick={connect}
-          >{busy ? 'Waiting…' : 'Connect OpenCode'}</button
+          >{connecting ? 'Waiting…' : 'Connect OpenCode'}</button
         >
       {/if}
+      <!-- @decision(DL-230) -->
       {#if conn.data.connected || conn.data.needs_reconnect}
-        <button type="button" class={danger} onclick={disconnect}>Disconnect</button>
+        <ConfirmAct
+          label="Disconnect"
+          question="Forget your OpenCode sign-in? Sessions already running keep it until they end."
+          yes="Disconnect"
+          disabled={busy}
+          run={disconnect}
+          testid="opencode-disconnect"
+        />
       {/if}
     </div>
   {/if}

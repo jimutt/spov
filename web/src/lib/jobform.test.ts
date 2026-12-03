@@ -544,7 +544,9 @@ describe("defaultModelNote", () => {
   it("says a default this deployment cannot run will be refused", () => {
     const note = defaultModelNote("groq/llama-4-scout", true, keyless);
     expect(note).toContain("cannot run it");
-    expect(note).toContain("refused");
+    expect(note).toContain("a launch that names no model will be refused");
+    expect(note).toContain("Choose another");
+    expect(note).not.toContain("Choose one below");
     expect(note).not.toContain("Leaving this alone runs the job");
   });
 

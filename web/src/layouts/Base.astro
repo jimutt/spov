@@ -28,7 +28,8 @@ const { title, stickyFromLg = false } = Astro.props;
 // The nav's active item is known at build time: these are static pages.
 const here = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const nav = [
-  { href: '/', label: 'Sessions', match: ['/', '/session'] },
+  // @decision(DL-232)
+  { href: '/', label: 'Sessions', match: ['/', '/session', '/sessions'] },
   // @decision(DL-060)
   { href: '/jobs/', label: 'Jobs', match: ['/jobs'] },
   // @decision(DL-220)

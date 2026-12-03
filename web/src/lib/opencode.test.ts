@@ -60,8 +60,8 @@ describe("connectionLine", () => {
     expect(connectionLine({ enabled: false, connected: false })).toMatch(
       /cannot hold/,
     );
-    expect(connectionLine({ enabled: true, connected: false })).toMatch(
-      /Not connected/,
+    expect(connectionLine({ enabled: true, connected: false })).toBe(
+      "Not connected. Sessions can still use a stored OpenCode API key.",
     );
     expect(
       connectionLine({
@@ -72,7 +72,7 @@ describe("connectionLine", () => {
     ).toMatch(/Connect again/);
     expect(
       connectionLine({ enabled: true, connected: true, org_id: "org_1" }),
-    ).toBe("Connected to OpenCode (organization org_1).");
+    ).toBe("Connected to OpenCode (organisation org_1).");
   });
 });
 
