@@ -6,17 +6,19 @@
   // @decision(DL-055) @decision(DL-006) @decision(DL-056)
   import { api, unwrap, ApiError } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
+  import ConfirmAct from './ConfirmAct.svelte';
   import Problem from './Problem.svelte';
-  import { danger, sectionTitle } from './ui';
+  import { sectionTitle } from './ui';
 
   const tokens = resource(async (signal) => unwrap(await api.GET('/api/v1/me/tokens', { signal })));
 
-  let busy = $state<string | null>(null);
+  let busy = $state(false);
   let failure = $state<unknown>(undefined);
 
-  async function revoke(id: string, name: string) {
-    if (!confirm(`Revoke "${name}"? Anything signed in with it stops working immediately.`)) return;
-    busy = id;
+  // @decision(DL-230)
+  async function revoke(id: string) {
+    if (busy) return;
+    busy = true;
     failure = undefined;
     try {
       const r = await api.DELETE('/api/v1/me/tokens/{id}', { params: { path: { id } } });
@@ -25,7 +27,7 @@
     } catch (err) {
       failure = err;
     } finally {
-      busy = null;
+      busy = false;
     }
   }
 
@@ -75,14 +77,18 @@
                 {when(token.expires_at)}{/if}
             </p>
           </div>
-          <button
-            type="button"
-            class="{danger} ml-auto"
-            disabled={busy === token.id}
-            onclick={() => revoke(token.id, token.name)}
-          >
-            {busy === token.id ? 'Revoking…' : 'Revoke'}
-          </button>
+          <!-- @decision(DL-230) -->
+          <div class="ml-auto">
+            <ConfirmAct
+              label="Revoke"
+              question={`Revoke "${token.name}"? Anything signed in with it stops working immediately.`}
+              yes="Revoke"
+              disabled={busy}
+              name={`Revoke ${token.name}`}
+              run={() => revoke(token.id)}
+              testid={`token-revoke-${token.id}`}
+            />
+          </div>
         </div>
       {/each}
     </div>

@@ -46,6 +46,7 @@
     blocksOf,
     buildTimelines,
     condense,
+    messageKey,
     noteText,
     pendingAskIds,
     seamText,
@@ -81,12 +82,15 @@
   import {
     type Echo,
     type EchoTrack,
+    Failed,
     cancel,
+    composerInteractive,
     composerShown,
     dragDismisses,
     inboxClosed,
     queuedNote,
     echoNote,
+    send,
     turnInFlight,
     turnsEnded,
     unseen,
@@ -186,6 +190,7 @@
   let echoes = $state<Echo[]>([]);
   const track: EchoTrack = {
     open: (e: Echo) => {
+      startSendFailure = undefined;
       echoes = [...echoes, e];
       void followSend();
     },
@@ -227,11 +232,11 @@
   // Polls while the session is still starting, stops once it settles. A
   // store read, so DL-018's idle-clock rule is not engaged.
   //
-  // @decision(DL-017) @decision(DL-018)
+  // @decision(DL-017) @decision(DL-018) @decision(DL-229)
   const session = resource(
     async (signal) =>
       unwrap(await api.GET('/api/v1/sessions/{ref}', { params: { path: { ref } }, signal })),
-    { every: 5_000, when: () => stillStarting },
+    { every: 2_000, when: () => stillStarting },
   );
   // A $derived boolean, not the session object read directly: an object
   // freshly parsed on every answer would tear the resource's effect
@@ -606,15 +611,113 @@
   // At most one: the filter is on a session, and a session has at most
   // one job.
   const job = $derived(jobs.data?.jobs?.[0]);
+  let sawStopped = $state(false);
+  // Treat the stream as already reopening on the render pass where a stopped
+  // session moves to starting/running so `<Composer>` does not unmount across
+  // `stopped` -> `starting`. @decision(DL-229)
+  const tailClosed = $derived(tailEnded && !followsAResume(tailEnded, sawStopped, s?.state));
+
+  // One message held in browser memory while an interactive session's
+  // sandbox is starting, dispatched automatically once it runs.
+  //
+  // @decision(DL-229)
+  let queuedStart = $state<{ key: string; text: string } | null>(null);
+  let restored = $state<{ seq: number; text: string } | null>(null);
+  let restoreSeq = 0;
+  let startSendFailure = $state<unknown>(undefined);
+
+  function queueStart(words: string, key: string): void {
+    startSendFailure = undefined;
+    queuedStart = { key, text: words };
+    track.open({ key, id: key, text: words.trim(), at: Date.now(), sending: false, waiting: true });
+  }
+
+  function cancelQueuedStart(): void {
+    if (!queuedStart) return;
+    const { key, text } = queuedStart;
+    queuedStart = null;
+    track.failed(key);
+    restored = { seq: ++restoreSeq, text };
+  }
+
+  $effect(() => {
+    const item = queuedStart;
+    if (!item) return;
+    const state = s?.state;
+    if (state === 'running' && !tailClosed) {
+      queuedStart = null;
+      untrack(() => {
+        const dispatchTrack: EchoTrack = {
+          open: (e) => {
+            echoes = echoes.some((x) => x.key === e.key)
+              ? echoes.map((x) => (x.key === e.key ? e : x))
+              : [...echoes, e];
+          },
+          sent: track.sent,
+          failed: track.failed,
+        };
+        void send(
+          item.text,
+          'steer',
+          (body) => api.POST('/api/v1/sessions/{ref}/messages', { params: { path: { ref } }, body }),
+          dispatchTrack,
+          item.key,
+          () => item.key,
+        ).catch((err) => {
+          startSendFailure = err instanceof Failed ? err.cause : err;
+          restored = { seq: ++restoreSeq, text: item.text };
+        });
+      });
+      return;
+    }
+    if (state === 'stopped' || state === 'failed' || tailClosed) {
+      queuedStart = null;
+      untrack(() => {
+        track.failed(item.key);
+        if (interactiveComposer || resumeComposer) restored = { seq: ++restoreSeq, text: item.text };
+      });
+    }
+  });
+
+  // Withdraw a resume-message echo if the resumed boot fails or its first
+  // message could not be delivered. @decision(DL-229)
+  let sawResumeBoot = false;
+  $effect(() => {
+    const state = s?.state;
+    const failedDelivery = activity.some((ev) => ev.name === 'spov.session.resume.message_failed');
+    untrack(() => {
+      const hasResumeEcho = echoes.some((e) => e.resuming && !e.sending);
+      if (!hasResumeEcho) {
+        sawResumeBoot = false;
+        return;
+      }
+      if (state === 'starting') sawResumeBoot = true;
+      if (failedDelivery || (sawResumeBoot && (state === 'failed' || state === 'stopped'))) {
+        echoes = echoes.filter((e) => !e.resuming);
+        sawResumeBoot = false;
+      }
+    });
+  });
+
   // Where a new session is: booting, or live with the composer drawn
-  // for the main conversation. @decision(DL-154)
+  // for the main conversation. @decision(DL-154) @decision(DL-229)
   const phase = $derived(
-    viewing || tailEnded ? 'other' : s?.state === 'starting' ? 'starting' : composerShown(s?.state, tailEnded) ? 'live' : 'other',
+    viewing || tailClosed ? 'other' : s?.state === 'starting' ? 'starting' : composerShown(s?.state, tailClosed) ? 'live' : 'other',
+  );
+  const interactiveComposer = $derived(s ? composerInteractive(s.state, tailClosed, s.job != null) : false);
+  const resumeComposer = $derived(
+    Boolean(s && !interactiveComposer && s.resume && resumeOffered(s.state, s.resume) && !job),
+  );
+  $effect(() => {
+    if (!interactiveComposer && !resumeComposer) restored = null;
+  });
+  const hasHistory = $derived(
+    conversations.some((c) => (c.messages?.length ?? 0) > 0) || activity.length > 0,
   );
   const openWarnings = $derived(shownWarnings(warnings, blocks.length, phase !== 'other'));
   // Starting needs no transcript read: there is nothing to say yet either way.
   const ask = $derived(
-    phase === 'starting' || readTranscript ? openingAsk(blocks.length, phase, s?.job != null) : null,
+    phase === 'starting' || readTranscript ? openingAsk(blocks.length, phase, s?.job != null, hasHistory) : null,
   );
 
   // Whether asking again could learn anything. `jobs.loaded` covers the
@@ -692,7 +795,6 @@
     const t = setInterval(() => void session.refresh(), ResumeWatchEvery);
     return () => clearInterval(t);
   });
-  let sawStopped = $state(false);
   $effect(() => {
     if (s?.state === 'stopped' || s?.state === 'failed') sawStopped = true;
   });
@@ -1268,7 +1370,7 @@
                 {#if mine && block.entry.skills?.length}
                   <SkillChips {ref} message={block.entry.pending ? undefined : block.entry.id} skills={block.entry.skills} />
                 {/if}
-                {#if block.entry.pending}
+                {#if block.entry.pending && !(queuedStart && block.entry.key === messageKey(queuedStart.key))}
                   <!-- An accepted message the recorder hasn't stored yet
                        stays on screen rather than vanishing on answer — a
                        recorder that attached late (DL-017) stores nothing.
@@ -1276,10 +1378,23 @@
                        eye. @decision(DL-059) -->
                   <span class="sr-only" data-testid="echo-note">{block.entry.pending}</span>
                 {/if}
-                <!-- A queued message waits below the log until the agent
-                     reads it, and can be cancelled until then. Processed
-                     needs no word. @decision(DL-019) @decision(DL-048) -->
-                {#if block.entry.status === 'queued' && block.entry.id}
+                <!-- A message held in the browser while a starting sandbox
+                     boots, or a queued message waiting below the log until the
+                     agent reads it. @decision(DL-019) @decision(DL-048) @decision(DL-229) -->
+                {#if queuedStart && block.entry.key === messageKey(queuedStart.key)}
+                  <span class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-faint" data-testid="message-starting-wait">
+                    Waiting for sandbox
+                    <button
+                      type="button"
+                      class={textButton}
+                      data-testid="message-starting-cancel"
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        cancelQueuedStart();
+                      }}>Cancel</button
+                    >
+                  </span>
+                {:else if block.entry.status === 'queued' && block.entry.id}
                   {@const id = block.entry.id}
                   <span class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-faint" data-testid="message-queued">
                     {#if cancelling.has(id)}
@@ -1432,6 +1547,9 @@
         {#if messageCancelFailure}
           <div class="mt-4"><Problem error={messageCancelFailure} what="cancelling that message" /></div>
         {/if}
+        {#if startSendFailure}
+          <div class="mt-4"><Problem error={startSendFailure} what="that message" /></div>
+        {/if}
 
       </div>
 
@@ -1454,9 +1572,9 @@
 
       <!-- Below `lg` the composer is docked to the foot of the screen, as in
            any chat, and rides above the keyboard. Its height is published
-           as --dock-h for "Jump to latest". @decision(DL-106) -->
+           as --dock-h for "Jump to latest". @decision(DL-106) @decision(DL-229) -->
       <div
-        class={!viewing && (composerShown(s.state, tailEnded) || (s.resume && resumeOffered(s.state, s.resume) && !job))
+        class={!viewing && (interactiveComposer || resumeComposer)
           ? 'max-lg:mt-auto max-lg:sticky max-lg:bottom-0 max-lg:z-10 max-lg:-mx-[var(--page-pad-x)] max-lg:border-t max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pt-2 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
           : ''}
         bind:this={dock}
@@ -1470,28 +1588,33 @@
           You are reading a subagent. Messages go to
           <a class="underline" href={viewHref(ref)} onclick={(ev) => go(ev, '')}>the main conversation</a>.
         </p>
-      {:else if composerShown(s.state, tailEnded)}
+      {:else if interactiveComposer || resumeComposer}
+        <!-- One composer across stopped (resumable), starting and running so
+             typed text and focus survive the transition. @decision(DL-229) @decision(DL-165) -->
         <Composer
           {ref}
-          {inFlight}
-          {working}
-          turnsEnded={turnsSeenEnded}
-          {asking}
-          {model}
-          {variants}
-          onVariantsStale={readVariants}
+          starting={interactiveComposer && s.state === 'starting'}
+          queued={queuedStart !== null}
+          onQueueStart={queueStart}
+          {restored}
+          onRestoredConsumed={() => (restored = null)}
+          inFlight={interactiveComposer ? inFlight : false}
+          working={interactiveComposer ? working : 0}
+          turnsEnded={interactiveComposer ? turnsSeenEnded : 0}
+          asking={interactiveComposer ? asking : false}
+          model={interactiveComposer ? model : undefined}
+          variants={interactiveComposer ? variants : undefined}
+          onVariantsStale={interactiveComposer ? readVariants : undefined}
           jobKnown={jobs.loaded}
-          jobState={job?.state}
-          jobId={job?.id}
+          jobState={interactiveComposer ? job?.state : undefined}
+          jobId={interactiveComposer ? job?.id : undefined}
           onEcho={track}
           onJobChanged={() => void jobs.refresh()}
-          sandbox={s.state === 'running' ? (s.sandbox_id ?? '') : ''}
+          resume={resumeComposer ? (s.resume ?? undefined) : undefined}
+          onResumed={reread}
+          sandbox={interactiveComposer && s.state === 'running' ? (s.sandbox_id ?? '') : ''}
           {sent}
         />
-      {:else if s.resume && resumeOffered(s.state, s.resume) && !job}
-        <!-- The ordinary box, which resumes the session with what is
-             written. @decision(DL-165) -->
-        <Composer {ref} inFlight={false} jobKnown={jobs.loaded} onEcho={track} resume={s.resume} onResumed={reread} />
       {/if}
       </div>
     </div>

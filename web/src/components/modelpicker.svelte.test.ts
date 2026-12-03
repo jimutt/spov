@@ -97,4 +97,33 @@ describe("the model picker", () => {
     expect(chosen.q('[data-testid="model-picker-custom"]')?.textContent).toContain("Not in spov's model list");
     chosen.done();
   });
+
+  // @decision(DL-231)
+  it("supports upward placement, narrow-screen width, and a loading state", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(ModelPicker, {
+      target,
+      props: {
+        id: "up",
+        groups: [],
+        defaultLabel: "Default",
+        placement: "up",
+        loading: true,
+      },
+    });
+    flushSync();
+    (target.querySelector('[data-testid="model-picker-value"]') as HTMLButtonElement).click();
+    flushSync();
+    const list = target.querySelector('[data-testid="model-picker-list"]') as HTMLElement;
+    expect(list.dataset.placement).toBe("up");
+    expect(list.className).toContain("bottom-full");
+    expect(list.className).toContain("left-0");
+    expect(list.className).toContain("sm:min-w-[22rem]");
+    expect(list.className).not.toContain(" min-w-[22rem]");
+    expect(list.textContent).toContain("Loading…");
+    expect(list.textContent).not.toContain("No model matches.");
+    unmount(app);
+    target.remove();
+  });
 });

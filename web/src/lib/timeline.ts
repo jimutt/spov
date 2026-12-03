@@ -324,34 +324,37 @@ export interface Opening {
 
 /**
  * openingAsk is what a transcript says while its session is new or coming
- * back. Starting: the sandbox is booting and there is no composer yet;
- * with entries already on screen it is a resume, and says so under them.
- * Live (the composer is drawn for the main conversation): a question for a
+ * back. Starting: the sandbox is booting; with recorded history (`resuming`)
+ * it is a resume and says so under the transcript. Live: a question for a
  * person's own session, a quiet line for a job's, whose goal is already on
  * its way. Null once anything is on screen while live, or for any other
  * state.
  *
- * @decision(DL-154) @decision(DL-226)
+ * @decision(DL-154) @decision(DL-226) @decision(DL-229)
  */
-export function openingAsk(entries: number, phase: "starting" | "live" | "other", job: boolean): Opening | null {
-  if (phase === "starting" && entries > 0) {
+export function openingAsk(
+  entries: number,
+  phase: "starting" | "live" | "other",
+  job: boolean,
+  resuming = entries > 0,
+): Opening | null {
+  if (phase === "starting" && resuming) {
     return job
       ? { ask: "Resuming the job's sandbox", hint: "The agent carries on once it is up.", busy: true }
-      : { ask: "Resuming the session", hint: "The message box appears once the agent is ready.", busy: true };
+      : { ask: "Resuming the session", hint: "Write below — it sends once the agent is ready.", busy: true };
+  }
+  if (phase === "starting") {
+    return job
+      ? { ask: "Starting the job's sandbox", hint: "The agent starts on the goal once it is up.", busy: true }
+      : { ask: "Starting the sandbox", hint: "Write below — it sends once the agent is ready.", busy: true };
   }
   if (entries > 0) return null;
-  switch (phase) {
-    case "starting":
-      return job
-        ? { ask: "Starting the job's sandbox", hint: "The agent starts on the goal once it is up.", busy: true }
-        : { ask: "Starting the sandbox", hint: "The message box appears once the agent is ready.", busy: true };
-    case "live":
-      return job
-        ? { ask: "The agent is starting on the job", hint: "Its work shows here as it goes.", busy: false }
-        : { ask: "What do you want to work on?", hint: "Write it below and the agent starts.", busy: false };
-    default:
-      return null;
+  if (phase === "live") {
+    return job
+      ? { ask: "The agent is starting on the job", hint: "Its work shows here as it goes.", busy: false }
+      : { ask: "What do you want to work on?", hint: "Write it below and the agent starts.", busy: false };
   }
+  return null;
 }
 
 /**

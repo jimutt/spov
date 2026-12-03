@@ -370,14 +370,99 @@ describe("the composer on the session page", () => {
     page.done();
   });
 
-  // @decision(DL-154)
-  it("says the sandbox is starting, with no composer, until the session runs", async () => {
+  // @decision(DL-154) @decision(DL-229)
+  it("says the sandbox is starting and shows the composer for an interactive session", async () => {
     stub.sessionState("starting");
     stub.withWarnings(["nothing has been recorded for this session"]);
     const page = await open();
     expect(page.control("opening-ask")?.textContent).toContain("Starting the sandbox");
     expect(page.said()).not.toContain("nothing has been recorded");
+    expect(page.box()).not.toBeNull();
+    // Sandbox-only chrome stays hidden until running.
+    expect(page.control("composer-attach")).toBeNull();
+    expect(page.control("composer-options-toggle")?.parentElement?.className).toContain("hidden");
+    page.done();
+  });
+
+  // @decision(DL-229)
+  it("withholds the composer while a job's sandbox is starting", async () => {
+    stub.sessionState("starting");
+    stub.setSession({ job: { id: "j1", kind: "report", state: "provisioning" } });
+    const page = await open();
+    expect(page.control("opening-ask")?.textContent).toContain("Starting the job's sandbox");
     expect(page.box()).toBeNull();
+    page.done();
+  });
+
+  // @decision(DL-229)
+  it("queues one message while starting, lets Cancel restore it, and dispatches once running", async () => {
+    stub.sessionState("starting");
+    const page = await open();
+    const box = page.box()!;
+    box.value = "first prompt";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    page.control("composer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+
+    // Queued echo shown with Waiting for sandbox + Cancel; no POST yet; still "Starting the sandbox".
+    expect(stub.bodies()).toEqual([]);
+    expect(box.value).toBe("");
+    expect(page.control("message-starting-wait")?.textContent).toContain("Waiting for sandbox");
+    expect(page.control("opening-ask")?.textContent).toContain("Starting the sandbox");
+    expect(page.send().disabled).toBe(true);
+
+    // Cancel pulls the text back into the box.
+    (page.control("message-starting-cancel") as HTMLButtonElement).click();
+    await settle();
+    expect(page.control("message-starting-wait")).toBeNull();
+    expect(box.value).toBe("first prompt");
+
+    // Queue again and let the sandbox transition to running.
+    page.control("composer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(page.control("message-starting-wait")).not.toBeNull();
+
+    stub.sessionState("running");
+    // Trigger session refresh by simulating a main conversation rename frame.
+    stub.say({ name: "session.renamed", source: "opencode", session: "ses_1", pos: 1 });
+    await settle();
+    await settle();
+
+    expect(stub.posted()).toContain("/api/v1/sessions/ses_1/messages");
+    expect(stub.bodies()).toHaveLength(1);
+    expect((stub.bodies()[0] as { text: string }).text).toBe("first prompt");
+    expect(page.control("message-starting-wait")).toBeNull();
+    page.done();
+  });
+
+  // @decision(DL-229)
+  it("keeps one composer element across stopped -> starting -> running and withdraws a failed resume echo", async () => {
+    stub.sessionState("stopped");
+    stub.withResume({ mode: "snapshot" });
+    const page = await open();
+    stub.endTheStream();
+    await settle();
+
+    const boxBefore = page.box()!;
+    boxBefore.value = "resume with this";
+    boxBefore.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    page.control("composer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    await settle();
+
+    // Same textarea instance stayed mounted across stopped -> starting.
+    expect(page.box()).toBe(boxBefore);
+    // Resume message echo is visible while starting.
+    expect(page.said()).toContain("resume with this");
+
+    // If the resumed sandbox fails to boot, the phantom resume echo is withdrawn.
+    stub.sessionState("failed");
+    stub.say({ name: "session.renamed", source: "opencode", session: "ses_1", pos: 1 });
+    await settle();
+    await settle();
+    expect(page.said()).not.toContain("resume with this");
     page.done();
   });
 
@@ -1422,7 +1507,7 @@ describe("resuming a stopped session", () => {
 //
 // @decision(DL-226) @decision(DL-154)
 describe("a resumed session whose sandbox is starting", () => {
-  it("says it is resuming under the transcript, with no composer, until it runs", async () => {
+  it("says it is resuming under the transcript and keeps the composer ready until it runs", async () => {
     stub.sessionState("starting");
     const page = await open();
     stub.say({
@@ -1436,7 +1521,7 @@ describe("a resumed session whose sandbox is starting", () => {
     const ask = page.control("opening-ask");
     expect(ask?.textContent).toContain("Resuming the session");
     expect(ask?.querySelector(".animate-spin")).not.toBeNull();
-    expect(page.box()).toBeNull();
+    expect(page.box()).not.toBeNull();
     // The resume itself is a quiet divider, its sentence behind a press.
     // @decision(DL-227)
     const divider = page.control("session-divider");

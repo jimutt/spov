@@ -86,6 +86,10 @@ export interface Echo {
   at: number;
   /** True until the server has answered. */
   sending: boolean;
+  /** True while held in the browser waiting for a starting sandbox to run. @decision(DL-229) */
+  waiting?: boolean;
+  /** True for an echo opened by resuming a stopped session with a message. @decision(DL-229) */
+  resuming?: boolean;
   /**
    * The skills it attaches, so the echo names them before the
    * transcript does.
@@ -195,6 +199,19 @@ export function composerShown(state: string | undefined, tailEnded: boolean): bo
   // Undefined means the row has not arrived yet. Showing nothing then means
   // the composer appears a beat late rather than appearing and vanishing.
   return state === "running";
+}
+
+/**
+ * composerInteractive reports whether the page mounts the live/starting
+ * composer: every running session, plus an interactive session while its
+ * sandbox is starting (new or resumed).
+ *
+ * @decision(DL-229)
+ */
+export function composerInteractive(state: string | undefined, tailEnded: boolean, isJob: boolean): boolean {
+  if (tailEnded) return false;
+  if (state === "running") return true;
+  return state === "starting" && !isJob;
 }
 
 /** Whether a message can be sent, and what to say when it cannot. */
@@ -438,12 +455,14 @@ export function unseen(
 }
 
 /**
- * echoNote is the one-line label under an echo. "Sent" means the sandbox
+ * echoNote is the one-line label under an echo. "Waiting for sandbox" is
+ * a message held while a starting sandbox boots; "Sent" means the sandbox
  * has taken the message but the transcript does not show it yet.
  *
- * @decision(DL-059)
+ * @decision(DL-059) @decision(DL-229)
  */
 export function echoNote(echo: Echo): string {
+  if (echo.waiting) return "Waiting for sandbox";
   return echo.sending ? "Sending…" : "Sent, not yet in the transcript";
 }
 

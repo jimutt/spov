@@ -12,11 +12,13 @@ import { flushSync, mount, unmount } from "svelte";
 const stub = vi.hoisted(() => {
   const state = {
     puts: [] as { url: string; body: unknown }[],
+    deletes: [] as string[],
     // What the next PUT answers.
     refuse: false,
     // A local server has no organisation.
     orgStatus: 200,
     own: [] as unknown[],
+    org: [] as unknown[],
   };
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -26,6 +28,10 @@ const stub = vi.hoisted(() => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : new Request(String(input));
     const org = req.url.includes("/api/v1/org/");
+    if (req.method === "DELETE") {
+      state.deletes.push(new URL(req.url).pathname);
+      return new Response(null, { status: 204 });
+    }
     if (req.method === "PUT") {
       const body = JSON.parse(await req.text());
       state.puts.push({ url: new URL(req.url).pathname, body });
@@ -33,7 +39,7 @@ const stub = vi.hoisted(() => {
       if (!org) state.own = [{ route: { ...body.route, scheme: "bearer" } }];
       return json(org ? { routed_credentials: [] } : { route: body.route });
     }
-    if (org) return state.orgStatus === 200 ? json({ routed_credentials: [] }) : json({ title: "Not Implemented", status: 501 }, 501);
+    if (org) return state.orgStatus === 200 ? json({ routed_credentials: state.org }) : json({ title: "Not Implemented", status: 501 }, 501);
     return json({ routed_credentials: state.own });
   }) as typeof globalThis.fetch;
   return state;
@@ -86,9 +92,11 @@ function submit(target: HTMLElement) {
 describe("the routed credentials section", () => {
   beforeEach(() => {
     stub.puts.length = 0;
+    stub.deletes.length = 0;
     stub.refuse = false;
     stub.orgStatus = 200;
     stub.own = [];
+    stub.org = [];
   });
 
   it("stores a credential, says it is unchecked and keeps no secret", async () => {
@@ -169,5 +177,33 @@ describe("the routed credentials section", () => {
     expect(stub.puts.map((p) => p.url)).toEqual(["/api/v1/org/routed-credentials/acme-npm"]);
     expect(target.textContent).toContain("Stored acme-npm for the organisation, unchecked");
     close();
+  });
+
+  // @decision(DL-230)
+  it("deletes personal and organisation routed credentials behind ConfirmAct", async () => {
+    stub.own = [{ route: { name: "mine-npm", hosts: ["npm.mine.example"], scheme: "bearer", attach: "always" } }];
+    stub.org = [{ route: { name: "org-npm", hosts: ["npm.org.example"], scheme: "bearer", attach: "always" } }];
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(RoutedCredentials, { target, props: { admin: true } });
+    await settle();
+
+    target.querySelector<HTMLButtonElement>('[data-testid="routed-delete-mine-npm"]')!.click();
+    await settle();
+    expect(stub.deletes).toEqual([]);
+    target.querySelector<HTMLButtonElement>('[data-testid="routed-delete-mine-npm-yes"]')!.click();
+    await settle();
+
+    target.querySelector<HTMLButtonElement>('[data-testid="routed-org-delete-org-npm"]')!.click();
+    await settle();
+    target.querySelector<HTMLButtonElement>('[data-testid="routed-org-delete-org-npm-yes"]')!.click();
+    await settle();
+
+    expect(stub.deletes).toEqual([
+      "/api/v1/me/routed-credentials/mine-npm",
+      "/api/v1/org/routed-credentials/org-npm",
+    ]);
+    unmount(app);
+    target.remove();
   });
 });

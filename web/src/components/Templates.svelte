@@ -27,7 +27,7 @@
   import ConfirmAct from './ConfirmAct.svelte';
   import Done from './Done.svelte';
   import Problem from './Problem.svelte';
-  import { field, fieldMono, help, label, primary, secondary, sectionTitle, textButton } from './ui';
+  import { field, fieldMono, help, label, link, primary, secondary, sectionTitle, textButton } from './ui';
 
   // Null is a server that keeps none (501).
   const templates = resource(listTemplates);
@@ -69,8 +69,7 @@
     note = '';
     draft = from ? draftFromTemplate(from) : emptyTemplateDraft();
     mode = next;
-    // A credential stored a moment ago, in the section above, belongs
-    // in the checklist.
+    // Refresh routed credentials when opening the form so newly stored ones appear.
     void own.refresh();
     void org.refresh();
     await tick();
@@ -123,8 +122,10 @@
 </script>
 
 <!-- Nothing until the server has answered; a 501 says so in a line.
-     @decision(DL-219) -->
-{#if templates.loaded && templates.data === null}
+     @decision(DL-219) @decision(DL-232) -->
+{#if !templates.loaded && !templates.error}
+  <p class="m-0 text-soft">Loading…</p>
+{:else if templates.loaded && templates.data === null}
   <p class="m-0 text-soft" data-testid="settings-unsupported">Not available on this server.</p>
 {/if}
 {#if templates.data || (templates.error && !templates.loaded)}
@@ -272,8 +273,15 @@
                     </span>
                   </label>
                 {:else}
+                  <!-- @decision(DL-228) -->
                   <p class="m-0 px-2.5 py-2 text-md text-soft">
-                    {own.loaded || own.error ? 'You hold no routed credential yet. Add one above.' : 'Loading…'}
+                    {#if own.loaded || own.error}
+                      You hold no routed credential yet. Add one under <a class="{link} text-ink" href="/settings/routed/"
+                        >Routed credentials</a
+                      >.
+                    {:else}
+                      Loading…
+                    {/if}
                   </p>
                 {/each}
               </div>

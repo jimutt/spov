@@ -27,4 +27,23 @@ describe("the repository picker", () => {
     expect(row?.querySelector("input")?.disabled).toBe(false);
     unmount(app);
   });
+
+  // @decision(DL-232)
+  it("says No repositories when empty and unfiltered, and No repository matches when filtered", () => {
+    const target = document.createElement("div");
+    const app = mount(RepoPicker, {
+      target,
+      props: { repos: [], loaded: true, platforms: [] },
+    });
+    flushSync();
+    expect(target.textContent).toContain("No repositories.");
+    expect(target.textContent).not.toContain("No repository matches.");
+
+    const input = target.querySelector("input") as HTMLInputElement;
+    input.value = "acme";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    expect(target.textContent).toContain("No repository matches.");
+    unmount(app);
+  });
 });

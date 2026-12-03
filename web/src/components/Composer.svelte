@@ -10,7 +10,7 @@
   //
   // @decision(DL-059) @decision(DL-019) @decision(DL-052) @decision(DL-106) @decision(DL-117) @decision(DL-211)
   // @decision(DL-207) @decision(DL-208)
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { api, unwrap } from '../lib/api/client';
   import { type Picked, type Skill, attached, listNote, matches, pick, slashQuery } from '../lib/slash';
   import {
@@ -127,6 +127,21 @@
      */
     onJobChanged?: () => void | Promise<void>;
     /**
+     * Set while an interactive session's sandbox is starting: the user can
+     * type immediately and queue one message to dispatch once running.
+     *
+     * @decision(DL-229)
+     */
+    starting?: boolean;
+    /** True while one message is already queued waiting for a starting sandbox. */
+    queued?: boolean;
+    /** Called when the user submits a message while `starting` is true. */
+    onQueueStart?: (text: string, id: string) => void;
+    /** Text handed back into the box (e.g. a cancelled or failed starting queue). */
+    restored?: { seq: number; text: string } | null;
+    /** Called once `restored` has been folded into the box so it is never replayed on remount. */
+    onRestoredConsumed?: () => void;
+    /**
      * Set on a stopped session that can resume: the box resumes it with
      * what is written, and draws no status line, chip or options.
      *
@@ -151,8 +166,34 @@
     sent?: SentImages;
   }
 
-  const { ref, jobKnown, jobState, jobId, inFlight, working = 0, turnsEnded = 0, asking = false, model, variants, onVariantsStale, onEcho, onJobChanged, resume, onResumed, sandbox = '', sent }: Props =
-    $props();
+  const {
+    ref,
+    jobKnown,
+    jobState,
+    jobId,
+    inFlight,
+    working = 0,
+    turnsEnded = 0,
+    asking = false,
+    model,
+    variants,
+    onVariantsStale,
+    onEcho,
+    onJobChanged,
+    starting = false,
+    queued = false,
+    onQueueStart,
+    restored = null,
+    onRestoredConsumed,
+    resume,
+    onResumed,
+    sandbox = '',
+    sent,
+  }: Props = $props();
+
+  // Compact chrome when there is no live sandbox yet (resuming a stopped
+  // session, or waiting for a sandbox to finish starting). @decision(DL-229)
+  const compact = $derived(Boolean(resume || starting));
 
   // The skill autocomplete. The list is read from the sandbox only when
   // a slash opens it, kept for that sandbox, and read again for another
@@ -167,7 +208,7 @@
   let active = $state(0);
   let dismissed = $state(false);
   let wasOpen = false;
-  const skillsOn = $derived(!resume && sandbox !== '');
+  const skillsOn = $derived(!compact && sandbox !== '');
   const query = $derived(skillsOn ? slashQuery(text, caret) : null);
   const listOpen = $derived(query !== null && !dismissed);
   const offered = $derived(query !== null && listState === 'ready' ? matches(skillList, query) : []);
@@ -315,8 +356,8 @@
   // One bar above the box: the state, then every control. Only Resume
   // job on a blocked job is explained, behind an (i).
   //
-  // @decision(DL-059) @decision(DL-221)
-  const status = $derived(resume ? null : composerStatus(jobState, inFlight, asking, working));
+  // @decision(DL-059) @decision(DL-221) @decision(DL-229)
+  const status = $derived(compact ? null : composerStatus(jobState, inFlight, asking, working));
   const explained = $derived(controlsNote(jobState, releasable));
   let controlsOpen = $state(false);
   // Whether the options a phone folds away are open.
@@ -360,7 +401,7 @@
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   });
-  const toolbar = $derived((wide && !resume) || focused || text !== '' || optionsOpen || sending || drafted.length > 0);
+  const toolbar = $derived((wide && !compact) || focused || text !== '' || optionsOpen || sending || drafted.length > 0);
   // Focus that left the form folds it; focus that moved inside does not.
   //
   // @decision(DL-117)
@@ -446,7 +487,7 @@
   // sandbox, never on a box that would resume a stopped session.
   //
   // @decision(DL-207) @decision(DL-204)
-  const attachable = $derived(!resume && sandbox !== '' && sent !== undefined);
+  const attachable = $derived(!compact && sandbox !== '' && sent !== undefined);
   let menuOpen = $state(false);
   // A folded toolbar takes its menu with it.
   $effect(() => {
@@ -603,16 +644,38 @@
     await go('steer');
   }
 
+  // Text restored from a cancelled or failed starting queue. @decision(DL-229)
+  let lastRestored = 0;
+  $effect(() => {
+    if (!restored || restored.seq === lastRestored) return;
+    lastRestored = restored.seq;
+    const words = restored.text;
+    untrack(() => {
+      text = restoredDraft(words, text);
+      rewritten();
+      onRestoredConsumed?.();
+    });
+  });
+
   // Send steers: the agent reads it once its current step finishes.
   //
-  // @decision(DL-059) @decision(DL-019)
+  // @decision(DL-059) @decision(DL-019) @decision(DL-229)
   async function go(delivery: Delivery) {
     // The markup's `disabled` is not the guard: a form can be submitted
     // by Enter, by requestSubmit or by an extension. A job state that
     // refuses a message is not checked here — the form is not rendered
     // at all in that case.
-    if (problem || sending || committed) return;
+    if (problem || sending || committed || queued) return;
     if (resume) return goResume();
+    if (starting) {
+      const words = text;
+      const key = newMessageID();
+      failure = undefined;
+      text = '';
+      rewritten();
+      onQueueStart?.(words, key);
+      return;
+    }
     const words = text;
     // A retry with other images is another message. @decision(DL-207)
     const act = `${delivery}/${following}/${drafted.map((img) => img.key).join(',')}`;
@@ -673,32 +736,46 @@
   }
 
   // A resume that may have happened while its answer could not be read
-  // keeps Send off: a second one buys nothing but a refusal.
+  // keeps Send off while still on the stopped-session resume box; once
+  // the session moves on (starting or running), the lock clears.
   //
-  // @decision(DL-165) @decision(DL-090)
+  // @decision(DL-165) @decision(DL-090) @decision(DL-229)
   let committed = $state(false);
+  $effect(() => {
+    if (!resume) committed = false;
+  });
   // A stopped session's box resumes it with what was written, cleared at
-  // once and given back on a refusal, as a send is.
+  // once, echoed immediately, and given back on a refusal.
   //
-  // @decision(DL-165) @decision(DL-090)
+  // @decision(DL-165) @decision(DL-090) @decision(DL-229)
   async function goResume() {
     const words = text;
+    const trimmed = words.trim();
+    const key = newMessageID();
     sending = true;
     failure = undefined;
     text = '';
     rewritten();
+    onEcho.open({ key, id: key, text: trimmed, at: Date.now(), sending: true, resuming: true });
     try {
       // No conversation named, as a send names none: the server steers an
       // omitted one into the session's oldest. @decision(DL-019)
       await resumed(
         (body) => api.POST('/api/v1/sessions/{ref}/resume', { params: { path: { ref } }, body }),
-        { text: words.trim(), id: newMessageID() },
+        { text: trimmed, id: key },
       );
+      onEcho.sent(key, key);
       await onResumed?.();
     } catch (err) {
       failure = err;
-      if (err instanceof Committed) committed = true;
-      else text = restoredDraft(words, text);
+      if (err instanceof Committed) {
+        committed = true;
+        onEcho.sent(key, key);
+      } else {
+        onEcho.failed(key);
+        text = restoredDraft(words, text);
+        rewritten();
+      }
     } finally {
       sending = false;
     }
@@ -899,8 +976,8 @@
       ></textarea>
 
       <!-- The toolbar's left: the "+" that attaches, then the chip.
-           @decision(DL-207) @decision(DL-208) -->
-      <span class="{toolbar && !resume ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5 py-0.5 pl-1" style="grid-row: {fieldRow + 1}">
+           @decision(DL-207) @decision(DL-208) @decision(DL-229) -->
+      <span class="{toolbar && !compact ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5 py-0.5 pl-1" style="grid-row: {fieldRow + 1}">
         {#if attachable}
           <span class="relative shrink-0">
             <button
@@ -970,7 +1047,7 @@
           type="submit"
           data-testid="composer-send"
           class="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b bg-olive-b p-0 text-on-accent after:absolute after:-inset-1 after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
-          disabled={sending || committed || problem !== ''}
+          disabled={sending || committed || queued || problem !== ''}
           onmousedown={keepFocus}
           ><Icon name="send" class="size-5" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
         >
@@ -981,7 +1058,7 @@
       <div
         id="composer-options"
         style="grid-row: {fieldRow + 2}"
-        class="{optionsOpen ? 'flex' : 'hidden'} col-span-2 mt-1 flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center"
+        class="{optionsOpen && !compact ? 'flex' : 'hidden'} col-span-2 mt-1 flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center"
       >
         <!-- On a running job only: what follows this one message.
              @decision(DL-059) @decision(DL-052) -->

@@ -56,7 +56,7 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
 /**
  * connectionLine says where the caller's sign-in stands, in one sentence.
  *
- * @decision(DL-015)
+ * @decision(DL-015) @decision(DL-228)
  */
 export function connectionLine(c: Connection | undefined): string {
   if (!c) return "";
@@ -67,10 +67,10 @@ export function connectionLine(c: Connection | undefined): string {
     return "OpenCode refused the stored sign-in, so sessions run without it. Connect again.";
   }
   if (!c.connected) {
-    return "Not connected. Sessions can still use a pasted OPENCODE_API_KEY.";
+    return "Not connected. Sessions can still use a stored OpenCode API key.";
   }
   return c.org_id
-    ? `Connected to OpenCode (organization ${c.org_id}).`
+    ? `Connected to OpenCode (organisation ${c.org_id}).`
     : "Connected to OpenCode.";
 }
 

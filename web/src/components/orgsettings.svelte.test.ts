@@ -60,6 +60,9 @@ describe("the Organisation section", () => {
     expect(stub.puts).toEqual([{ app_id: "123", private_key: "-----BEGIN RSA PRIVATE KEY-----\nabc" }]);
     expect(target.querySelector('[data-testid="org-github-check"]')?.textContent).toContain("Installed on acme");
     expect((target.querySelector("#app-key-gh") as HTMLTextAreaElement).value).toBe("");
+    // @decision(DL-228)
+    expect(target.querySelector('label[for="app-id-gh"]')?.textContent?.trim()).toBe("App ID");
+    expect(target.querySelector('button[type="submit"]')?.textContent?.trim()).toBe("Check and replace");
     unmount(app);
     target.remove();
   });

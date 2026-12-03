@@ -606,10 +606,16 @@ describe("an empty live session", () => {
     expect(openingAsk(1, "other", false)).toBeNull();
   });
 
-  // @decision(DL-226)
+  // @decision(DL-226) @decision(DL-229)
   test("says a session with a transcript is resuming while its sandbox boots", () => {
     expect(openingAsk(7, "starting", false)).toMatchObject({ ask: "Resuming the session", busy: true });
     expect(openingAsk(7, "starting", true)).toMatchObject({ ask: "Resuming the job's sandbox", busy: true });
+    // A brand-new starting session with a browser-queued echo is not a resume.
+    expect(openingAsk(1, "starting", false, false)).toMatchObject({
+      ask: "Starting the sandbox",
+      hint: "Write below — it sends once the agent is ready.",
+      busy: true,
+    });
   });
 });
 

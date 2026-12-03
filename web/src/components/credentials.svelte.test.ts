@@ -21,6 +21,9 @@ const stub = vi.hoisted(() => {
       { platform: "forgejo:gone.example", present: true },
     ] as unknown[],
     puts: [] as string[],
+    deletes: [] as string[],
+    credReads: 0,
+    opencodeConnected: false,
   };
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(String(input), init);
@@ -28,7 +31,19 @@ const stub = vi.hoisted(() => {
       state.puts.push(decodeURIComponent(new URL(req.url).pathname.split("/").pop() ?? ""));
       return json({ platform: "provider:OPENROUTER_API_KEY", present: true });
     }
+    if (req.method === "DELETE" && req.url.includes("/api/v1/me/credentials/")) {
+      state.deletes.push(decodeURIComponent(new URL(req.url).pathname.split("/").pop() ?? ""));
+      return new Response(null, { status: 204 });
+    }
+    if (req.method === "DELETE" && req.url.includes("/api/v1/me/opencode")) {
+      state.opencodeConnected = false;
+      return new Response(null, { status: 204 });
+    }
+    if (req.url.includes("/api/v1/me/opencode")) {
+      return json({ enabled: true, connected: state.opencodeConnected });
+    }
     if (req.url.includes("/api/v1/me/credentials")) {
+      state.credReads++;
       return json({ enabled: true, credentials: state.credentials, targets: state.targets });
     }
     return new Response(null, { status: 404 });
@@ -37,6 +52,7 @@ const stub = vi.hoisted(() => {
 });
 
 import Credentials from "./Credentials.svelte";
+import CredentialsPage from "./CredentialsPage.svelte";
 
 async function settle() {
   for (let i = 0; i < 30; i++) await Promise.resolve();
@@ -129,5 +145,42 @@ describe("storing a credential", () => {
     expect(rows[1]).toContain("Not used on this server");
     expect(rows[1]).toContain("forgejo:gone.example");
     p.done();
+  });
+
+  // @decision(DL-230)
+  it("deletes a stored credential behind a second press", async () => {
+    stub.state.deletes.length = 0;
+    const p = await drawn();
+    p.q<HTMLButtonElement>("credential-delete-github")!.click();
+    await settle();
+    expect(stub.state.deletes).toEqual([]);
+    p.q<HTMLButtonElement>("credential-delete-github-keep")!.click();
+    await settle();
+    expect(stub.state.deletes).toEqual([]);
+
+    p.q<HTMLButtonElement>("credential-delete-github")!.click();
+    await settle();
+    p.q<HTMLButtonElement>("credential-delete-github-yes")!.click();
+    await settle();
+    expect(stub.state.deletes).toEqual(["github"]);
+    p.done();
+  });
+
+  // @decision(DL-228)
+  it("refreshes credential targets when the sibling OpenCode sign-in changes", async () => {
+    stub.state.opencodeConnected = true;
+    stub.state.credReads = 0;
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(CredentialsPage, { target });
+    await settle();
+    expect(stub.state.credReads).toBe(1);
+    target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect"]')!.click();
+    await settle();
+    target.querySelector<HTMLButtonElement>('[data-testid="opencode-disconnect-yes"]')!.click();
+    await settle();
+    expect(stub.state.credReads).toBe(2);
+    unmount(app);
+    target.remove();
   });
 });
