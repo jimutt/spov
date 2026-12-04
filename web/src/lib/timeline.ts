@@ -1620,13 +1620,23 @@ function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
 
+function formatDividerAt(at: number, prev: number | null, now: Date): string {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+  const other = prev ? new Date(prev) : now;
+  return sameDay(when, other) ? time : `${when.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
+}
+
 /**
  * timeDividers is the time to draw before a block, by the block's key:
  * before the first dated block, and before any that follows the one
  * before it by more than TimeGap. A new day adds the date. An undated
- * block, or one after an undated block, gets none.
+ * block, or one after an undated block, gets none. A `divider` block
+ * draws its own horizontal rule with its time, so it gets no extra
+ * time divider before it while still advancing the clock for what
+ * follows.
  *
- * @decision(DL-058)
+ * @decision(DL-058) @decision(DL-227) @decision(DL-233)
  */
 export function timeDividers(blocks: Block[], now: Date): Map<string, string> {
   const out = new Map<string, string>();
@@ -1637,14 +1647,36 @@ export function timeDividers(blocks: Block[], now: Date): Map<string, string> {
       prev = 0;
       continue;
     }
+    if (b.kind === "divider") {
+      prev = at;
+      continue;
+    }
     if (prev === null || (prev > 0 && at - prev > TimeGap)) {
-      const when = new Date(at);
-      const time = when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
-      const other = prev ? new Date(prev) : now;
-      out.set(
-        b.key,
-        sameDay(when, other) ? time : `${when.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`,
-      );
+      out.set(b.key, formatDividerAt(at, prev, now));
+    }
+    prev = at;
+  }
+  return out;
+}
+
+/**
+ * dividerTimes is the timestamp drawn inside each `divider` block,
+ * adding the date when the day changed since the block before it (or
+ * `now` when it is first), matching `timeDividers`.
+ *
+ * @decision(DL-227) @decision(DL-233)
+ */
+export function dividerTimes(blocks: Block[], now: Date): Map<string, string> {
+  const out = new Map<string, string>();
+  let prev: number | null = null;
+  for (const b of blocks) {
+    const at = blockAt(b);
+    if (!at) {
+      prev = 0;
+      continue;
+    }
+    if (b.kind === "divider") {
+      out.set(b.key, formatDividerAt(at, prev, now));
     }
     prev = at;
   }

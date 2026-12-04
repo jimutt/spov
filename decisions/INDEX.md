@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-233 | Session list shows snapshot expiry only when soon discarded, resume dividers suppress redundant time dividers, and composer draft images open full-size | accepted | web | web-polish, sessions, transcript, composer, image-attachments |
 | DL-232 | Sessions navigation highlights /sessions/new/, New session warns on an unrunnable default model, and loading and empty states are consistent | accepted | web | web-polish, navigation, forms, settings |
 | DL-231 | The model picker fits narrow screens, opens upward in the composer, and shows Loading while fetching | accepted | web | web-polish, composer, models, phone-layout |
 | DL-230 | Every destructive action in Settings uses inline ConfirmAct instead of window.confirm | accepted | web | web-polish, settings, confirm |

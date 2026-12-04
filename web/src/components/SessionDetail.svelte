@@ -51,6 +51,7 @@
     pendingAskIds,
     seamText,
     dividerLabel,
+    dividerTimes,
     childIds,
     renamesMain,
     shownWarnings,
@@ -533,6 +534,7 @@
   // Over the drawn window, so its first block has its quiet time.
   // @decision(DL-058) @decision(DL-070)
   const dividers = $derived(timeDividers(windowed.shown, now));
+  const sessionDividerTimes = $derived(dividerTimes(windowed.shown, now));
 
   const s = $derived(session.data);
   // spov sends synthetic messages only into a job's session, so in any
@@ -1426,6 +1428,7 @@
               </div>
             </div>
           {:else if block.kind === 'divider'}
+            {@const dividerAt = sessionDividerTimes.get(block.key)}
             <!-- A normal turn in the session's life (a resume): a quiet
                  rule with a short label, like a time divider; its whole
                  sentence on hover, focus or a tap. @decision(DL-227) -->
@@ -1438,7 +1441,7 @@
               >
                 <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
                 <span
-                  >{dividerLabel(block.entry)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}</span
+                  >{dividerLabel(block.entry)}{#if dividerAt}{' · '}{dividerAt}{/if}</span
                 >
                 <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
               </button>

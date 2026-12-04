@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = 'chevron' | 'down' | 'external' | 'cross' | 'sun' | 'moon' | 'info' | 'menu' | 'back' | 'send' | 'sliders' | 'plus' | 'image' | 'file';
+  export type IconName = 'chevron' | 'down' | 'external' | 'cross' | 'sun' | 'moon' | 'info' | 'menu' | 'back' | 'send' | 'sliders' | 'plus' | 'image' | 'file' | 'clock';
 </script>
 
 <script lang="ts">
@@ -56,5 +56,8 @@
   {:else if name === 'file'}
     <path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z" />
     <path d="M14 3.5v5h5" />
+  {:else if name === 'clock'}
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
   {/if}
 </svg>
