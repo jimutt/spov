@@ -2,6 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-236 | The session page keeps an expired report listed and says when it expired, with no preview or download | proposed | web | report-file-retention, jobs, deliverables |
+| DL-235 | A job says when its files expired, the file endpoint answers 410 for an expired file, and spov jobs report says so | proposed | server | report-file-retention, jobs, api, cli |
+| DL-234 | A finished job's collected files are deleted after reports.retention, off by default, by a pass where the reconciler runs | proposed | server | report-file-retention, retention, config, jobs |
 | DL-232 | Sessions navigation highlights /sessions/new/, New session warns on an unrunnable default model, and loading and empty states are consistent | accepted | web | web-polish, navigation, forms, settings |
 | DL-231 | The model picker fits narrow screens, opens upward in the composer, and shows Loading while fetching | accepted | web | web-polish, composer, models, phone-layout |
 | DL-230 | Every destructive action in Settings uses inline ConfirmAct instead of window.confirm | accepted | web | web-polish, settings, confirm |
