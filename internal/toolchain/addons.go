@@ -150,9 +150,9 @@ func composerFor(php string) (version, sha256 string) {
 	ma, _ := strconv.Atoi(major)
 	mi, _ := strconv.Atoi(minor)
 	if ma < 7 || ma == 7 && mi < 2 {
-		return "2.2.30", "8c2b4478b64f8f7cdf1574838fdb0033b29049ca821dad452db7a3dcfcdbffc2"
+		return "2.2.33", "3f0f2015a715f39cf0d8f9fd14ff5f9c675d965bd042301ea18b20b95f565423"
 	}
-	return "2.10.3", "7a2d379d5b8ffdaa028580ef26494c36d2feef4b178d3dd1473a4dbc5e17c8d6"
+	return "2.11.3", "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
 }
 
 // redisPin is the apt version a redis selection asks for: an exact
@@ -281,7 +281,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "playwright",
-		Default:  "1.65.1",
+		Default:  "1.65.2",
 		versions: exactSemver,
 		exact:    exactSemver,
 		layer: func(s Selection) []string {
