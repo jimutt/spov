@@ -344,6 +344,9 @@ func (e *Env) syncSessionBack(ctx context.Context, c *client.Client, cfg config.
 		if lostServer(ctx, err) && view.Name != "" {
 			if fresh, rerr := e.reconnect(ctx, c); rerr == nil {
 				err = ask(fresh, view.Name)
+			} else {
+				// @decision(DL-238)
+				err = afterReconnect(err, rerr)
 			}
 		}
 		if client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
