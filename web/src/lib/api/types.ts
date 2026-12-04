@@ -1630,6 +1630,11 @@ export interface components {
             /** @description What the job delivered: its pull requests or reports, each with what was found about it. Report bodies are read from GET /api/v1/jobs/{id}/file. */
             deliverables: components["schemas"]["DeliverableView"][] | null;
             error?: string;
+            /**
+             * Format: date-time
+             * @description When the job's collected report files were deleted under the server's report retention; absent while they are kept. The deliverables still list them.
+             */
+            files_expired_at?: string;
             /** @description Each completion gate's finding */
             gates?: components["schemas"]["GateResult"][] | null;
             goal: string;
@@ -3381,6 +3386,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Gone */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

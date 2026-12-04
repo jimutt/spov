@@ -60,6 +60,8 @@ const stub = vi.hoisted(() => {
   const posted: string[] = [];
   const files: string[] = [];
   let holdFiles = false;
+  // @decision(DL-236)
+  let filesGone = false;
   const held: (() => void)[] = [];
   const deleted: string[] = [];
   let jobReads = 0;
@@ -119,6 +121,12 @@ const stub = vi.hoisted(() => {
     if (url.pathname === "/api/v1/jobs/j1/file") {
       const path = url.searchParams.get("path") ?? "";
       files.push(path);
+      // The files expire under the page: the endpoint answers 410 and the
+      // next job read carries the stamp. @decision(DL-236)
+      if (filesGone) {
+        jobs = jobs.map((j) => ({ ...j, files_expired_at: "2026-12-03T10:00:00Z" }));
+        return json({ status: 410, title: "Gone", detail: "this job's files expired" }, 410);
+      }
       const answer = () =>
         new Response(path === "findings.md" ? "# Findings\n\nAll ![chart](images/c.png) here." : `# Body of ${path}`, {
           status: 200,
@@ -151,6 +159,7 @@ const stub = vi.hoisted(() => {
     bodies: () => bodies,
     files: () => files,
     holdFiles: (on: boolean) => (holdFiles = on),
+    goneFiles: (on: boolean) => (filesGone = on),
     // Newest first, so a stale answer arrives last.
     release: () => held.splice(0).reverse().forEach((r) => r()),
     posted: () => posted,
@@ -168,6 +177,7 @@ const stub = vi.hoisted(() => {
       posted.splice(0, posted.length);
       files.splice(0, files.length);
       holdFiles = false;
+      filesGone = false;
       held.splice(0);
       deleted.splice(0, deleted.length);
       deleteAnswer = { status: 204 };
@@ -1412,6 +1422,47 @@ describe("what the job delivered", () => {
     expect(dialog?.querySelector("img")?.getAttribute("src")).toContain("/api/v1/jobs/j1/file?path=images%2Fc.png");
     const download = Array.from(dialog?.querySelectorAll("a") ?? []).find((a) => a.textContent?.trim() === "Download");
     expect(download?.getAttribute("href")).toBe("/api/v1/jobs/j1/file?path=findings.md&download=true");
+    page.done();
+  });
+});
+
+describe("a report whose files expired", () => {
+  // @decision(DL-236)
+  it("stays listed with when it expired, and offers neither Read nor Download", async () => {
+    stub.withJob("succeeded", {
+      files_expired_at: "2026-12-03T10:00:00Z",
+      deliverables: [{ kind: "report", status: "verified", path: "findings.md", title: "Findings", size: 2048 }],
+    });
+    const page = await open();
+    const list = page.target.querySelector('[data-testid="deliverables"]');
+    expect(list?.textContent).toContain("Findings");
+    expect(list?.querySelector('[data-testid="report-expired"]')?.textContent).toMatch(/^Expired .*2026/);
+    const controls = Array.from(list?.querySelectorAll("button, a") ?? []).map((e) => e.textContent?.trim());
+    expect(controls).not.toContain("Read");
+    expect(controls).not.toContain("Download");
+    expect(stub.files()).toEqual([]);
+    page.done();
+  });
+
+  // @decision(DL-236)
+  it("says so in a preview that meets a 410, and reads the job again", async () => {
+    stub.withJob("succeeded", {
+      deliverables: [{ kind: "report", status: "verified", path: "findings.md", title: "Findings" }],
+    });
+    const page = await open();
+    stub.goneFiles(true);
+    const reads = stub.jobReads();
+    const read = Array.from(page.target.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Read");
+    read!.click();
+    await settle();
+    const dialog = page.target.querySelector('[role="dialog"]');
+    expect(dialog?.querySelector('[data-testid="preview-expired"]')?.textContent).toMatch(/^Expired/);
+    expect(dialog?.textContent).not.toContain("could not be read");
+    const links = Array.from(dialog?.querySelectorAll("a") ?? []).map((a) => a.textContent?.trim());
+    expect(links).not.toContain("Download");
+    expect(stub.jobReads()).toBeGreaterThan(reads);
+    await settle();
+    expect(page.target.querySelector('[data-testid="report-expired"]')).not.toBeNull();
     page.done();
   });
 });

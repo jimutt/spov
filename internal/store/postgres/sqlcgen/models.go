@@ -131,6 +131,7 @@ type Job struct {
 	Title              *string
 	ScheduleID         *string
 	ScheduledFor       pgtype.Timestamptz
+	FilesExpiredAt     pgtype.Timestamptz
 }
 
 type JobDeliverable struct {

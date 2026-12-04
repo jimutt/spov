@@ -77,6 +77,8 @@ var userOnly = []userOnlyKey{
 	{"snapshots", "", "", credentialsReason},
 	// @decision(DL-093)
 	{"history", "", "", credentialsReason},
+	// @decision(DL-234)
+	{"reports", "", "", credentialsReason},
 	// @decision(DL-198)
 	{"updates", "", "SPOV_UPDATES_CHECK", "a repository may not silence your update notices"},
 }

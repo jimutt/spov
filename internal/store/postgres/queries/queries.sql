@@ -529,7 +529,8 @@ order by pos desc limit 1;
 -- created with. A column left out of this insert silently takes its
 -- default, because cursor, verdict, branch and assessment all default to
 -- a zero value rather than refusing. The one production caller sets none
--- of them; the contract test is what checks them.
+-- of them; the contract test is what checks them. files_expired_at is the
+-- one column left out on purpose: only ExpireJobFiles writes it (DL-234).
 insert into jobs (id, org_id, owner_id, session_id, kind, state, goal, unfinished, error,
                   attempt, created_at, updated_at, started_at, stopped_at, check_command,
                   check_proposed, cursor, verdict, assessment, model,
@@ -693,6 +694,32 @@ select * from job_files where org_id = $1 and job_id = $2 and path = $3;
 select org_id, job_id, path, content_type, size, created_at from job_files
 where org_id = $1 and job_id = $2
 order by path;
+
+-- name: ExpireJobFiles :one
+-- Up to @lim finished report jobs that stopped before @stopped_before and
+-- are not yet expired, oldest first: their collected files are deleted and
+-- the job stamped, in one statement. Across orgs: the expiry pass's own
+-- query. SKIP LOCKED leaves a row another writer holds to the next batch.
+-- @decision(DL-234)
+with expiring as (
+    select x.id from jobs x
+    where x.kind = 'report' and x.files_expired_at is null
+      and x.state in ('succeeded', 'failed', 'cancelled')
+      and coalesce(x.stopped_at, x.updated_at) < @stopped_before
+    order by coalesce(x.stopped_at, x.updated_at), x.id
+    limit @lim
+    for update skip locked
+), removed as (
+    delete from job_files f using expiring e where f.job_id = e.id
+    returning f.size
+), stamped as (
+    update jobs j set files_expired_at = @now, updated_at = @now
+    from expiring e where j.id = e.id
+    returning j.id
+)
+select (select count(*) from stamped)::bigint as jobs,
+       (select count(*) from removed)::bigint as files,
+       (select coalesce(sum(size), 0) from removed)::bigint as bytes;
 
 -- name: RecordImage :exec
 -- @decision(DL-016)

@@ -352,6 +352,19 @@ func (p pgJobs) SetSyncApplied(ctx context.Context, orgID, jobID string, at time
 	return nil
 }
 
+// ExpireFiles runs one batch of the expiry pass's statement.
+//
+// @decision(DL-234)
+func (p pgJobs) ExpireFiles(ctx context.Context, stoppedBefore time.Time, limit int) (store.FileExpiry, error) {
+	r, err := p.s.q.ExpireJobFiles(ctx, sqlcgen.ExpireJobFilesParams{
+		StoppedBefore: ts(stoppedBefore), Lim: int32(min(max(limit, 0), math.MaxInt32)), Now: ts(p.s.now()),
+	})
+	if err != nil {
+		return store.FileExpiry{}, mapErr("expire job files", err)
+	}
+	return store.FileExpiry{Jobs: int(r.Jobs), Files: int(r.Files), Bytes: r.Bytes}, nil
+}
+
 // PutDeliverable inserts or improves a member; zero rows is a verified
 // member left alone, or a job that is not the org's.
 //

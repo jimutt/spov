@@ -69,12 +69,14 @@
     STATUS_WORDS,
     changeNounOf,
     deliverableMark,
+    expiredLine,
     fileURL,
     imageSource,
     missingImage,
     pullRequestName,
     pullRequests,
     reports,
+    reportsExpired,
     syncState,
     sizeText,
     type Deliverable,
@@ -463,6 +465,8 @@
   let previewing = $state<Deliverable | undefined>(undefined);
   let previewBody = $state('');
   let previewFailed = $state('');
+  // The report's files expired while the page was open. @decision(DL-236)
+  let previewExpired = $state(false);
   // Counts report opens, so a fetch can tell it is no longer the latest.
   let previewSeq = 0;
   // The report as sanitised HTML, rendered only while the preview is
@@ -486,6 +490,7 @@
     previewing = d;
     previewBody = '';
     previewFailed = '';
+    previewExpired = false;
     previewOpener = opener;
     previewOpen = true;
     // A body that arrives after another report was opened, or after the
@@ -494,6 +499,12 @@
     const current = () => previewOpen && seq === previewSeq;
     try {
       const r = await fetch(new URL(fileURL(job.id, d.path), window.location.origin), { credentials: 'same-origin' });
+      // @decision(DL-236)
+      if (r.status === 410) {
+        if (current()) previewExpired = true;
+        void jobs.refresh();
+        return;
+      }
       if (!r.ok) throw new Error(`the report could not be read (${r.status})`);
       const body = await r.text();
       if (current()) previewBody = body;
@@ -1886,7 +1897,10 @@
                       ? ` · ${d.detail}`
                       : ''}
                   </p>
-                  {#if d.status === 'verified' && d.path}
+                  {#if d.status === 'verified' && d.path && reportsExpired(job)}
+                    <!-- @decision(DL-236) -->
+                    <p class="m-0 mt-1 text-sm text-soft" data-testid="report-expired">{expiredLine(job)}</p>
+                  {:else if d.status === 'verified' && d.path}
                     <!-- Preview for skimming without leaving the app;
                          download for keeping. @decision(DL-063) -->
                     <div class="mt-1.5 flex flex-wrap gap-2">
@@ -2153,7 +2167,7 @@
             {previewing?.title || previewing?.path}
           </h2>
           <div class="flex shrink-0 items-center gap-2">
-            {#if job && previewing?.path}
+            {#if job && previewing?.path && !previewExpired && !reportsExpired(job)}
               <a class={secondary} href={fileURL(job.id, previewing.path, true)}>Download</a>
             {/if}
             <button type="button" class={secondary} onclick={() => (previewOpen = false)}>
@@ -2162,7 +2176,10 @@
           </div>
         </div>
         <div class="px-5 py-4 text-read">
-          {#if previewFailed}
+          {#if previewExpired}
+            <!-- @decision(DL-236) -->
+            <p class="m-0 text-soft" data-testid="preview-expired">{expiredLine(job)}</p>
+          {:else if previewFailed}
             <p class="m-0 text-rust">{previewFailed}</p>
           {:else if !previewBody}
             <p class="m-0 text-soft">Loading the report…</p>

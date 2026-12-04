@@ -53,6 +53,9 @@ type Metrics struct {
 	snapshotCollections metric.Int64Counter
 	snapshotPrunes      metric.Int64Counter
 	imageBuilds         metric.Int64Counter
+	// @decision(DL-234)
+	jobFilesExpired     metric.Int64Counter
+	jobFileBytesExpired metric.Int64Counter
 
 	// shared is the leader's latest snapshot of shared state, nil when
 	// this process does not lead (DL-011).
@@ -120,6 +123,8 @@ func NewMetrics(meter metric.Meter, version string) (*Metrics, error) {
 	m.snapshotCollections = b.counter("spov_snapshot_collections", "{snapshot}", "Exit snapshots collected after a run ended, by outcome")
 	m.snapshotPrunes = b.counter("spov_snapshot_prunes", "{snapshot}", "Exit snapshots pruned, by reason")
 	m.imageBuilds = b.counter("spov_image_builds", "{build}", "Sandbox image builds, by outcome")
+	m.jobFilesExpired = b.counter("spov_job_files_expired", "{file}", "Collected report files deleted under the report retention")
+	m.jobFileBytesExpired = b.counter("spov_job_files_expired_bytes", "By", "Bytes of collected report files deleted under the report retention")
 	b.gauge("spov_build_info", "{build}", "The running build, always 1", func(_ context.Context, o metric.Int64Observer) error {
 		o.Observe(1, metric.WithAttributes(attribute.String("version", version)))
 		return nil
@@ -388,6 +393,17 @@ var (
 func (m *Metrics) SnapshotCollected(ctx context.Context, outcome string) {
 	if m != nil {
 		m.snapshotCollections.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", oneOf(outcome, snapshotOutcomes))))
+	}
+}
+
+// JobFilesExpired records what one batch of the report retention
+// deleted.
+//
+// @decision(DL-234)
+func (m *Metrics) JobFilesExpired(ctx context.Context, files int, bytes int64) {
+	if m != nil && files > 0 {
+		m.jobFilesExpired.Add(ctx, int64(files))
+		m.jobFileBytesExpired.Add(ctx, bytes)
 	}
 }
 

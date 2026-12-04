@@ -121,6 +121,11 @@ type Deps struct {
 	//
 	// @decision(DL-084) @decision(DL-086)
 	Snapshots *SnapshotSettings
+	// ReportRetention is how long after its job finished a collected
+	// report file is kept; zero keeps it forever.
+	//
+	// @decision(DL-234)
+	ReportRetention time.Duration
 	// Images is the image registry. Nil keeps none, and a launch boots
 	// the variant its request names.
 	//
