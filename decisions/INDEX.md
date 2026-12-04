@@ -2,6 +2,13 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-248 | spov resume and attach's wait for a starting session use the launch view | proposed | cli | cli-exit-experience, launch-view |
+| DL-247 | A local server stays up while a live interactive session exists | proposed | server | cli-exit-experience, local-server |
+| DL-246 | A session stopped under the TUI says what did not happen and how to get the work back | proposed | cli | cli-exit-experience |
+| DL-245 | Launch notes are warnings or information; warnings are counted in the view, shown before OpenCode opens with a short pause, and repeated at the end | proposed | cli | cli-exit-experience, launch-view |
+| DL-244 | The sync-back and the stop show one updating progress line on a terminal | proposed | cli | cli-exit-experience |
+| DL-243 | A sync-back says where the work landed, why, and the one next step that fits; a failure leads with its cause | proposed | cli | cli-exit-experience, sync |
+| DL-242 | A session ends in the terminal with one closing block: what ran, what came back, and what is kept | proposed | cli | cli-exit-experience |
 | DL-241 | A local server that exits as it starts is reported at once with what it logged | accepted | cli | cli-robustness, local-server |
 | DL-240 | fly and resume check the local OpenCode client before any sandbox starts | accepted | cli | cli-robustness, opencode |
 | DL-239 | A hangup unwinds a command like Ctrl-C, a second signal ends the process, and an interrupt before the handover terminates the sandbox | accepted | cli | cli-robustness, signals |
