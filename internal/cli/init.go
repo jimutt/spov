@@ -60,6 +60,12 @@ type stepResult struct {
 	detail string
 	why    string
 	fix    string
+	// warn marks an ok step that will warn at launch; drift is the
+	// client's distance from the pin.
+	//
+	// @decision(DL-258)
+	warn  bool
+	drift string
 }
 
 // StepView is one step in `spov init --json`.
@@ -71,6 +77,11 @@ type StepView struct {
 	Required bool   `json:"required"`
 	Detail   string `json:"detail,omitempty"`
 	Fix      string `json:"fix,omitempty"`
+	// Drift is the client step's distance from the pin: patch, minor or
+	// major; absent at the pin.
+	//
+	// @decision(DL-258)
+	Drift string `json:"drift,omitempty"`
 }
 
 // InitView is `spov init --json`: init's own format, not an API view.
@@ -115,7 +126,7 @@ func initSteps() []initStep {
 		{name: stepModal, title: "Modal", required: true, check: checkModal, fix: fixModal},
 		{name: stepGit, title: "Git platform", required: true, check: checkGit, fix: fixGitHub},
 		{name: stepModel, title: "Model", required: true, check: checkModel, fix: fixModel},
-		{name: stepClient, title: "OpenCode client", check: checkClient},
+		{name: stepClient, title: "OpenCode client", check: checkClient, fix: fixClient},
 		{name: stepImage, title: "Sandbox image", required: true, needs: stepModal, check: checkImage, fix: fixImage},
 	}
 }
@@ -245,6 +256,10 @@ func (r *initRun) print(n int, step initStep, res stepResult) {
 	switch res.state {
 	case stepOK:
 		mark, style = "✓", roleOKMark
+		// @decision(DL-258)
+		if res.warn {
+			mark, style = "!", roleWarnMark
+		}
 	case stepMissing:
 		mark, style = "✗", roleBadMark
 		if !step.required {
@@ -262,7 +277,7 @@ func (r *initRun) view(steps []initStep) InitView {
 	v := InitView{Ready: true}
 	for _, s := range steps {
 		res := r.results[s.name]
-		v.Steps = append(v.Steps, StepView{Name: s.name, State: res.state, Required: s.required, Detail: res.detail, Fix: res.fix})
+		v.Steps = append(v.Steps, StepView{Name: s.name, State: res.state, Required: s.required, Detail: res.detail, Fix: res.fix, Drift: res.drift})
 		if s.required && res.state != stepOK {
 			v.Ready = false
 		}
@@ -300,12 +315,21 @@ func (r *initRun) conclude(ctx context.Context, steps []initStep, ready bool) {
 	fly := "spov fly"
 	// Without a local client the TUI cannot join the sandbox a launch
 	// would pay for.
-	if client := r.results[stepClient]; client.state != stepOK {
+	// @decision(DL-258)
+	switch client := r.results[stepClient]; {
+	case client.state != stepOK:
 		fly = "spov fly --web"
-		r.out(st.prose(2, roleText, "The OpenCode client is not installed, so use the web UI until it is:")...)
+		words := "The OpenCode client is not installed, so use the web UI until it is:"
+		if client.drift == "major" {
+			words = "The OpenCode client here is from another major release, so use the web UI until the pinned one is installed:"
+		}
+		r.out(st.prose(2, roleText, words)...)
 		if client.fix != "" {
 			r.out(st.codeLine(4, client.fix))
 		}
+	case client.warn && client.fix != "":
+		r.out(st.prose(2, roleText, "The OpenCode client is from another minor release; this installs the pinned one:")...)
+		r.out(st.codeLine(4, client.fix))
 	}
 	r.out(st.prose(2, roleDim, "From a checkout: its branch, synced back when you quit")...)
 	r.out(st.codeLine(4, "cd your-repo && "+fly))
@@ -435,17 +459,35 @@ func checkClient(ctx context.Context, r *initRun) stepResult {
 }
 
 func clientResult(ctx context.Context, env *Env, want string) stepResult {
+	// The pinned client, from npm against spov's recorded integrity, as
+	// an update installs it; never a live install script.
+	//
+	// @decision(DL-258) @decision(DL-201)
+	const install = "spov update --finish-client"
 	found, err := env.locateBinary(ctx, want)
 	if err != nil {
-		install := fmt.Sprintf("curl -fsSL https://opencode.ai/v2/install | bash -s -- --version %s", want)
 		detail, _, _ := strings.Cut(err.Error(), "\n")
-		if errors.Is(err, opencode.ErrBinaryNotFound) {
+		res := stepResult{state: stepMissing, detail: detail, fix: install}
+		var mismatch opencode.ClientVersionMismatchError
+		switch {
+		case errors.Is(err, opencode.ErrBinaryNotFound):
 			// The error's own advice repeats the fix line.
-			detail = fmt.Sprintf("opencode %s is not installed; the web UI works without it", want)
+			res.detail = fmt.Sprintf("opencode %s is not installed; the web UI works without it", want)
+		case errors.As(err, &mismatch):
+			res.drift = "major"
 		}
-		return stepResult{state: stepMissing, detail: detail, fix: install}
+		return res
 	}
-	return stepResult{state: stepOK, detail: fmt.Sprintf("opencode %s at %s", found.Version, found.Path)}
+	res := stepResult{state: stepOK, detail: fmt.Sprintf("opencode %s at %s", found.Version, found.Path)}
+	switch found.Drift {
+	case opencode.PatchDrift:
+		res.drift = "patch"
+		res.detail += fmt.Sprintf("; the deployment pins %s, another patch", want)
+	case opencode.MinorDrift:
+		res.drift, res.warn, res.fix = "minor", true, install
+		res.detail += fmt.Sprintf("; the deployment pins %s, and a client from another minor release may not match the server", want)
+	}
+	return res
 }
 
 // checkImage asks Modal whether the image the local server will boot is
@@ -517,7 +559,7 @@ func initHosted(ctx context.Context, env *Env, cfg config.Config, asJSON bool) e
 	client := clientResult(ctx, env, want)
 	view := InitView{Ready: signIn.state == stepOK, Steps: []StepView{
 		{Name: "server", State: signIn.state, Required: true, Detail: signIn.detail, Fix: signIn.fix},
-		{Name: stepClient, State: client.state, Detail: client.detail, Fix: client.fix},
+		{Name: stepClient, State: client.state, Detail: client.detail, Fix: client.fix, Drift: client.drift},
 	}}
 	if asJSON {
 		if err := writeJSON(env.Out, view); err != nil {

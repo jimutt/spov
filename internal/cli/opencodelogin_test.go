@@ -143,7 +143,7 @@ func TestTheOpenCodeLineSaysWhenToReconnect(t *testing.T) {
 		"OpenCode: not connected": {Enabled: true},
 	}
 	for want, v := range cases {
-		got := openCodeLine(v)
+		got := openCodeLine(v, time.Now())
 		if want == "" && got != "" || !strings.Contains(got, want) {
 			t.Errorf("openCodeLine(%+v) = %q, want it to contain %q", v, got, want)
 		}

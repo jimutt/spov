@@ -504,6 +504,7 @@ func NewRoot(env Env) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "spov",
 		Short:         "Launch OpenCode sessions in on-demand Modal sandboxes",
+		Long:          rootLong,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Get().Version,
@@ -538,7 +539,53 @@ func NewRoot(env Env) *cobra.Command {
 	root.AddCommand(newTemplatesCmd(e))
 	root.AddCommand(newStopCmd(e))
 	root.AddCommand(newServeCmd(e))
+	groupCommands(root)
 	return root
+}
+
+// rootLong is the root help's introduction: what spov is and where to
+// start.
+//
+// @decision(DL-249)
+const rootLong = `Launch OpenCode sessions in on-demand Modal sandboxes.
+
+Start here:
+  spov init                    check this machine and set up what is missing
+  spov fly                     launch a session; in a git checkout, its work comes back here
+  spov login --server <url>    use a hosted spov server instead of a local one`
+
+// commandGroups are the root help's groups, in order, and the top-level
+// commands in each.
+//
+// @decision(DL-249)
+var commandGroups = []struct {
+	id, title string
+	commands  []string
+}{
+	{"sessions", "Sessions:", []string{"fly", "attach", "resume", "ls", "stop"}},
+	{"jobs", "Jobs:", []string{"jobs"}},
+	{"account", "Account:", []string{"login", "logout", "whoami", "credentials", "templates"}},
+	{"setup", "Setup:", []string{"init", "config", "update", "version"}},
+	{"server", "Server:", []string{"serve"}},
+}
+
+// groupCommands puts every top-level command in its group; help and
+// completion, which cobra adds itself, go under Setup.
+//
+// @decision(DL-249)
+func groupCommands(root *cobra.Command) {
+	byName := map[string]string{}
+	for _, g := range commandGroups {
+		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
+		for _, name := range g.commands {
+			byName[name] = g.id
+		}
+	}
+	for _, c := range root.Commands() {
+		c.GroupID = byName[c.Name()]
+	}
+	root.SetHelpCommandGroupID("setup")
+	root.SetCompletionCommandGroupID("setup")
 }
 
 // boolSuffix is what pflag writes after every boolean flag's name in

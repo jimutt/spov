@@ -42,7 +42,8 @@ func newJobsScheduleCmd(env *Env) *cobra.Command {
 		Args: cobra.NoArgs,
 	}
 	listSchedules(env, cmd)
-	list := &cobra.Command{Use: "list", Short: "List your schedules", Args: cobra.NoArgs}
+	// @decision(DL-257)
+	list := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List your schedules", Args: cobra.NoArgs}
 	listSchedules(env, list)
 	cmd.AddCommand(newScheduleCreateCmd(env), list, newScheduleShowCmd(env), newScheduleEditCmd(env),
 		newSchedulePauseCmd(env, true), newSchedulePauseCmd(env, false), newScheduleDeleteCmd(env), newScheduleRunCmd(env))
@@ -205,7 +206,7 @@ func scheduleError(err error) error {
 		return err
 	}
 	if strings.Contains(err.Error(), "local") {
-		return fmt.Errorf("%w\n\nSchedules need a hosted spov server; `spov login --server <url>` points this CLI at one", err)
+		return fmt.Errorf("%w\n\nSchedules need a hosted spov server; `spov login --server <url>` signs in to one and uses it from now on", err)
 	}
 	return fmt.Errorf("%w\n\nSchedules need a hosted spov server that runs the job supervisor", err)
 }
@@ -244,7 +245,7 @@ func newScheduleCreateCmd(env *Env) *cobra.Command {
 			"A name is lower-case letters, digits, dots, dashes and underscores.",
 		Example: `  spov jobs schedule create deps "update the dependencies" --repo alice/spov --kind pr --daily 02:00
   spov jobs schedule create audit --goal-file audit.md --kind report --weekly "mon 09:00" --tz Europe/Stockholm`,
-		Args:              cobra.RangeArgs(1, 2),
+		Args:              needArgs(1, 2),
 		ValidArgsFunction: noCompletion,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			goal, err := readScheduleGoal(args[1:], opts.GoalFile)
@@ -284,7 +285,7 @@ func newScheduleCreateCmd(env *Env) *cobra.Command {
 			if asJSON {
 				return writeJSON(env.Out, v)
 			}
-			if _, err := fmt.Fprintf(env.Out, "schedule %s created: %s\n", v.Name, nextRunWords(v)); err != nil {
+			if _, err := fmt.Fprintf(env.Out, "Created schedule %s: %s.\n", v.Name, nextRunWords(v, env.now())); err != nil {
 				return err
 			}
 			_, _ = fmt.Fprintf(env.Err, "\n  spov jobs schedule show %s\n  spov jobs schedule run %s    # runs it now\n\n", v.Name, v.Name)
@@ -319,7 +320,7 @@ func newScheduleEditCmd(env *Env) *cobra.Command {
 			" your configuration. --env sets variables over the stored ones by name. A template named here applies" +
 			" under what the stored job sets.",
 		Example:           `  spov jobs schedule edit deps --daily 03:00 --model anthropic/claude-sonnet-5`,
-		Args:              cobra.RangeArgs(1, 2),
+		Args:              needArgs(1, 2),
 		ValidArgsFunction: completeSchedules(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -364,7 +365,7 @@ func newScheduleEditCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return scheduleError(err)
 			}
-			_, err = fmt.Fprintf(env.Out, "schedule %s changed: %s\n", v.Name, nextRunWords(v))
+			_, err = fmt.Fprintf(env.Out, "Changed schedule %s: %s.\n", v.Name, nextRunWords(v, env.now()))
 			return err
 		},
 	}
@@ -507,7 +508,7 @@ func listSchedules(env *Env, cmd *cobra.Command) {
 		for _, v := range page.Schedules {
 			next := "-"
 			if v.NextRunAt != nil {
-				next = inZone(*v.NextRunAt, v.Zone)
+				next = inZone(*v.NextRunAt, v.Zone, env.now())
 			}
 			last := "-"
 			if v.LastRun != nil {
@@ -536,7 +537,7 @@ func newScheduleShowCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "show <name>",
 		Short:             "Show a schedule, its next runs and its history",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeSchedules(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := env.client(cmd.Context())
@@ -581,7 +582,7 @@ func writeScheduleDetail(env *Env, v server.ScheduleView) error {
 		if i == 0 {
 			label = "Next runs"
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\n", label, inZone(t, v.Zone))
+		_, _ = fmt.Fprintf(w, "%s\t%s\n", label, inZone(t, v.Zone, env.now()))
 	}
 	if v.Failures > 0 {
 		row("Failures", fmt.Sprintf("%d in a row; three pause it", v.Failures))
@@ -625,7 +626,7 @@ func writeScheduleDetail(env *Env, v server.ScheduleView) error {
 	if v.Job.SkipPrep {
 		row("Preparation", "skipped")
 	}
-	row("Created", v.CreatedAt.Format(time.RFC3339))
+	row("Created", formatWhen(v.CreatedAt, env.now()))
 	if err := w.Flush(); err != nil {
 		return err
 	}
@@ -650,30 +651,32 @@ func writeScheduleDetail(env *Env, v server.ScheduleView) error {
 		if job == "" {
 			job = "-"
 		}
-		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", inZone(f.Slot, v.Zone), outcome, printableLine(job), printableLine(f.Reason))
+		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\t%s\n", inZone(f.Slot, v.Zone, env.now()), outcome, printableLine(job), printableLine(f.Reason))
 	}
 	return w.Flush()
 }
 
-// inZone is t as a person in zone reads it, in UTC when zone does not
-// load.
-func inZone(t time.Time, zone string) string {
+// inZone is t as a person reads it in the schedule's zone, named when
+// it is not the machine's, in UTC when zone does not load.
+//
+// @decision(DL-252)
+func inZone(t time.Time, zone string, now time.Time) string {
 	loc, err := time.LoadLocation(zone)
 	if err != nil {
 		loc = time.UTC
 	}
-	return t.In(loc).Format("Mon 2006-01-02 15:04 MST")
+	return whenIn(t, now, loc)
 }
 
 // nextRunWords says when a schedule runs next.
-func nextRunWords(v server.ScheduleView) string {
+func nextRunWords(v server.ScheduleView, now time.Time) string {
 	switch {
 	case v.State != "active":
 		return "paused, so it does not run"
 	case v.NextRunAt == nil:
 		return "it runs no more"
 	}
-	return "next run " + inZone(*v.NextRunAt, v.Zone)
+	return "next run " + inZone(*v.NextRunAt, v.Zone, now)
 }
 
 // newSchedulePauseCmd is `pause`, or with pause false `resume`, which
@@ -681,14 +684,14 @@ func nextRunWords(v server.ScheduleView) string {
 //
 // @decision(DL-196)
 func newSchedulePauseCmd(env *Env, pause bool) *cobra.Command {
-	use, short, word := "resume <name>", "Resume a paused schedule from its next slot", "resumed"
+	use, short, word := "resume <name>", "Resume a paused schedule from its next slot", "Resumed"
 	if pause {
-		use, short, word = "pause <name>", "Pause a schedule; it runs nothing until it is resumed", "paused"
+		use, short, word = "pause <name>", "Pause a schedule; it runs nothing until it is resumed", "Paused"
 	}
 	return &cobra.Command{
 		Use:               use,
 		Short:             short,
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeSchedules(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := env.client(cmd.Context())
@@ -703,11 +706,12 @@ func newSchedulePauseCmd(env *Env, pause bool) *cobra.Command {
 			if err != nil {
 				return scheduleError(err)
 			}
-			line := fmt.Sprintf("schedule %s %s", v.Name, word)
+			// @decision(DL-251)
+			line := fmt.Sprintf("%s schedule %s", word, v.Name)
 			if !pause {
-				line += ": " + nextRunWords(v)
+				line += ": " + nextRunWords(v, env.now())
 			}
-			_, err = fmt.Fprintln(env.Out, line)
+			_, err = fmt.Fprintln(env.Out, line+".")
 			return err
 		},
 	}
@@ -723,7 +727,7 @@ func newScheduleDeleteCmd(env *Env) *cobra.Command {
 		Use:               "delete <name>",
 		Short:             "Delete a schedule and its history; the jobs it started are kept",
 		Long:              "Delete a schedule and its history. The jobs it started are kept. It asks first; --yes does not ask.",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeSchedules(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -735,19 +739,15 @@ func newScheduleDeleteCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return scheduleError(err)
 			}
-			if !yes {
-				ok, err := env.confirm(fmt.Sprintf("delete the schedule %s and its history? [y/N] ", v.Name))
-				if err != nil {
-					return fmt.Errorf("%w; pass --yes to delete the schedule", err)
-				}
-				if !ok {
-					return errors.New("not deleted")
-				}
+			// @decision(DL-196) @decision(DL-253)
+			if err := env.confirmRemoval(yes, fmt.Sprintf("Delete the schedule %s and its history? The jobs it started are kept.", v.Name),
+				"delete the schedule"); err != nil {
+				return err
 			}
 			if err := c.DeleteSchedule(ctx, v.ID); err != nil {
 				return scheduleError(err)
 			}
-			_, err = fmt.Fprintf(env.Out, "schedule %s deleted; the jobs it started are kept\n", v.Name)
+			_, err = fmt.Fprintf(env.Out, "Deleted schedule %s; the jobs it started are kept.\n", v.Name)
 			return err
 		},
 	}
@@ -764,7 +764,7 @@ func newScheduleRunCmd(env *Env) *cobra.Command {
 		Short: "Run a schedule now",
 		Long: "Start the schedule's job now, as its next slot would. It is skipped, with exit status 1, while the" +
 			" schedule's previous job is unfinished or you are at the job limit. The schedule's own slots are unchanged.",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeSchedules(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -784,7 +784,7 @@ func newScheduleRunCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return scheduleError(err)
 			}
-			if _, err := fmt.Fprintf(env.Out, "job %s queued\n", id); err != nil {
+			if _, err := fmt.Fprintf(env.Out, "Queued job %s.\n", id); err != nil {
 				return err
 			}
 			job, err := c.GetJob(ctx, id)

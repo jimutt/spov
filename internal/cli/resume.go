@@ -28,9 +28,14 @@ func newResumeCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resume <name|id>",
 		Short: "Reopen a stopped session in a new sandbox and attach to it",
+		// @decision(DL-249)
+		Example: `  # reopen it and attach
+  spov resume spov-20261204-101500
+  # reopen it and print how to attach
+  spov resume spov-20261204-101500 --no-attach`,
 		Long: "Reopen a stopped session in a new sandbox: from its exit snapshot when one is kept, with the\n" +
 			"workspace as it was, otherwise from its transcript, with the repositories cloned fresh.",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeResumable(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.Timeout < 0 {
@@ -40,7 +45,11 @@ func newResumeCmd(env *Env) *cobra.Command {
 			return runResume(cmd.Context(), env, opts)
 		},
 	}
-	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 0, "the resumed sandbox's lifetime (default: the one the session was launched with)")
+	// @decision(DL-254)
+	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 0, "the resumed sandbox's lifetime, not a wait (default: the one the session was launched with)")
+	cmd.Flags().BoolVar(&opts.Web, "web", false, "open the OpenCode web UI in a browser instead of the terminal TUI")
+	cmd.Flags().BoolVar(&opts.AllowVersionMismatch, "allow-version-mismatch", false,
+		"use a local OpenCode client from another major release than the deployment pins")
 	cmd.Flags().BoolVar(&opts.Keep, "keep", false, "leave the sandbox running when the TUI exits")
 	cmd.Flags().BoolVar(&opts.NoAttach, "no-attach", false, "resume and print how to attach, without starting the TUI")
 	cmd.Flags().BoolVar(&opts.Yes, "yes", false, "resume from the transcript without asking, where uncommitted work is gone")
@@ -49,6 +58,8 @@ func newResumeCmd(env *Env) *cobra.Command {
 	cmd.Flags().BoolVar(&env.NoLaunchView, "plain", false,
 		"report progress as plain lines instead of the full-screen launch view")
 	cmd.MarkFlagsMutuallyExclusive("json", "keep")
+	cmd.MarkFlagsMutuallyExclusive("web", "no-attach")
+	cmd.MarkFlagsMutuallyExclusive("web", "json")
 	cmd.Flags().BoolVar(&opts.Sync, "sync", false,
 		"sync the session's repository changes back to the current checkout when the TUI exits; refused for a session that was not synced or outside its checkout")
 	cmd.Flags().BoolVar(&opts.NoSync, "no-sync", false,
@@ -64,6 +75,11 @@ type resumeOptions struct {
 	NoAttach bool
 	Yes      bool
 	JSON     bool
+	// Web and AllowVersionMismatch are fly's.
+	//
+	// @decision(DL-254)
+	Web                  bool
+	AllowVersionMismatch bool
 	// Sync and NoSync are --sync and --no-sync: a synced session syncs back
 	// on exit by default, inside its checkout.
 	//
@@ -119,8 +135,8 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 	// start its TUI.
 	//
 	// @decision(DL-240)
-	if !opts.NoAttach && !opts.JSON {
-		if err := checkLocalClient(ctx, env, res.Config, flyOptions{noAllowFlag: true}); err != nil {
+	if !opts.NoAttach && !opts.JSON && !opts.Web {
+		if err := checkLocalClient(ctx, env, res.Config, flyOptions{AllowVersionMismatch: opts.AllowVersionMismatch}); err != nil {
 			return err
 		}
 	}
@@ -128,8 +144,12 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 		return err
 	}
 	if synced && cerr != nil && !opts.Keep && !opts.NoAttach && !opts.JSON {
-		_, _ = fmt.Fprintf(env.Err, "note: %v\n  leaving the TUI will keep the session running; `spov stop %s --sync` from the checkout brings its work back\n",
-			cerr, viewName(view))
+		leaving := "leaving the TUI"
+		if opts.Web {
+			leaving = "closing the web UI"
+		}
+		_, _ = fmt.Fprintf(env.Err, "note: %v\n  %s will keep the session running; `spov stop %s --sync` from the checkout brings its work back\n",
+			cerr, leaving, viewName(view))
 	}
 	req := server.ResumeRequest{TimeoutSecs: int(opts.Timeout / time.Second)}
 	// @decision(DL-098)
@@ -198,7 +218,30 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 		return nil
 	}
 	cfg := res.Config
-	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{noAllowFlag: true})
+	// @decision(DL-254) @decision(DL-025)
+	if opts.Web {
+		expected, source := expectedOpenCodeVersion(ctx, env, cfg)
+		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil {
+			closeView(env)
+			printSessionSummary(env, sess)
+			printAttachHintMode(env, sess.Name(), synced)
+			detach(env, sess)
+			return err
+		}
+		closeView(env)
+		printSessionSummary(env, sess)
+		if err := runWebSession(ctx, env, sess.URL); err != nil {
+			printAttachHintMode(env, sess.Name(), synced)
+			detach(env, sess)
+			return err
+		}
+		finish := finishOptions{keep: opts.Keep, sync: synced, web: true}
+		if synced {
+			finish.noCheckout = cerr
+		}
+		return env.finishSession(ctx, c, cfg, sess, finish)
+	}
+	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{AllowVersionMismatch: opts.AllowVersionMismatch})
 	closeView(env)
 	// @decision(DL-239)
 	if err != nil && ctx.Err() != nil && !opts.Keep {

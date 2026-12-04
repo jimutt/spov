@@ -98,7 +98,7 @@ spov templates                       # list your templates
 spov templates show acme             # inspect a template
 spov fly --template acme             # launch a session from it
 spov jobs create "..." --template acme
-spov templates remove acme
+spov templates remove acme           # asks first; --yes when no terminal is attached
 ```
 
 - CLI flags (`--env`, `--git-access`, `--credentials`, `--no-credentials`, `--plugin`) override the template; config-file values for settings a template covers are skipped for that launch ([configuration.md](configuration.md#a-project-file-cannot-name-a-sandbox-template)).

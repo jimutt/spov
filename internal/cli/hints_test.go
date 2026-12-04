@@ -216,7 +216,7 @@ func TestTheHintGuardCatchesAStaleCommand(t *testing.T) {
 		{"`spov jobs show %s`", true},
 		{"`spov serve image prun`", false},
 		{"`spov jobs list --help`", true},
-		{"`spov login --server <url>` points this CLI at one", true},
+		{"`spov login --server <url>` signs in to one and uses it from now on", true},
 		{"`spov login --nosuch <url>`", false},
 		{`<code class="font-mono">spov jobs create</code> send`, true},
 		{"`spov attach %s --web`", true},

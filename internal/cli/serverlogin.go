@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -77,6 +78,7 @@ func runServerLogin(ctx context.Context, env *Env, opts serverLoginOptions) erro
 	me, err := c.Me(ctx)
 	if err != nil {
 		_, _ = fmt.Fprintf(env.Out, "Signed in to %s. (Could not read your identity back: %v)\n", serverURL, err)
+		env.saveServerURL(serverURL)
 		return nil
 	}
 	who := me.Email
@@ -84,7 +86,89 @@ func runServerLogin(ctx context.Context, env *Env, opts serverLoginOptions) erro
 		who = me.UserID
 	}
 	_, _ = fmt.Fprintf(env.Out, "Signed in to %s as %s.\n", serverURL, who)
+	env.saveServerURL(serverURL)
 	return nil
+}
+
+// saveServerURL makes the server a login named with --server or
+// SPOV_SERVER the user file's server.url, asking before it replaces
+// another, and printing the lines to add where it does not edit the
+// file. A login against the configured server writes nothing.
+//
+// @decision(DL-255) @decision(DL-124)
+func (e *Env) saveServerURL(url string) {
+	envURL := e.Environ.Getenv(ServerEnvVar)
+	if e.ServerURL == "" && envURL == "" {
+		return
+	}
+	path, err := config.UserConfigPath(e.Environ)
+	if err != nil {
+		_, _ = fmt.Fprintf(e.Err, "Could not find your config directory (%v); set server.url to %s to use it from now on.\n", err, url)
+		return
+	}
+	// What to change by hand: a url under the server mapping a file
+	// already has, else a whole block, never a second server key.
+	byHand := func(why string, hasServer bool) {
+		what := "put this in " + path + ":\n\n" + indentLines(config.ServerSnippet(url, "\n"))
+		if hasServer {
+			what = "set url under server: in " + path + ":\n\n" + indentLines("url: "+strconv.Quote(url)+"\n")
+		}
+		_, _ = fmt.Fprintf(e.Err, "%s To use %s from now on, %s", why, url, what)
+	}
+	out, err := config.SetServerURL(path, url, false)
+	if err == nil && out.Current != "" {
+		ok, aerr := e.confirm(fmt.Sprintf("Use %s from now on, in place of %s? [y/N] ", url, out.Current))
+		switch {
+		case aerr != nil:
+			byHand(fmt.Sprintf("%s names %s.", path, out.Current), true)
+			return
+		case !ok:
+			_, _ = fmt.Fprintf(e.Err, "Kept %s as server.url in %s; --server %s reaches this one.\n", out.Current, path, url)
+			return
+		}
+		out, err = config.SetServerURL(path, url, true)
+	}
+	switch {
+	case err != nil:
+		byHand(fmt.Sprintf("%s could not be changed (%v).", path, err), out.HasServer)
+		return
+	case out.NotEditable:
+		byHand(fmt.Sprintf("%s is laid out in a way this login does not edit.", path), out.HasServer)
+		return
+	}
+	// The file must still load, or it is put back, and it must name the
+	// server before this says so.
+	e.cachedConfig = nil
+	res, lerr := config.LoadUser(e.Environ)
+	if lerr != nil {
+		if rerr := out.Restore(); rerr != nil {
+			_, _ = fmt.Fprintf(e.Err, "%s no longer loads (%v) and could not be put back: %v\n", path, lerr, rerr)
+			return
+		}
+		byHand(fmt.Sprintf("%s did not load with server.url set (%v), so it was put back.", path, lerr), out.HasServer)
+		return
+	}
+	if strings.TrimRight(res.Config.Server.URL, "/") != strings.TrimRight(url, "/") {
+		byHand(fmt.Sprintf("%s does not name %s.", path, url), out.HasServer)
+		return
+	}
+	if envURL != "" && strings.TrimRight(envURL, "/") != strings.TrimRight(url, "/") {
+		_, _ = fmt.Fprintf(e.Err, "Saved %s as server.url in %s; %s names %s and wins over the file while it is set.\n",
+			url, path, ServerEnvVar, envURL)
+		return
+	}
+	if out.Written {
+		_, _ = fmt.Fprintf(e.Err, "From now on this CLI uses %s (server.url in %s).\n", url, path)
+	}
+}
+
+// indentLines indents each line of s by four spaces.
+func indentLines(s string) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = "    " + l
+	}
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // deviceConfig is the oauth2 client for spov's own device flow.

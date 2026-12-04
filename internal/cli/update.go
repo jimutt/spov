@@ -84,6 +84,7 @@ type FinishStep struct {
 type updateOptions struct {
 	version, from       string
 	yes, asJSON, finish bool
+	finishClient        bool
 }
 
 // newUpdateCmd is `spov update`.
@@ -99,6 +100,10 @@ func newUpdateCmd(env *Env) *cobra.Command {
 			"A spov installed with Homebrew is updated with `brew upgrade --cask spov` instead.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// @decision(DL-258)
+			if o.finishClient {
+				return runFinishClient(cmd.Context(), env)
+			}
 			if o.finish {
 				if o.version != "" {
 					return errors.New("--finish takes no --version")
@@ -119,6 +124,9 @@ func newUpdateCmd(env *Env) *cobra.Command {
 	// Unread so far: a later release may finish differently by where it
 	// came from, and an older binary always passes it.
 	cmd.Flags().StringVar(&o.from, "from", "", "the version an update replaced")
+	// @decision(DL-258)
+	cmd.Flags().BoolVar(&o.finishClient, "finish-client", false, "install the pinned OpenCode client only")
+	_ = cmd.Flags().MarkHidden("finish-client")
 	_ = cmd.Flags().MarkHidden("finish")
 	_ = cmd.Flags().MarkHidden("from")
 	return cmd
@@ -471,6 +479,45 @@ func (e *Env) settleForUpdate(ctx context.Context, o updateOptions) (string, err
 	return localServerKept, nil
 }
 
+// finishPin is the OpenCode version the client must match: a hosted
+// server's own pin when it answers, else the configuration's.
+//
+// @decision(DL-200) @decision(DL-035)
+func (e *Env) finishPin(ctx context.Context, cfg config.Config, hosted bool) string {
+	pin := cfg.OpenCode.Version
+	if hosted {
+		if c, ok := e.existingClient(ctx); ok {
+			if p, err := c.OpenCodePin(ctx); err == nil && selfupdate.ValidVersion(p.OpenCode) {
+				pin = p.OpenCode
+			}
+		}
+	}
+	return pin
+}
+
+// runFinishClient installs the pinned OpenCode client and nothing else,
+// for init's fix line and for a person who needs the client without a
+// new release.
+//
+// @decision(DL-258)
+func runFinishClient(ctx context.Context, env *Env) error {
+	env.ServerConfig, env.cachedConfig = true, nil
+	res, err := env.config()
+	if err != nil {
+		return err
+	}
+	hosted, err := env.hostedServer()
+	if err != nil {
+		return err
+	}
+	step := env.finishClient(ctx, env.finishPin(ctx, res.Config, hosted))
+	if step.State == "failed" {
+		return errors.New(step.Detail)
+	}
+	_, err = fmt.Fprintln(env.Err, upperFirst(step.Detail)+".")
+	return err
+}
+
 // runUpdateFinish is the new binary's half of an update: the OpenCode
 // client its pin needs and the sandbox image's state. It reads the
 // configuration as the local server does, never a project file.
@@ -486,14 +533,7 @@ func runUpdateFinish(ctx context.Context, env *Env, o updateOptions) error {
 	if err != nil {
 		return err
 	}
-	pin := res.Config.OpenCode.Version
-	if hosted {
-		if c, ok := env.existingClient(ctx); ok {
-			if p, err := c.OpenCodePin(ctx); err == nil && selfupdate.ValidVersion(p.OpenCode) {
-				pin = p.OpenCode
-			}
-		}
-	}
+	pin := env.finishPin(ctx, res.Config, hosted)
 	view := FinishView{Client: env.finishClient(ctx, pin)}
 	view.OK = view.Client.State != "failed"
 	if !hosted {

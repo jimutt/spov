@@ -17,7 +17,7 @@ import (
 // @decision(DL-190)
 func addReasoningFlag(env *Env, cmd *cobra.Command, v *string) {
 	cmd.Flags().StringVar(v, "reasoning", "",
-		"reasoning mode of the model, e.g. high, as GET /api/v1/models offers it for --model or your default model;"+
+		"reasoning mode of the model, e.g. high (Tab completes the modes --model, or your default model, offers);"+
 			" default for the model's own")
 	_ = cmd.RegisterFlagCompletionFunc("reasoning", completeReasoning(env))
 }

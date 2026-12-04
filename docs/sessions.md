@@ -49,8 +49,8 @@ A `--repo` launch clones each repo's default branch and does **not** sync back a
 |---|---|
 | `spov fly` | Launch a session and attach the TUI |
 | `spov attach <name\|id>` | Join a session (waits automatically if it is still starting) |
-| `spov ls` (`list`) | List sessions newest first: 5 per page (`-n`, `--page`), plus any older live sessions |
-| `spov stop <name\|id>` | Stop a session and terminate its sandbox (`--all` stops all running sessions; stopping a job's session cancels the job) |
+| `spov ls` (`list`) | List sessions newest first, by name with each one's title: 5 per page (`-n`, `--page`), plus any older live sessions |
+| `spov stop <name\|id>` | Stop a session and terminate its sandbox (`--all` stops all running sessions, and asks first when that would cancel a job, or needs `--yes` without a terminal; stopping a job's session cancels the job) |
 | `spov resume <name\|id>` | Reopen a stopped session in a new sandbox and attach the TUI |
 
 ### `spov fly` flags
@@ -128,7 +128,7 @@ Reopen a stopped interactive session using `spov resume <name>`, the **Resume** 
 - **Snapshot resume** (when the server took an exit snapshot, which happens whenever the credential proxy is enabled): restores the exact workspace filesystem, including uncommitted edits and installed packages. Snapshots are kept for **7 days** and up to **20 per user** by default (`snapshots` in server config).
 - **Transcript resume** (fallback when no compatible snapshot exists): clones repositories fresh and restores the conversation transcript, without uncommitted files. The CLI prompts before proceeding (`--yes` skips the prompt). For a synced session, running `spov resume` inside the original checkout re-seeds from the starting commit (even if unpushed); resuming from the browser or another directory starts from the default branch if that commit wasn't pushed.
 
-Resumed sessions keep their original settings (`--timeout` sets a new lifetime). Quitting the TUI stops the session again unless you pass `--keep`. Running `spov attach` on a stopped session offers to resume it. Jobs cannot be resumed.
+Resumed sessions keep their original settings (`--timeout` sets a new lifetime). Like `spov fly`, `spov resume` takes `--web` to use OpenCode's web UI in a browser and `--allow-version-mismatch` for a local client from another major release. Quitting the TUI stops the session again unless you pass `--keep`. Running `spov attach` on a stopped session offers to resume it. Jobs cannot be resumed.
 
 ### Resuming synced sessions
 
@@ -165,11 +165,13 @@ Run `spov completion bash|zsh|fish|powershell` to generate completion scripts (r
 
 Beyond commands and flags, completion dynamically suggests:
 - Live session names for `attach` and `stop`, and resumable stopped sessions for `resume`
-- Job IDs for `spov jobs show|report|cancel|resume|interrupt|wait|apply|release`
+- Job IDs for `spov jobs show|report|cancel|resume|interrupt|wait|apply|release`, which also take a job's session name, `job-<id>`, as `spov ls` shows it
 - Schedule names for `spov jobs schedule show|edit|pause|resume|delete|run`
 - Template names for `spov templates show|remove` and `--template`
-- Credential names for `spov credentials remove`
+- Credential names for `spov credentials remove`, and what `spov credentials add` takes: the server's platforms and provider key variables
+- Models for `--model`, repositories for `--repo` (those a launch from here reaches), and routed credential names for `--credentials`, one after each comma
 - Reasoning modes for `--reasoning` based on `--model`
+- The fixed values of `--kind`, `--git-access` and `--pr-policy`
 
 Completions only query a server that is already running and time out after 1 second — they never spawn or stop a local server.
 

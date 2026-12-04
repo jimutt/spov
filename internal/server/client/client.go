@@ -381,6 +381,20 @@ func (c *Client) ListCredentials(ctx context.Context) ([]server.CredentialView, 
 	return out.Credentials, out.Enabled, nil
 }
 
+// CredentialTargets is what the server takes a credential for: its
+// forges and the providers' key variables (DL-222).
+//
+// @decision(DL-256)
+func (c *Client) CredentialTargets(ctx context.Context) ([]server.CredentialTarget, error) {
+	var out struct {
+		Targets []server.CredentialTarget `json:"targets"`
+	}
+	if err := c.do(ctx, http.MethodGet, "me/credentials", nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Targets, nil
+}
+
 // PutCredential stores the caller's credential for one platform. The
 // server verifies it against the platform before storing it.
 //

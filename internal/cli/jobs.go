@@ -37,6 +37,9 @@ func newJobsCreateCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create [goal]",
 		Short: "Start an autonomous job in a new sandbox",
+		// @decision(DL-249)
+		Example: `  spov jobs create "fix the flaky sync test" --repo alice/spov
+  spov jobs create --kind report "audit the proxy's routes" --repo alice/spov --wait`,
 		Long: "Start an autonomous job: spov launches a sandbox, gives OpenCode the goal, and supervises it.\n\n" +
 			"The job outlives this terminal. `spov jobs` reports on it and `spov jobs cancel` ends it.\n\n" +
 			"--wait then blocks until it finishes, as `spov jobs wait` does, with the same exit status.\n\n" +
@@ -131,6 +134,12 @@ func addJobFlags(env *Env, cmd *cobra.Command, opts *createOptions, forSchedule 
 	for _, name := range jobFlagNames {
 		_ = cmd.Flags().SetAnnotation(name, jobFlagAnnotation, []string{"true"})
 	}
+	// @decision(DL-256)
+	kinds := []store.JobKind{store.JobKindPR, store.JobKindReport, store.JobKindSync}
+	if forSchedule {
+		kinds = kinds[:2]
+	}
+	registerJobFlagCompletions(env, cmd, kinds...)
 }
 
 // jobFlagNames are the flags addJobFlags registers.
@@ -240,7 +249,7 @@ func createJob(ctx context.Context, env *Env, opts createOptions) error {
 	} else if opts.JSON {
 		err = writeJSON(env.Out, job)
 	} else {
-		_, err = fmt.Fprintf(env.Out, "job %s queued\n", job.ID)
+		_, err = fmt.Fprintf(env.Out, "Queued job %s.\n", job.ID)
 	}
 	if err != nil {
 		return err
@@ -257,10 +266,30 @@ func createJob(ctx context.Context, env *Env, opts createOptions) error {
 //
 // @decision(DL-025) @decision(DL-196)
 func printJobHints(env *Env, job server.JobView) {
-	_, _ = fmt.Fprintf(env.Err, "\n  spov jobs               # where it has got to\n"+
-		"  spov attach %s   # joins it once it has started\n"+
-		"  spov jobs cancel %s\n\n", job.SessionID, job.ID)
+	// @decision(DL-251)
+	session := jobSession(job.ID)
+	rows := [][2]string{
+		{"spov jobs show " + job.ID, "where it has got to"},
+		{"spov jobs wait " + job.ID, "until it ends"},
+		{"spov attach " + session, "join it once it has started"},
+		{"spov jobs cancel " + job.ID, "end it"},
+	}
+	width := 0
+	for _, r := range rows {
+		width = max(width, len(r[0]))
+	}
+	_, _ = fmt.Fprintln(env.Err)
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(env.Err, "  %-*s   %s\n", width, r[0], r[1])
+	}
+	_, _ = fmt.Fprintln(env.Err)
 }
+
+// jobSession is a job's session as `spov ls` names it, which every
+// session command takes.
+//
+// @decision(DL-251)
+func jobSession(jobID string) string { return "job-" + strings.ToLower(jobID) }
 
 // checkPRPolicy refuses a --pr-policy the server would refuse, before
 // it is asked, as the server checks again.
@@ -432,7 +461,7 @@ func jobError(err error) error {
 	if client.StatusOf(err) == http.StatusNotImplemented {
 		return fmt.Errorf("%w\n\n"+
 			"Autonomous jobs need a hosted spov server with a supervisor;"+
-			" a local server has neither. `spov login --server <url>` points this CLI at one", err)
+			" a local server has neither. `spov login --server <url>` signs in to one and uses it from now on", err)
 	}
 	return err
 }
@@ -511,7 +540,7 @@ func newJobsCancelCmd(env *Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "cancel <job>",
 		Short: "Cancel a job and terminate its sandbox",
-		Args:  cobra.ExactArgs(1),
+		Args:  needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -519,11 +548,11 @@ func newJobsCancelCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := c.CancelJob(cmd.Context(), args[0]); err != nil {
+			if err := c.CancelJob(cmd.Context(), jobArg(args[0])); err != nil {
 				// @decision(DL-102)
-				return heldCancelHint(cmd.Context(), c, args[0], jobError(err))
+				return heldCancelHint(cmd.Context(), c, jobArg(args[0]), jobError(err))
 			}
-			_, err = fmt.Fprintf(env.Out, "job %s cancelled\n", args[0])
+			_, err = fmt.Fprintf(env.Out, "Cancelled job %s.\n", jobArg(args[0]))
 			return err
 		},
 	}
@@ -537,13 +566,13 @@ func newJobsCancelCmd(env *Env) *cobra.Command {
 func newJobsResumeCmd(env *Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <job>",
-		Short: "Hand a suspended job back to its loop",
+		Short: "Hand a taken-over job back to its loop",
 		Long: "Resume a job that is steered or blocked.\n\n" +
 			"A job is steered once someone takes it over: by a message, by attaching and typing, or by " +
 			"`spov jobs interrupt`. Resuming starts its agent working towards its goal again, and the job " +
 			"finishes on its own as it would have if nobody had taken it over. " +
 			"A resumed job keeps the time it has left on its wall clock; resuming never adds time.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -551,10 +580,10 @@ func newJobsResumeCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := c.ResumeJob(cmd.Context(), args[0]); err != nil {
+			if err := c.ResumeJob(cmd.Context(), jobArg(args[0])); err != nil {
 				return jobError(err)
 			}
-			_, err = fmt.Fprintf(env.Out, "job %s resumed\n", args[0])
+			_, err = fmt.Fprintf(env.Out, "Resumed job %s.\n", jobArg(args[0]))
 			return err
 		},
 	}
@@ -569,7 +598,7 @@ func newJobsShowCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show <job>",
 		Short: "Show one job in full",
-		Args:  cobra.ExactArgs(1),
+		Args:  needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, false),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -577,7 +606,7 @@ func newJobsShowCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			job, err := c.GetJob(cmd.Context(), args[0])
+			job, err := c.GetJob(cmd.Context(), jobArg(args[0]))
 			if err != nil {
 				return jobError(err)
 			}
@@ -603,7 +632,7 @@ func newJobsInterruptCmd(env *Env) *cobra.Command {
 		Long: "Interrupt the turn a job's agent is running. The job is then steered: it waits for you instead " +
 			"of continuing on its own, and its sandbox keeps running.\n\n" +
 			"`spov attach <session>` steers it from the terminal, and `spov jobs resume` hands it back to its loop.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -611,7 +640,7 @@ func newJobsInterruptCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			job, err := c.GetJob(cmd.Context(), args[0])
+			job, err := c.GetJob(cmd.Context(), jobArg(args[0]))
 			if err != nil {
 				return jobError(err)
 			}
@@ -623,15 +652,15 @@ func newJobsInterruptCmd(env *Env) *cobra.Command {
 			// the web's Interrupt; the job is taken over either way.
 			//
 			// @decision(DL-053)
-			line := fmt.Sprintf("job %s interrupted and taken over", job.ID)
+			line := fmt.Sprintf("Interrupted job %s and took it over.", job.ID)
 			if !got.Interrupted {
-				line = fmt.Sprintf("job %s taken over; either no turn was running,"+
-					" or a message that was waiting has just started one", job.ID)
+				line = fmt.Sprintf("Took job %s over; either no turn was running,"+
+					" or a message that was waiting has just started one.", job.ID)
 			}
 			if _, err := fmt.Fprintln(env.Out, line); err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(env.Err, "\n  spov attach %s\n  spov jobs resume %s\n\n", job.SessionID, job.ID)
+			_, _ = fmt.Fprintf(env.Err, "\n  spov attach %s\n  spov jobs resume %s\n\n", jobSession(job.ID), job.ID)
 			return nil
 		},
 	}
@@ -649,14 +678,32 @@ func writeJobTable(env *Env, jobs []server.JobView, now time.Time) error {
 	// The tabwriter buffers every row and writes on Flush, so a write
 	// here cannot fail against the underlying stream; Flush is what
 	// reports a broken pipe.
-	w := tabwriter.NewWriter(env.Out, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "ID\tKIND\tSTATE\tAGE\tGOAL"); err != nil {
-		return err
-	}
+	// The title, else the goal's first line, last and clipped; a partial
+	// success says so, as the web does.
+	//
+	// @decision(DL-250) @decision(DL-101)
+	rows := [][]string{{"ID", "KIND", "STATE", "AGE"}}
+	titles := []string{"TITLE"}
 	for _, j := range jobs {
-		// @decision(DL-101)
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s%s\t%s\t%s\n",
-			j.ID, j.Kind, j.State, heldMark(j.Sync), formatAge(now.Sub(j.CreatedAt)), printableLine(firstLine(j.Goal, 48)))
+		state := string(j.State)
+		if j.Partial {
+			state += ", partly"
+		}
+		rows = append(rows, []string{j.ID, string(j.Kind), state + heldMark(j.Sync), formatAge(now.Sub(j.CreatedAt))})
+		title := j.Title
+		if title == "" {
+			title = firstLine(j.Goal, titleMax)
+		}
+		titles = append(titles, title)
+	}
+	room := env.titleRoom(rows)
+	w := tabwriter.NewWriter(env.Out, 0, 0, 2, ' ', 0)
+	for i, r := range rows {
+		title := titles[i]
+		if i > 0 {
+			title = titleCell(title, room)
+		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r[0], r[1], r[2], r[3], title)
 	}
 	return w.Flush()
 }
@@ -682,33 +729,33 @@ func writeJobDetail(env *Env, j server.JobView) error {
 	if j.Sync != nil && j.Sync.Held {
 		held := "held"
 		if j.Sync.HeldUntil != nil {
-			held = "until about " + j.Sync.HeldUntil.Local().Format("15:04")
+			held = "until about " + formatWhen(*j.Sync.HeldUntil, env.now())
 		}
 		_, _ = fmt.Fprintf(w, "Held\t%s: spov jobs apply %s takes the work, spov jobs release %s discards it\n",
 			held, j.ID, j.ID)
 	}
-	_, _ = fmt.Fprintf(w, "Session\t%s\n", j.SessionID)
-	_, _ = fmt.Fprintf(w, "Created\t%s\n", j.CreatedAt.Format(time.RFC3339))
+	_, _ = fmt.Fprintf(w, "Session\t%s\n", jobSession(j.ID))
+	_, _ = fmt.Fprintf(w, "Created\t%s\n", formatWhen(j.CreatedAt, env.now()))
 	if j.StartedAt != nil {
-		_, _ = fmt.Fprintf(w, "Started\t%s\n", j.StartedAt.Format(time.RFC3339))
+		_, _ = fmt.Fprintf(w, "Started\t%s\n", formatWhen(*j.StartedAt, env.now()))
 	}
 	if j.StoppedAt != nil {
-		_, _ = fmt.Fprintf(w, "Stopped\t%s\n", j.StoppedAt.Format(time.RFC3339))
+		_, _ = fmt.Fprintf(w, "Stopped\t%s\n", formatWhen(*j.StoppedAt, env.now()))
 	}
 	// When the clock runs out while it counts, and what is left while a
 	// person steers.
 	//
 	// @decision(DL-049)
 	if j.MaxDuration != "" {
-		_, _ = fmt.Fprintf(w, "Wall clock\t%s\n", j.MaxDuration)
+		_, _ = fmt.Fprintf(w, "Wall clock\t%s\n", formatDurationText(j.MaxDuration))
 		d, err := time.ParseDuration(j.MaxDuration)
 		used, _ := time.ParseDuration(j.ClockUsed)
 		switch {
 		case err != nil || j.State.Terminal():
 		case j.ClockStartedAt != nil && (j.State == store.JobRunning || j.State == store.JobBlocked):
-			_, _ = fmt.Fprintf(w, "Ends by\t%s\n", j.ClockStartedAt.Add(d-used).Format(time.RFC3339))
+			_, _ = fmt.Fprintf(w, "Ends by\t%s\n", formatWhen(j.ClockStartedAt.Add(d-used), env.now()))
 		case j.State == store.JobSteered:
-			_, _ = fmt.Fprintf(w, "Left\t%s, paused while steered\n", max(d-used, 0).Round(time.Second))
+			_, _ = fmt.Fprintf(w, "Left\t%s, paused while steered\n", humanDuration(max(d-used, 0)))
 		}
 	}
 	// @decision(DL-137)
@@ -851,7 +898,7 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 		Long: "Print one of a report job's reports as Markdown. With no path, the job's only report is " +
 			"printed, or its reports are listed when it has several.\n\n" +
 			"--save writes the report and the images it links into a directory instead.",
-		Args: cobra.RangeArgs(1, 2),
+		Args: needArgs(1, 2),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, false),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -860,7 +907,7 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			job, err := c.GetJob(ctx, args[0])
+			job, err := c.GetJob(ctx, jobArg(args[0]))
 			if err != nil {
 				return jobError(err)
 			}
@@ -907,7 +954,7 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 			return saveReport(ctx, env, c, job.ID, saveDir, path, body)
 		},
 	}
-	cmd.Flags().StringVar(&saveDir, "save", "", "Write the report and its images into this directory")
+	cmd.Flags().StringVar(&saveDir, "save", "", "write the report and its images into this directory")
 	return cmd
 }
 

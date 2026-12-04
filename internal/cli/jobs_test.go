@@ -107,7 +107,7 @@ func TestJobTableIsOneRowPerJob(t *testing.T) {
 		t.Fatalf("a one-job table has %d lines; a goal's newline reached the output:\n%s", len(lines), out.String())
 	}
 	row := lines[1]
-	for _, want := range []string{"01JOB", "running", "1h30m", "rewrite the parser"} {
+	for _, want := range []string{"01JOB", "running", "1h 30m", "rewrite the parser"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("the row does not carry %q: %s", want, row)
 		}
@@ -162,7 +162,7 @@ func TestJobDetailShowsTheGoalAndTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"01JOB", "01SESS", "blocked", "summarise the release notes", "waiting on a permission"} {
+	for _, want := range []string{"01JOB", "job-01job", "blocked", "summarise the release notes", "waiting on a permission"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the detail does not show %q:\n%s", want, got)
 		}
@@ -240,7 +240,7 @@ func TestJobsCreateMakesAJobThatJobsListsAndCancels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if !strings.Contains(out, "queued") {
+	if !strings.HasPrefix(out, "Queued job ") {
 		t.Errorf("run printed %q", out)
 	}
 	if queued != 1 {
@@ -266,7 +266,7 @@ func TestJobsCreateMakesAJobThatJobsListsAndCancels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("second run: %v", err)
 	}
-	secondID := strings.Fields(out2)[1]
+	secondID := strings.TrimSuffix(strings.Fields(out2)[2], ".")
 	ctx := context.Background()
 	moved, err := f.deps.Store.Jobs().Get(ctx, auth.LocalID, secondID)
 	if err != nil {
@@ -329,7 +329,7 @@ func TestJobsCreateMakesAJobThatJobsListsAndCancels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("jobs resume: %v", err)
 	}
-	if !strings.Contains(out, "resumed") {
+	if !strings.Contains(out, "Resumed job") {
 		t.Errorf("resume printed %q", out)
 	}
 	job, err = f.deps.Store.Jobs().Get(t.Context(), auth.LocalID, id)
@@ -427,10 +427,10 @@ func TestJobsInterruptStopsTheJobsSessionTurn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("interrupt: %v", err)
 	}
-	if len(interrupted) != 1 || !strings.Contains(out, "job_1 interrupted") {
+	if len(interrupted) != 1 || !strings.Contains(out, "Interrupted job job_1") {
 		t.Errorf("interrupt calls %v, printed %q", interrupted, out)
 	}
-	for _, want := range []string{"spov attach sess_9", "spov jobs resume job_1"} {
+	for _, want := range []string{"spov attach job-job_1", "spov jobs resume job_1"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("the next steps do not include %q:\n%s", want, stderr)
 		}
@@ -439,7 +439,7 @@ func TestJobsInterruptStopsTheJobsSessionTurn(t *testing.T) {
 	// No turn was running: still a success, with both readings.
 	answer = `{"interrupted":false,"conversation":"ses_1"}`
 	out, _, err = runWith(t, env, "jobs", "interrupt", "job_1")
-	if err != nil || !strings.Contains(out, "taken over; either no turn was running") {
+	if err != nil || !strings.Contains(out, "over; either no turn was running") {
 		t.Errorf("an idle interrupt: err %v, printed %q", err, out)
 	}
 
@@ -549,9 +549,9 @@ func TestJobDetailShowsTheWallClock(t *testing.T) {
 		want    string
 		absent  string
 	}{
-		{store.JobRunning, &started, "2026-09-26T10:40:00Z", "Left"},
-		{store.JobSteered, nil, "40m0s, paused while steered", "Ends by"},
-		{store.JobSucceeded, nil, "1h0m0s", "Left"},
+		{store.JobRunning, &started, formatWhen(started.Add(40*time.Minute), time.Now()), "Left"},
+		{store.JobSteered, nil, "40m, paused while steered", "Ends by"},
+		{store.JobSucceeded, nil, "Wall clock  1h 00m", "Left"},
 	} {
 		var out bytes.Buffer
 		env := &Env{Out: &out, Err: &bytes.Buffer{}}
@@ -561,7 +561,7 @@ func TestJobDetailShowsTheWallClock(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := out.String()
-		if !strings.Contains(got, "1h0m0s") || !strings.Contains(got, tc.want) {
+		if !strings.Contains(got, "1h 00m") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: the detail lacks %q:\n%s", tc.state, tc.want, got)
 		}
 		if strings.Contains(got, tc.absent) {

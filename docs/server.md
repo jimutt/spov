@@ -25,7 +25,7 @@ By default, there is nothing to run or configure. When you run a CLI command, sp
 
 ## A hosted server
 
-Point the CLI at a hosted server via `--server <url>`, `SPOV_SERVER`, or `server.url` in `~/.config/spov/config.yaml`.
+Point the CLI at a hosted server via `--server <url>`, `SPOV_SERVER`, or `server.url` in `~/.config/spov/config.yaml`. The first time, `spov login --server <url>` signs in and saves that URL as `server.url`, so later commands use it without the flag. If the file already names another server, login asks before replacing it, and it prints the lines to add when the file is laid out in a way it does not edit.
 
 ```sh
 spov login       # prints a code to approve in your browser and stores a CLI token

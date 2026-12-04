@@ -46,7 +46,7 @@ func TestLs(t *testing.T) {
 	}
 	// REPOS comes from the clones the tags recorded, since an adopted
 	// sandbox has no request.
-	for _, want := range []string{"NAME", "STATE", "morning", "running", "1h30m", "acme/app"} {
+	for _, want := range []string{"NAME", "STATE", "morning", "running", "1h 30m", "acme/app"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
@@ -64,7 +64,7 @@ func TestLsShowsAge(t *testing.T) {
 	}{
 		{30 * time.Second, "30s"},
 		{5 * time.Minute, "5m"},
-		{2*time.Hour + 15*time.Minute, "2h15m"},
+		{2*time.Hour + 15*time.Minute, "2h 15m"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -104,8 +104,15 @@ func (f *apiFixture) seedStored(n int, state store.SessionState, from time.Time)
 func TestLsShowsTheNewestFiveAndKeepsLiveOnes(t *testing.T) {
 	f := newAPIFixture(t)
 	base := time.Now().Add(-2 * time.Hour)
-	live := f.seedStored(1, store.StateRunning, base)
-	done := f.seedStored(6, store.StateStopped, base.Add(time.Minute))
+	// The table names sessions, not their IDs (DL-250).
+	named := func(ids []string) []string {
+		for i, id := range ids {
+			ids[i] = "s-" + id[len(id)-6:]
+		}
+		return ids
+	}
+	live := named(f.seedStored(1, store.StateRunning, base))
+	done := named(f.seedStored(6, store.StateStopped, base.Add(time.Minute)))
 
 	out, _, err := runWith(t, f.env, "ls")
 	if err != nil {
@@ -981,7 +988,8 @@ func TestFormatAge(t *testing.T) {
 		{0, "-"},
 		{45 * time.Second, "45s"},
 		{3 * time.Minute, "3m"},
-		{90 * time.Minute, "1h30m"},
+		{90 * time.Minute, "1h 30m"},
+		{504 * time.Hour, "21d 0h"},
 	}
 	for _, tt := range tests {
 		if got := formatAge(tt.d); got != tt.want {

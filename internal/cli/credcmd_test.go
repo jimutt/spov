@@ -170,7 +170,7 @@ func TestCredentialsRoundTripThroughTheCLI(t *testing.T) {
 		t.Errorf("the listing shows the token: %q", out)
 	}
 
-	if _, _, err := runWith(t, env, "credentials", "remove", "forgejo:codefloe.com"); err != nil {
+	if _, _, err := runWith(t, env, "credentials", "remove", "forgejo:codefloe.com", "--yes"); err != nil {
 		t.Fatalf("credentials remove: %v", err)
 	}
 	out, _, err = runWith(t, env, "credentials")
@@ -283,7 +283,7 @@ func TestLoginForgejoUnknownHost(t *testing.T) {
 // stored.
 func TestCredentialsRemoveRejectsAnUnknownPlatform(t *testing.T) {
 	f := keyedFixture(t)
-	_, _, err := runWith(t, f.env, "credentials", "remove", "gitlab")
+	_, _, err := runWith(t, f.env, "credentials", "remove", "gitlab", "--yes")
 	if err == nil {
 		t.Fatal("an unknown platform was accepted")
 	}
@@ -305,7 +305,7 @@ func TestCredentialsRemoveAcceptsBothSpellings(t *testing.T) {
 			if _, _, err := runWith(t, env, "credentials", "add", "ANTHROPIC_API_KEY"); err != nil {
 				t.Fatalf("login: %v", err)
 			}
-			if _, _, err := runWith(t, env, "credentials", "remove", tc.remove); err != nil {
+			if _, _, err := runWith(t, env, "credentials", "remove", tc.remove, "--yes"); err != nil {
 				t.Fatalf("remove %q: %v", tc.remove, err)
 			}
 			out, _, err := runWith(t, env, "credentials")
@@ -329,7 +329,7 @@ func TestCredentialsRemoveIsCaseInsensitive(t *testing.T) {
 	if _, _, err := runWith(t, env, "credentials", "add", "forgejo:codefloe.com"); err != nil {
 		t.Fatalf("login: %v", err)
 	}
-	if _, _, err := runWith(t, env, "credentials", "remove", "forgejo:CODEFLOE.COM"); err != nil {
+	if _, _, err := runWith(t, env, "credentials", "remove", "forgejo:CODEFLOE.COM", "--yes"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	out, _, err := runWith(t, env, "credentials")
@@ -358,7 +358,7 @@ func TestLoginForgejoUnknownHostNamesTheConfiguredOnes(t *testing.T) {
 
 func TestCredentialsRemoveNamesWhatItRemoved(t *testing.T) {
 	f := keyedFixture(t)
-	out, _, err := runWith(t, f.env, "credentials", "remove", "github")
+	out, _, err := runWith(t, f.env, "credentials", "remove", "github", "--yes")
 	if err != nil {
 		t.Fatalf("credentials remove: %v", err)
 	}
@@ -373,7 +373,7 @@ func TestCredentialsRemoveNamesWhatItRemoved(t *testing.T) {
 // @decision(DL-223)
 func TestAHostedRemoveOfAKeyThatIsNoTargetReachesTheServer(t *testing.T) {
 	f := keyedFixture(t)
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY"); err != nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY", "--yes"); err != nil {
 		t.Errorf("remove of a key that is no target: %v", err)
 	}
 }

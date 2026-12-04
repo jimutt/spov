@@ -122,7 +122,7 @@ func TestAProjectFileCannotNameATemplate(t *testing.T) {
 // @decision(DL-122) @decision(DL-023)
 func TestTemplatesAreListedShownAndRemoved(t *testing.T) {
 	f := newAPIFixtureWithConfig(t, defaultConfig)
-	if out, stderr, err := runWith(t, f.env, "templates"); err != nil || out != "" || !strings.Contains(stderr, "Settings") {
+	if out, stderr, err := runWith(t, f.env, "templates"); err != nil || out != "No templates.\n" || !strings.Contains(stderr, "local server has no web app") {
 		t.Errorf("with none: %q %q %v", out, stderr, err)
 	}
 	f.putTemplate("acme", store.TemplateSettings{Description: "the backend", Egress: "install", NoCredentials: true,
@@ -149,10 +149,10 @@ func TestTemplatesAreListedShownAndRemoved(t *testing.T) {
 	if got := completions(t, f.env, "templates", "show", ""); len(got) != 1 || got[0] != "acme" {
 		t.Errorf("completion offers %v", got)
 	}
-	if _, _, err := runWith(t, f.env, "templates", "remove", "acme"); err != nil {
+	if _, _, err := runWith(t, f.env, "templates", "remove", "acme", "--yes"); err != nil {
 		t.Errorf("remove: %v", err)
 	}
-	if _, _, err := runWith(t, f.env, "templates", "remove", "acme"); err == nil {
+	if _, _, err := runWith(t, f.env, "templates", "remove", "acme", "--yes"); err == nil {
 		t.Error("removing one that is not there said nothing")
 	}
 }

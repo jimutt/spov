@@ -96,7 +96,7 @@ func TestConfigShowYAML(t *testing.T) {
 	if sandbox["cpu"] != 1.5 {
 		t.Errorf("cpu = %v, want 1.5", sandbox["cpu"])
 	}
-	if sandbox["timeout"] != "3h0m0s" {
+	if sandbox["timeout"] != "3h" {
 		t.Errorf("timeout = %v, want a human duration", sandbox["timeout"])
 	}
 	if got["modal"].(map[string]any)["app"] != "acme" {
@@ -260,10 +260,15 @@ func TestTheRenamedCommandsAreGone(t *testing.T) {
 			t.Errorf("%q still reaches `%s`", gone, c.CommandPath())
 		}
 	}
-	aliases := map[string][]string{"spov ls": {"list"}, "spov jobs list": {"ls"}, "spov credentials list": {"ls"}}
+	// Every group's list is also ls (DL-257).
+	aliases := map[string][]string{"spov ls": {"list"}}
 	var visit func(c *cobra.Command)
 	visit = func(c *cobra.Command) {
-		if want := aliases[c.CommandPath()]; !slices.Equal(c.Aliases, want) {
+		want := aliases[c.CommandPath()]
+		if c.Name() == "list" && c.Parent() != nil && c.Parent() != c.Root() {
+			want = []string{"ls"}
+		}
+		if !slices.Equal(c.Aliases, want) {
 			t.Errorf("`%s` has aliases %v, want %v", c.CommandPath(), c.Aliases, want)
 		}
 		for _, sub := range c.Commands() {
@@ -353,5 +358,30 @@ func TestConfigShowWithoutCredentialStore(t *testing.T) {
 	// Omitted rather than shown empty: no store was configured.
 	if strings.Contains(out, "credentials:") {
 		t.Errorf("a credentials line appeared with no store configured:\n%s", out)
+	}
+}
+
+// Every top-level command is in one of the root help's groups, and the
+// help says where to start.
+//
+// @decision(DL-249)
+func TestEveryCommandIsInAGroupOfTheRootHelp(t *testing.T) {
+	var out bytes.Buffer
+	root := NewRoot(Env{Out: &out, Err: &bytes.Buffer{}})
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	for _, c := range root.Commands() {
+		if c.GroupID == "" && !c.Hidden {
+			t.Errorf("`%s` is in no group of the root help", c.CommandPath())
+		}
+	}
+	root.SetArgs([]string{"--help"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Start here:", "spov init", "Sessions:", "Account:", "Server:"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the root help lacks %q:\n%s", want, out.String())
+		}
 	}
 }

@@ -16,7 +16,7 @@ None of these secrets enter the sandbox where the agent runs. A credential proxy
 ```sh
 spov credentials add <name>      # prompts without echo (git tokens are verified before saving)
 spov credentials                 # list stored credentials
-spov credentials remove <name>   # remove one
+spov credentials remove <name>   # remove one; asks first, or pass --yes when no terminal is attached
 ```
 
 `<name>` is a platform name from your local config, a hosted platform key (`github`, `forgejo:<host>`, `gitea:<host>`, `gitlab:<host>`), or a model provider env var like `ANTHROPIC_API_KEY`. Only a platform the server is configured with, or a provider variable spov passes to sandboxes, can be stored; anything else would never be used, so it is refused with the names that are. No command ever prints a stored secret back.

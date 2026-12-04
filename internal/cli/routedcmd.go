@@ -443,7 +443,8 @@ type routedFlags struct {
 // @decision(DL-075)
 func addRoutedFlags(cmd *cobra.Command, r *routedFlags, key string) {
 	cmd.Flags().StringSliceVar(&r.Names, "credentials", nil,
-		"attach exactly these routed credentials, asked-only ones included; "+key+", then all you hold, when unset")
+		"attach exactly these routed credentials, asked-only ones included; when unset, "+key+
+			" narrows the ones marked always, which are attached by default")
 	cmd.Flags().BoolVar(&r.None, "no-credentials", false, "attach no routed credential")
 	cmd.MarkFlagsMutuallyExclusive("credentials", "no-credentials")
 }

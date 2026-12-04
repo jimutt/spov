@@ -42,7 +42,7 @@ func TestARoutedCredentialRoundTripsOnThisMachine(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &body) != nil || len(body.RoutedCredentials) != 1 {
 		t.Errorf("json = %q, %v", out, err)
 	}
-	if out, _, err = runWith(t, f.env, "credentials", "remove", "acme-npm"); err != nil || !strings.Contains(out, "Removed acme-npm") {
+	if out, _, err = runWith(t, f.env, "credentials", "remove", "acme-npm", "--yes"); err != nil || !strings.Contains(out, "Removed acme-npm") {
 		t.Errorf("remove = %q, %v", out, err)
 	}
 	if _, err := f.store.Get(routedcred.Key("acme-npm")); err == nil {
@@ -120,7 +120,7 @@ func TestARoutedCredentialIsStoredOnAHostedServer(t *testing.T) {
 	if err != nil || !strings.Contains(out, "acme-npm  npm.acme.com  bearer") || strings.Contains(out, "npm_realsecret") {
 		t.Errorf("listing = %q, %v", out, err)
 	}
-	if out, _, err = runWith(t, f.env, "credentials", "remove", "acme-npm"); err != nil || !strings.Contains(out, "Removed acme-npm from the server") {
+	if out, _, err = runWith(t, f.env, "credentials", "remove", "acme-npm", "--yes"); err != nil || !strings.Contains(out, "Removed acme-npm from the server") {
 		t.Errorf("remove = %q, %v", out, err)
 	}
 }
@@ -137,7 +137,7 @@ func TestAnOrgRoutedCredentialNeedsAHostedServer(t *testing.T) {
 		!strings.Contains(err.Error(), "hosted") {
 		t.Errorf("err = %v", err)
 	}
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "shared", "--org"); err == nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "shared", "--org", "--yes"); err == nil {
 		t.Error("a local remove --org was accepted")
 	}
 	if len(f.prompted) != 0 {
@@ -184,7 +184,7 @@ func TestARoutedSecretComesFromStandardInput(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &body) != nil || body.OrgRoutedCredentials != nil {
 		t.Errorf("hosted json = %q, %v", out, err)
 	}
-	if _, _, err := runWith(t, h.env, "credentials", "remove", "shared", "--org"); err == nil {
+	if _, _, err := runWith(t, h.env, "credentials", "remove", "shared", "--org", "--yes"); err == nil {
 		t.Error("removing an organisation credential from a server without them succeeded")
 	}
 }

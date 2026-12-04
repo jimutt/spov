@@ -70,12 +70,14 @@ func newJobsWaitCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "wait <job>",
 		Short: "Wait for a job to finish and exit by how it ended",
+		// @decision(DL-249)
+		Example: `  spov jobs wait 01JEX4Q8Z3V7 --timeout 2h`,
 		Long: "Block until the job succeeds, fails or is cancelled, then print it as `spov jobs show` does.\n\n" +
 			"Exit status: 0 succeeded, 3 succeeded partly, 4 failed, 5 cancelled, 6 the wait timed out " +
 			"(--timeout), 130 interrupted, and 1 when the command could not finish (a bad flag, an unknown job, no server). A timeout or Ctrl-C ends only the " +
 			"wait; the job goes on.\n\n" +
 			"A job that is blocked or steered is not finished, so the wait goes on through it.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeJobs(env, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -86,7 +88,7 @@ func newJobsWaitCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return waitAndReport(cmd.Context(), env, c, args[0], timeout, asJSON, false)
+			return waitAndReport(cmd.Context(), env, c, jobArg(args[0]), timeout, asJSON, false)
 		},
 	}
 	timeoutFlag(cmd, &timeout)

@@ -675,3 +675,50 @@ func TestThePlatformInitBuildsForGhCanBeInspected(t *testing.T) {
 		t.Errorf("Inspect on the real GitHub platform: %v; want a request that was attempted", err)
 	}
 }
+
+// The client step grades what it finds as fly would: another minor
+// release is ok with a warning, another major one is missing, and the
+// fix is the pinned, integrity-checked install, never a live script.
+//
+// @decision(DL-258)
+func TestInitGradesTheClientAgainstThePin(t *testing.T) {
+	for _, tc := range []struct {
+		located opencode.Located
+		err     error
+		state   string
+		drift   string
+		fix     string
+	}{
+		{located: opencode.Located{Version: "2.4.2", Path: "/bin/opencode", Drift: opencode.Exact}, state: stepOK},
+		{located: opencode.Located{Version: "2.4.1", Path: "/bin/opencode", Drift: opencode.PatchDrift}, state: stepOK, drift: "patch"},
+		{located: opencode.Located{Version: "2.2.5", Path: "/bin/opencode", Drift: opencode.MinorDrift}, state: stepOK, drift: "minor",
+			fix: "spov update --finish-client"},
+		{err: opencode.ClientVersionMismatchError{Found: "1.9.0", Want: "2.4.2"}, state: stepMissing, drift: "major",
+			fix: "spov update --finish-client"},
+	} {
+		f := newInitFixture(t, "")
+		f.ready()
+		f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) { return tc.located, tc.err }
+		out, _, _ := f.run("--check", "--json")
+		var view InitView
+		if err := json.Unmarshal([]byte(out), &view); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		for _, s := range view.Steps {
+			if s.Name != stepClient {
+				continue
+			}
+			if s.State != tc.state || s.Drift != tc.drift || s.Fix != tc.fix || strings.Contains(s.Fix, "curl") {
+				t.Errorf("%+v: step %+v", tc.located, s)
+			}
+		}
+	}
+	f := newInitFixture(t, "")
+	f.ready()
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		return opencode.Located{Version: "2.2.5", Path: "/bin/opencode", Drift: opencode.MinorDrift}, nil
+	}
+	if out, _, _ := f.run("--check"); !strings.Contains(out, "! 4. OpenCode client  ok") {
+		t.Errorf("a minor drift is not marked:\n%s", out)
+	}
+}

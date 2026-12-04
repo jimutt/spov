@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -20,10 +21,18 @@ func newStopCmd(env *Env) *cobra.Command {
 	var (
 		all  bool
 		sync bool
+		yes  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "stop [name|id]",
 		Short: "Stop a spov session and terminate its sandbox",
+		// @decision(DL-249)
+		Example: `  # end one session
+  spov stop spov-20261204-101500
+  # bring its work to this checkout first
+  spov stop spov-20261204-101500 --sync
+  # end every running session
+  spov stop --all`,
 		Long: "Stop a spov session: its sandbox is terminated and stops billing. `spov resume` reopens it\n" +
 			"later in a new sandbox, and on a hosted server its transcript stays readable on the web.\n\n" +
 			"Stopping a job's session cancels the job, as `spov jobs cancel` does.",
@@ -46,12 +55,14 @@ func newStopCmd(env *Env) *cobra.Command {
 				return err
 			}
 			if all {
-				return stopAll(cmd.Context(), env, c)
+				return stopAll(cmd.Context(), env, c, yes)
 			}
 			return stopOne(cmd.Context(), env, c, args[0], sync)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "stop every running spov session, cancelling the jobs among them")
+	// @decision(DL-253)
+	cmd.Flags().BoolVar(&yes, "yes", false, "with --all, cancel the jobs among them without asking")
 	// @decision(DL-027)
 	cmd.Flags().BoolVar(&sync, "sync", false,
 		"sync the sandbox repository's commits and working-tree changes back to the local checkout before stopping")
@@ -118,7 +129,7 @@ func stoppedLine(name string, job *server.SessionJobView) string {
 // sandbox that refuses to stop must not leave the rest billing.
 //
 // @decision(DL-029)
-func stopAll(ctx context.Context, env *Env, c *client.Client) error {
+func stopAll(ctx context.Context, env *Env, c *client.Client, yes bool) error {
 	// Every live session, through the cursor. @decision(DL-012)
 	var sessions []server.SessionView
 	for before := ""; ; {
@@ -154,6 +165,22 @@ func stopAll(ctx context.Context, env *Env, c *client.Client) error {
 		}
 		_, err := fmt.Fprintln(env.Out, "No running spov sessions.")
 		return err
+	}
+	// Stopping a job's session cancels the job, so --all asks first when
+	// it would.
+	//
+	// @decision(DL-253)
+	var jobs []string
+	for _, s := range sessions {
+		if s.Job != nil {
+			jobs = append(jobs, s.Job.ID)
+		}
+	}
+	if len(jobs) > 0 {
+		q := fmt.Sprintf("Stop %s, cancelling %s (%s)?", plural(len(sessions), "session"), plural(len(jobs), "job"), strings.Join(jobs, ", "))
+		if err := env.confirmRemoval(yes, q, "stop them"); err != nil {
+			return err
+		}
 	}
 
 	var failed int

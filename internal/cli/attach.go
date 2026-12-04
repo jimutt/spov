@@ -29,7 +29,12 @@ func newAttachCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "attach <name|id>",
 		Short: "Join a spov session, waiting until it can be joined",
-		Args:  cobra.ExactArgs(1),
+		// @decision(DL-249)
+		Example: `  # join a running session
+  spov attach spov-20261204-101500
+  # steer a job; leaving brings its work to this checkout
+  spov attach job-01JEX4Q8Z3 --sync`,
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeSessions(env),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -48,6 +48,13 @@ func newFlyCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "fly",
 		Short: "Launch an OpenCode session in a new sandbox",
+		// @decision(DL-249)
+		Example: `  # in a git checkout: launch it, its work synced back on exit
+  spov fly
+  # launch a repository and leave it running when the TUI exits
+  spov fly --repo alice/spov --keep
+  # use OpenCode's web UI instead of the TUI
+  spov fly --web`,
 		Long: "Launches an OpenCode session in a new sandbox and opens the TUI on it.\n\n" +
 			"Run inside a git checkout with no --repo, it launches that repository from the current branch" +
 			" and syncs the work back to it when the session closes. The checkout must be clean and on a branch;" +
@@ -101,6 +108,8 @@ func newFlyCmd(env *Env) *cobra.Command {
 		"how far the sandbox's git credentials reach: repos (this session's) or all (every repository they can);"+
 			" sandbox.git_access, then your account default, when unset")
 	addRoutedFlags(cmd, &routed, "sandbox.credentials")
+	// @decision(DL-256)
+	registerJobFlagCompletions(env, cmd)
 	addTemplateFlags(env, cmd, &template, "sandbox.template")
 	addEnvFlag(cmd, &envVars)
 	// @decision(DL-171)
@@ -169,9 +178,6 @@ type flyOptions struct {
 	// @decision(DL-027) @decision(DL-095)
 	Sync   bool
 	NoSync bool
-	// noAllowFlag is a command without --allow-version-mismatch, whose
-	// refusal must not name it.
-	noAllowFlag bool
 }
 
 // runFly is the whole launch flow, kept separate from cobra so it can be
@@ -546,8 +552,6 @@ func clientGate(err error, opts flyOptions) error {
 	var mismatch opencode.ClientVersionMismatchError
 	switch {
 	case !asVersionMismatch(err, &mismatch) || mismatch.Unbridgeable:
-		return err
-	case opts.noAllowFlag:
 		return err
 	case !opts.AllowVersionMismatch:
 		return fmt.Errorf("%w\nre-run with --allow-version-mismatch to use it anyway", err)
