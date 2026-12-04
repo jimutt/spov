@@ -219,12 +219,39 @@ func (e *Env) launchSession(ctx context.Context, c *client.Client, req server.Se
 			return server.SessionView{}, fmt.Errorf("%w; the launch could not be cancelled (%w), so the sandbox may still be running: %s",
 				err, derr, stopHint(req.Name))
 		}
-		return server.SessionView{}, fmt.Errorf("%w; the launch was cancelled", err)
+		return server.SessionView{}, cancelledError{err: err, what: "the launch was cancelled; nothing is left running"}
 	default:
 		// Lost the server mid-launch. The session may be running and
 		// billing; say how to stop it.
 		return server.SessionView{}, fmt.Errorf("%w\nthe launch may still have succeeded; %s", err, stopHint(req.Name))
 	}
+}
+
+// cancelledError is an interrupt's outcome worded for a person, still
+// the context's error underneath.
+type cancelledError struct {
+	err  error
+	what string
+}
+
+func (e cancelledError) Error() string { return "cancelled: " + e.what }
+func (e cancelledError) Unwrap() error { return e.err }
+
+// abandonLaunch terminates a session the user interrupted after its
+// sandbox was ready but before the TUI took over, so a Ctrl-C there never
+// leaves it billing. It is bounded and detached from the cancelled
+// context, as terminateSession is.
+//
+// @decision(DL-029) @decision(DL-239)
+func abandonLaunch(ctx context.Context, env *Env, c *client.Client, view server.SessionView) error {
+	_, _ = fmt.Fprintln(env.Err, "Terminating the sandbox...")
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminateTimeout)
+	defer cancel()
+	if err := env.deleteSession(stopCtx, c, view); err != nil {
+		return cancelledError{err: ctx.Err(), what: fmt.Sprintf("the sandbox could not be terminated (%v) and may still be billing: %s",
+			err, stopHint(viewName(view)))}
+	}
+	return cancelledError{err: ctx.Err(), what: "the sandbox was terminated"}
 }
 
 // terminateSession tears the session's sandbox down after the TUI exits.

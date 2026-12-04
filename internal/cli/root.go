@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/jimutt/spov/internal/auth"
 	"github.com/jimutt/spov/internal/config"
@@ -71,6 +74,9 @@ type Env struct {
 	//
 	// @decision(DL-002)
 	Spawn func(ctx context.Context) error
+	// childExit receives the spawned server's exit, while spawnLocal
+	// waits for it; a Spawn seam may set it.
+	childExit chan error
 	// SpawnTimeout bounds the wait for a spawned server; zero means
 	// SpawnTimeout.
 	SpawnTimeout time.Duration
@@ -493,6 +499,7 @@ func NewRoot(env Env) *cobra.Command {
 	root.SetOut(env.Out)
 	root.SetErr(env.Err)
 	root.SetVersionTemplate("{{.Version}}\n")
+	root.SetUsageTemplate(usageTemplate(root.UsageTemplate()))
 	// @decision(DL-002)
 	root.PersistentFlags().StringVar(&e.ServerURL, "server", "", "spov server URL (default: $SPOV_SERVER, then server.url in config)")
 
@@ -520,6 +527,30 @@ func NewRoot(env Env) *cobra.Command {
 	root.AddCommand(newStopCmd(e))
 	root.AddCommand(newServeCmd(e))
 	return root
+}
+
+// boolSuffix is what pflag writes after every boolean flag's name in
+// help; a switch takes no value, so it is only noise.
+const boolSuffix = "[=true|false]"
+
+func init() {
+	cobra.AddTemplateFunc("spovFlagUsages", spovFlagUsages)
+}
+
+// usageTemplate is cobra's usage template with the flag lists written
+// by spovFlagUsages.
+//
+// @decision(DL-023)
+func usageTemplate(t string) string {
+	t = strings.ReplaceAll(t, "{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}", "{{spovFlagUsages .LocalFlags}}")
+	return strings.ReplaceAll(t, "{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}", "{{spovFlagUsages .InheritedFlags}}")
+}
+
+// spovFlagUsages is a flag set's help with pflag's boolSuffix blanked
+// out, keeping the columns aligned, and trailing space trimmed.
+func spovFlagUsages(fs *pflag.FlagSet) string {
+	s := strings.ReplaceAll(fs.FlagUsages(), boolSuffix, strings.Repeat(" ", len(boolSuffix)))
+	return strings.TrimRightFunc(s, unicode.IsSpace)
 }
 
 func newVersionCmd(env *Env) *cobra.Command {

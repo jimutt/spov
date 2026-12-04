@@ -57,7 +57,7 @@ func (e *Env) existingClient(ctx context.Context) (*client.Client, bool) {
 	if err != nil || st == nil || st.Version != version.Get().String() {
 		return nil, false
 	}
-	c, ok := e.liveLocal(ctx, st)
+	c, ok, _ := e.liveLocal(ctx, st)
 	if ok {
 		c.UserAgent = "spov/" + version.Get().Version
 	}

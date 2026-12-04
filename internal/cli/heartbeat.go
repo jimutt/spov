@@ -107,10 +107,22 @@ func (b *heartbeat) beat(ctx context.Context, timeout time.Duration) bool {
 		return true
 	}
 	err = c.Heartbeat(ctx, view.ID)
+	// A local server that exited is started again, as the connector
+	// does, and asked by name, since it knows the session under a new ID.
+	//
+	// @decision(DL-002) @decision(DL-216)
+	byName := false
+	if lostServer(ctx, err) {
+		fresh, rerr := e.reconnect(ctx, c)
+		if rerr != nil {
+			return true
+		}
+		c, err, byName = fresh, fresh.Heartbeat(ctx, viewName(view)), true
+	}
 	// A replacement local server knows the session under a new ID.
 	//
 	// @decision(DL-002)
-	if client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
+	if !byName && client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
 		err = c.Heartbeat(ctx, view.Name)
 	}
 	switch {

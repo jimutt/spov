@@ -707,7 +707,6 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 		}, nil
 	}
 
-	fallbackBranch := fallbackBranchName(sessionName)
 	targetCommit := state.HeadCommit
 	dirtyCommitted := false
 	filesChanged := 0
@@ -719,7 +718,16 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 		}
 		dirtyCommitted = filesChanged > 0
 	}
-	if _, err := gitOutput(ctx, root, "update-ref", "refs/heads/"+fallbackBranch, targetCommit); err != nil {
+	fallbackBranch, expected, err := freeFallbackBranch(ctx, root, fallbackBranchName(sessionName), targetCommit)
+	if err != nil {
+		return SyncResult{}, err
+	}
+	// Written only if it is still what freeFallbackBranch saw ("" is
+	// "must not exist"), so a concurrent landing or an unreadable ref
+	// fails instead of being overwritten.
+	//
+	// @decision(DL-237)
+	if _, err := gitOutput(ctx, root, "update-ref", "refs/heads/"+fallbackBranch, targetCommit, expected); err != nil {
 		return SyncResult{}, fmt.Errorf("git: write branch %s: %w", fallbackBranch, err)
 	}
 	return SyncResult{
@@ -736,6 +744,55 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 		Changes:        commitChanges(ctx, root, state.BaseCommit, targetCommit),
 	}, nil
 }
+
+// freeFallbackBranch is base, or base-2, base-3 and so on: the first
+// that does not exist, or whose commit target already contains and that
+// no worktree has checked out, so a landing never moves a branch off
+// commits it does not carry or under someone's working tree. It returns
+// the branch's current commit too, "" for one that does not exist.
+//
+// @decision(DL-237)
+func freeFallbackBranch(ctx context.Context, root, base, target string) (string, string, error) {
+	checkedOut := checkedOutBranches(ctx, root)
+	for n := 1; n <= maxFallbackBranches; n++ {
+		name := base
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d", base, n)
+		}
+		ref := "refs/heads/" + name
+		if checkedOut[ref] {
+			continue
+		}
+		cur, err := gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+		cur = strings.TrimSpace(cur)
+		if err != nil || cur == "" {
+			return name, "", nil
+		}
+		if isAncestor(ctx, root, cur, target) {
+			return name, cur, nil
+		}
+	}
+	return "", "", fmt.Errorf("git: %s to %s-%d all hold other work; delete some of them and sync again", base, base, maxFallbackBranches)
+}
+
+// checkedOutBranches is every branch a worktree of the repository at
+// root has checked out, the main one included.
+func checkedOutBranches(ctx context.Context, root string) map[string]bool {
+	out := map[string]bool{}
+	list, err := gitOutput(ctx, root, "worktree", "list", "--porcelain")
+	if err != nil {
+		return out
+	}
+	for _, line := range strings.Split(list, "\n") {
+		if ref, ok := strings.CutPrefix(strings.TrimSpace(line), "branch "); ok {
+			out[ref] = true
+		}
+	}
+	return out
+}
+
+// maxFallbackBranches bounds the names freeFallbackBranch tries.
+const maxFallbackBranches = 100
 
 func fallbackBranchName(sessionName string) string {
 	name := strings.TrimSpace(sessionName)

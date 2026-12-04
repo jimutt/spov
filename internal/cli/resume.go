@@ -105,6 +105,15 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 			return fmt.Errorf("--sync needs the session's checkout: %w", cerr)
 		}
 	}
+	// Before the question, so nobody agrees to a resume that cannot
+	// start its TUI.
+	//
+	// @decision(DL-240)
+	if !opts.NoAttach && !opts.JSON {
+		if err := checkLocalClient(ctx, env, res.Config, flyOptions{noAllowFlag: true}); err != nil {
+			return err
+		}
+	}
 	if err := env.agreeToResume(view, opts.Yes); err != nil {
 		return err
 	}
@@ -125,15 +134,20 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 	}
 	view, _, err = awaitJoinable(ctx, env, c, view, attachOptions{Ref: view.ID, StopsOnCancel: !opts.Keep})
 	if err != nil {
-		// The new run is what is billing; Ctrl-C while it boots ends it.
+		// The new run is what is billing; Ctrl-C while it boots ends it,
+		// and says whether it did, in place of the wait's own words.
+		//
+		// @decision(DL-239)
 		if ctx.Err() != nil && !opts.Keep {
-			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-			defer cancel()
-			_ = c.DeleteSession(stopCtx, view.ID)
+			return abandonLaunch(ctx, env, c, view)
 		}
 		return err
 	}
 	sess, err := env.connectSession(ctx, c, view)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil && !opts.Keep {
+		return abandonLaunch(ctx, env, c, view)
+	}
 	if err != nil {
 		printAttachHintMode(env, viewName(view), synced)
 		return err
@@ -145,14 +159,28 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 		return nil
 	}
 	cfg := res.Config
-	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{})
+	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{noAllowFlag: true})
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil && !opts.Keep {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err != nil {
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, sess.Name(), synced)
 		detach(env, sess)
 		return err
 	}
+	// @decision(DL-239)
+	if ctx.Err() != nil && !opts.Keep {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err := handOver(ctx, env, sess, binary, ""); err != nil {
+		if ctx.Err() != nil && !opts.Keep {
+			detach(env, sess)
+			return abandonLaunch(ctx, env, c, sess.View)
+		}
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, sess.Name(), synced)
 		detach(env, sess)

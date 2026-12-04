@@ -169,6 +169,9 @@ type flyOptions struct {
 	// @decision(DL-027) @decision(DL-095)
 	Sync   bool
 	NoSync bool
+	// noAllowFlag is a command without --allow-version-mismatch, whose
+	// refusal must not name it.
+	noAllowFlag bool
 }
 
 // runFly is the whole launch flow, kept separate from cobra so it can be
@@ -260,6 +263,15 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		name = generateName(env.now())
 	}
 
+	// Before the view opens and before anything starts.
+	//
+	// @decision(DL-240)
+	if !opts.NoAttach && !opts.Web {
+		if err := checkLocalClient(ctx, env, cfg, opts); err != nil {
+			return err
+		}
+	}
+
 	// The drawn view replaces the plain progress lines only on a
 	// terminal. Its teardown is deferred rather than called at the end
 	// of the happy path: the alternate screen is a global side effect,
@@ -298,6 +310,11 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	}
 
 	sess, err := env.connectSession(ctx, c, view)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil {
+		closeView(env)
+		return abandonLaunch(ctx, env, c, view)
+	}
 	if err != nil {
 		// The sandbox is up and billing; the failure is local. The
 		// server already proved the sandbox healthy, so it is left
@@ -364,6 +381,12 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	//
 	// @decision(DL-024)
 	binary, err := prepareTUI(ctx, env, cfg, sess, opts)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil {
+		closeView(env)
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err != nil {
 		closeView(env)
 		printSessionSummary(env, sess)
@@ -377,7 +400,18 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// user's shell (DL-025 step 3 still holds: spov's view is gone
 	// before opencode is spawned).
 	closeView(env)
+	// A Ctrl-C that came after the checks but before OpenCode started.
+	//
+	// @decision(DL-239)
+	if ctx.Err() != nil {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err := handOver(ctx, env, sess, binary, ""); err != nil {
+		if ctx.Err() != nil {
+			detach(env, sess)
+			return abandonLaunch(ctx, env, c, sess.View)
+		}
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, name, syncMode)
 		detach(env, sess)
@@ -521,12 +555,8 @@ func prepareTUI(ctx context.Context, env *Env, cfg config.Config, sess *liveSess
 	expected, source := expectedOpenCodeVersion(ctx, env, cfg)
 	client, err := env.locateBinary(ctx, expected)
 	if err != nil {
-		var mismatch opencode.ClientVersionMismatchError
-		switch {
-		case !asVersionMismatch(err, &mismatch) || mismatch.Unbridgeable:
-			return "", err
-		case !opts.AllowVersionMismatch:
-			return "", fmt.Errorf("%w\nre-run with --allow-version-mismatch to use it anyway", err)
+		if gerr := clientGate(err, opts); gerr != nil {
+			return "", gerr
 		}
 		env.deferWarning(fmt.Sprintf("spov: %v (continuing because --allow-version-mismatch was given)", err))
 	} else if note := driftNote(client, expected, source); note != "" {
@@ -537,6 +567,38 @@ func prepareTUI(ctx context.Context, env *Env, cfg config.Config, sess *liveSess
 		return "", err
 	}
 	return client.Path, nil
+}
+
+// clientGate is what a failure to locate the local client means: nil
+// for a mismatch --allow-version-mismatch bridges, else the error to
+// stop on.
+//
+// @decision(DL-035)
+func clientGate(err error, opts flyOptions) error {
+	var mismatch opencode.ClientVersionMismatchError
+	switch {
+	case !asVersionMismatch(err, &mismatch) || mismatch.Unbridgeable:
+		return err
+	case opts.noAllowFlag:
+		return err
+	case !opts.AllowVersionMismatch:
+		return fmt.Errorf("%w\nre-run with --allow-version-mismatch to use it anyway", err)
+	}
+	return nil
+}
+
+// checkLocalClient refuses, before any sandbox exists, a launch whose
+// TUI could not start: no local client, or one the version gate stops
+// on. prepareTUI runs the same gate again after the launch, which also
+// says what it found.
+//
+// @decision(DL-035) @decision(DL-240)
+func checkLocalClient(ctx context.Context, env *Env, cfg config.Config, opts flyOptions) error {
+	expected, _ := expectedOpenCodeVersion(ctx, env, cfg)
+	if _, err := env.locateBinary(ctx, expected); err != nil {
+		return clientGate(err, opts)
+	}
+	return nil
 }
 
 // driftNote says how a usable local client differs from the pin: a

@@ -26,7 +26,7 @@ type templateFlags struct {
 
 func addTemplateFlags(env *Env, cmd *cobra.Command, t *templateFlags, key string) {
 	cmd.Flags().StringVar(&t.Name, "template", "",
-		"launch from one of your sandbox templates (see `spov templates`): its egress, credentials, variables, add-ons and"+
+		"launch from one of your sandbox templates (see spov templates): its egress, credentials, variables, add-ons and"+
 			" git access apply, under this command's flags and in place of your config files' settings; "+key+" when unset")
 	cmd.Flags().BoolVar(&t.None, "no-template", false, "launch without the template "+key+" names")
 	cmd.MarkFlagsMutuallyExclusive("template", "no-template")

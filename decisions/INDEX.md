@@ -2,6 +2,11 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-241 | A local server that exits as it starts is reported at once with what it logged | accepted | cli | cli-robustness, local-server |
+| DL-240 | fly and resume check the local OpenCode client before any sandbox starts | accepted | cli | cli-robustness, opencode |
+| DL-239 | A hangup unwinds a command like Ctrl-C, a second signal ends the process, and an interrupt before the handover terminates the sandbox | accepted | cli | cli-robustness, signals |
+| DL-238 | A CLI never stops a local server that a newer spov started after it, and says spov was updated | accepted | cli | cli-robustness, local-server |
+| DL-237 | A sync-back that cannot land in place lands on spov/<session name>, and never moves a branch off commits it does not carry | accepted | cli | cli-robustness, sync |
 | DL-233 | Session list shows snapshot expiry only when soon discarded, resume dividers suppress redundant time dividers, and composer draft images open full-size | accepted | web | web-polish, sessions, transcript, composer, image-attachments |
 | DL-232 | Sessions navigation highlights /sessions/new/, New session warns on an unrunnable default model, and loading and empty states are consistent | accepted | web | web-polish, navigation, forms, settings |
 | DL-231 | The model picker fits narrow screens, opens upward in the composer, and shows Loading while fetching | accepted | web | web-polish, composer, models, phone-layout |

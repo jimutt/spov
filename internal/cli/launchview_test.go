@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -645,12 +646,38 @@ func TestSummaryPrintsAfterTheTUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fly: %v\n%s", err, stderr)
 	}
-	if len(order) != 2 || order[0] != "locate" || order[1] != "tui" {
-		t.Errorf("order = %v, want the binary located before the handover", order)
+	// Once before the launch (DL-240) and once before the handover.
+	if strings.Join(order, " ") != "locate locate tui" {
+		t.Errorf("order = %v, want the binary located before the launch and the handover", order)
 	}
 	// The summary is still produced, just later.
 	if !strings.Contains(stderr, "is ready") {
 		t.Errorf("no session summary:\n%s", stderr)
+	}
+}
+
+// A launch whose TUI could not start is refused before any sandbox
+// exists, not after one has booted and been left running.
+//
+// @decision(DL-240)
+func TestAMissingLocalClientIsFoundBeforeTheLaunch(t *testing.T) {
+	f := newAPIFixture(t)
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		return opencode.Located{}, errors.New("opencode was not found on PATH")
+	}
+	_, stderr, err := runWith(t, f.env, "fly")
+	if err == nil || !strings.Contains(err.Error(), "opencode was not found") {
+		t.Fatalf("fly without a client: %v\n%s", err, stderr)
+	}
+	if n := len(f.provider.Handles()); n != 0 || f.tuiRuns != 0 {
+		t.Errorf("%d sandboxes were created and the TUI ran %d times; want none", n, f.tuiRuns)
+	}
+	if strings.Contains(stderr, "still running") {
+		t.Errorf("the refusal speaks of a running sandbox:\n%s", stderr)
+	}
+	// --no-attach starts no TUI, so it needs no client.
+	if _, stderr, err := runWith(t, f.env, "fly", "--no-attach", "--name", "detached"); err != nil {
+		t.Errorf("fly --no-attach without a client: %v\n%s", err, stderr)
 	}
 }
 

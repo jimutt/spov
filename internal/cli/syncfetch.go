@@ -119,13 +119,19 @@ func (e *Env) fetchJSON(ctx context.Context, dir string, src syncSource) (git.Sp
 	return git.SpoolExported(dir, st)
 }
 
-// holdInterrupts keeps Ctrl-C from ending the process while a landing
-// writes into the checkout, saying so once; the returned func lets go.
+// holdInterrupts keeps Ctrl-C, a termination or a hangup from ending
+// the process while a landing writes into the checkout, saying so once;
+// the returned func lets go.
 //
-// @decision(DL-178)
+// @decision(DL-178) @decision(DL-239)
 func (e *Env) holdInterrupts() func() {
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	held := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// A hangup the process ignores (nohup) is left ignored.
+	if !signal.Ignored(syscall.SIGHUP) {
+		held = append(held, syscall.SIGHUP)
+	}
+	signal.Notify(sigs, held...)
 	done := make(chan struct{})
 	go func() {
 		said := false

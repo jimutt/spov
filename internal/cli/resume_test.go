@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jimutt/spov/internal/config"
+	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
 	"github.com/jimutt/spov/internal/store"
@@ -75,6 +76,42 @@ func TestResumeAsksThenAttaches(t *testing.T) {
 	if f.state("work") != store.StateRunning {
 		t.Error("--keep stopped the session")
 	}
+}
+
+// A resume whose TUI could not start is refused before the session is
+// reopened; one interrupted before the handover is stopped again.
+//
+// @decision(DL-239) @decision(DL-240)
+func TestAResumeChecksItsClientFirstAndAnInterruptStopsIt(t *testing.T) {
+	f := resumeFixture(t)
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		return opencode.Located{}, errors.New("opencode was not found on PATH")
+	}
+	if _, _, err := runWith(t, f.env, "resume", "work", "--yes"); err == nil || !strings.Contains(err.Error(), "opencode was not found") {
+		t.Fatalf("a resume without a client: %v", err)
+	}
+	if f.state("work") != store.StateStopped {
+		t.Fatal("a resume without a client reopened the session")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	locates := 0
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		if locates++; locates == 2 {
+			cancel()
+			return opencode.Located{}, context.Canceled
+		}
+		return opencode.Located{Path: "/fake/opencode"}, nil
+	}
+	var out, errBuf strings.Builder
+	f.env.Out, f.env.Err = &out, &errBuf
+	root := NewRoot(f.env)
+	root.SetArgs([]string{"resume", "work", "--yes"})
+	err := root.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "cancelled: the sandbox was terminated") {
+		t.Fatalf("an interrupted resume: %v\n%s", err, errBuf.String())
+	}
+	f.waitFor("the interrupted resume to stop", func() bool { return f.state("work") == store.StateStopped })
 }
 
 // Off a terminal, a transcript resume needs --yes, and --json prints the

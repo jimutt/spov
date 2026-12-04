@@ -61,11 +61,11 @@ func newJobsCreateCmd(env *Env) *cobra.Command {
 	addJobFlags(env, cmd, &opts, false)
 	// @decision(DL-101)
 	cmd.Flags().StringVar(&opts.Hold, "hold", "",
-		"for --kind sync: how long the sandbox is kept after the job finishes, for `spov jobs apply`, e.g. 1h;"+
+		"for --kind sync: how long the sandbox is kept after the job finishes, for spov jobs apply, e.g. 1h;"+
 			" sandbox.job_sync_hold, then 30m, when unset")
 	// @decision(DL-103)
 	cmd.Flags().BoolVar(&opts.Wait, "wait", false,
-		"after creating the job, wait until it finishes and exit by how it ended, as `spov jobs wait` does")
+		"after creating the job, wait until it finishes and exit by how it ended, as spov jobs wait does")
 	timeoutFlag(cmd, &opts.Timeout)
 	jsonFlag(cmd, &opts.JSON)
 	return cmd
@@ -84,7 +84,7 @@ const jobFlagAnnotation = "spov-job-flag"
 //
 // @decision(DL-196) @decision(DL-045)
 func addJobFlags(env *Env, cmd *cobra.Command, opts *createOptions, forSchedule bool) {
-	kindHelp := "what the job delivers: pr, report, or sync (run inside a checkout: the work comes back with `spov jobs apply`)"
+	kindHelp := "what the job delivers: pr, report, or sync (run inside a checkout: the work comes back with spov jobs apply)"
 	checkHelp := "command that verifies the work, run at the workspace root, e.g. ./repo/scripts/check.sh" +
 		" (for --kind sync, in the repository: ./scripts/check.sh); its exit status is one of the job's gates"
 	if forSchedule {

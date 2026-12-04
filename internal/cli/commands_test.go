@@ -792,6 +792,61 @@ func TestFlyReportsAFailedLaunch(t *testing.T) {
 	}
 }
 
+// A Ctrl-C after the sandbox is ready but before the TUI takes over
+// terminates it, rather than leaving it billing behind an error about
+// the proxy.
+//
+// @decision(DL-239)
+func TestAnInterruptBeforeTheHandoverTerminatesTheSandbox(t *testing.T) {
+	f := newAPIFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	locates := 0
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		locates++
+		if locates == 2 {
+			// The second look is prepareTUI's, after the launch.
+			cancel()
+			return opencode.Located{}, context.Canceled
+		}
+		return opencode.Located{Path: "/fake/opencode"}, nil
+	}
+	var out, errBuf strings.Builder
+	f.env.Out, f.env.Err = &out, &errBuf
+	root := NewRoot(f.env)
+	root.SetArgs([]string{"fly", "--name", "late"})
+	err := root.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "cancelled: the sandbox was terminated") || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	f.waitFor("the interrupted session's sandbox to end", func() bool {
+		return f.provider.Running() == 0 && f.session("late").State == store.StateStopped
+	})
+	if f.tuiRuns != 0 {
+		t.Error("the TUI ran")
+	}
+
+	// A Ctrl-C after the checks passed, just before OpenCode starts.
+	ctx, cancel = context.WithCancel(context.Background())
+	locates = 0
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		if locates++; locates == 2 {
+			cancel()
+		}
+		return opencode.Located{Path: "/fake/opencode"}, nil
+	}
+	root = NewRoot(f.env)
+	root.SetArgs([]string{"fly", "--name", "later"})
+	if err := root.ExecuteContext(ctx); err == nil || !strings.Contains(err.Error(), "cancelled: the sandbox was terminated") {
+		t.Fatalf("err = %v", err)
+	}
+	f.waitFor("the second interrupted session's sandbox to end", func() bool {
+		return f.provider.Running() == 0 && f.session("later").State == store.StateStopped
+	})
+	if f.tuiRuns != 0 {
+		t.Error("the TUI ran")
+	}
+}
+
 // TestFlyCancelsTheLaunchOnInterrupt: a Ctrl-C during the launch tells
 // the server to stop, so the sandbox it was creating does not bill on.
 //

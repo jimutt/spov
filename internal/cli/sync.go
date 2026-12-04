@@ -398,7 +398,11 @@ func (e *Env) landSpool(ctx context.Context, checkout git.LocalCheckout, view se
 			spool.BaseCommit = strings.ToLower(localHead)
 		}
 	}
-	return git.ApplySync(ctx, checkout.Root, displayName(view), startBranch, spool)
+	// The session's name, never its display form, names the fallback
+	// branch.
+	//
+	// @decision(DL-237)
+	return git.ApplySync(ctx, checkout.Root, viewName(view), startBranch, spool)
 }
 
 // printSyncResult reports how the sandbox's repository state landed

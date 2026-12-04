@@ -247,7 +247,13 @@ func printAttachedSummary(env *Env, sess *liveSession) {
 	for _, slug := range v.Clones {
 		_, _ = fmt.Fprintf(env.Err, "  cloned %s\n", slug)
 	}
-	if age := env.now().Sub(v.CreatedAt); age > 0 {
+	// The current run's age: after a resume the session is older than
+	// what is billing now.
+	started := v.CreatedAt
+	if v.RunStartedAt != nil {
+		started = *v.RunStartedAt
+	}
+	if age := env.now().Sub(started); age > 0 {
 		_, _ = fmt.Fprintf(env.Err, "  running for %s, about %s\n", formatAge(age), hourlyCost(v.Sandbox))
 	}
 }

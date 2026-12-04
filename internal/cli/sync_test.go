@@ -142,6 +142,58 @@ func TestFlySyncSeedsAndSyncsBackBeforeTerminating(t *testing.T) {
 	}
 }
 
+// A sync that cannot land in place lands on spov/<the session's name>,
+// never on a name built from the view's display form, which no branch
+// can take.
+//
+// @decision(DL-027) @decision(DL-237)
+func TestADivergedSyncLandsOnTheSessionsOwnBranch(t *testing.T) {
+	f := newAPIFixtureWithConfig(t, platformOnlyConfig)
+	baseHead := initCLIGitRepo(t, f.wd, "git@codefloe.com:alice/spov.git")
+	sandboxClone := filepath.Join(t.TempDir(), "sandbox")
+	runCLIGit(t, f.wd, "clone", f.wd, sandboxClone)
+	runCLIGit(t, sandboxClone, "config", "user.name", "Sandbox Agent")
+	runCLIGit(t, sandboxClone, "config", "user.email", "agent@example.com")
+	if err := os.WriteFile(filepath.Join(sandboxClone, "agent.txt"), []byte("committed by agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runCLIGit(t, sandboxClone, "add", "agent.txt")
+	runCLIGit(t, sandboxClone, "commit", "-m", "agent commit")
+	sandboxHead := strings.TrimSpace(runCLIGit(t, sandboxClone, "rev-parse", "HEAD"))
+	bundlePath := filepath.Join(t.TempDir(), "agent.bundle")
+	runCLIGit(t, sandboxClone, "bundle", "create", bundlePath, baseHead+"..HEAD")
+	bundleBytes, err := os.ReadFile(bundlePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.env.RunTUI = func(_ context.Context, tui opencode.TUI) (int, error) {
+		// The person commits locally while the session runs.
+		if err := os.WriteFile(filepath.Join(f.wd, "mine.txt"), []byte("local\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runCLIGit(t, f.wd, "add", "mine.txt")
+		runCLIGit(t, f.wd, "commit", "-m", "local work")
+		for _, h := range f.provider.Handles() {
+			outJSON, _ := json.Marshal(map[string]any{
+				"branch": "main", "base_commit": baseHead, "head_commit": sandboxHead,
+				"bundle": base64.StdEncoding.EncodeToString(bundleBytes),
+			})
+			_, _ = sessionExportProbe(h, "spov", baseHead, string(outJSON), f.provider)
+		}
+		return 0, nil
+	}
+	_, stderr, err := runWith(t, f.env, "fly", "--sync", "--name", "sync-run")
+	if err != nil {
+		t.Fatalf("fly --sync: %v\nstderr:\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "spov/sync-run") || strings.Contains(stderr, "spov/sync ") {
+		t.Errorf("the landing does not name the session's branch:\n%s", stderr)
+	}
+	if got := strings.TrimSpace(runCLIGit(t, f.wd, "rev-parse", "refs/heads/spov/sync-run")); got != sandboxHead {
+		t.Errorf("spov/sync-run = %q, want %s", got, sandboxHead)
+	}
+}
+
 func sessionExportProbe(h *sandbox.FakeHandle, dir, base, stdout string, p *sandbox.Fake) (string, error) {
 	before := len(h.ExecLog())
 	_, _ = session.ExportSync(context.Background(), h, dir, base)

@@ -177,6 +177,118 @@ func TestLocalClientStopsAServerOfAnotherBuild(t *testing.T) {
 	}
 }
 
+// A server of another build that started after this process was
+// started by an updated spov: this process neither uses nor stops it,
+// whether it found it or spawned it, and says what happened.
+//
+// @decision(DL-238)
+func TestAnUpdatedSpovsServerIsNeverStoppedByTheOldOne(t *testing.T) {
+	newer := func(env *Env, url string) localState {
+		return localState{PID: 4242, URL: url, Token: "tok", Version: "spov 99.0.0 (cafef00d)", StartedAt: time.Now().Add(time.Second)}
+	}
+	t.Run("found", func(t *testing.T) {
+		env := localEnv(t)
+		srv := fakeServer(t, "tok")
+		env.ProcessAlive = func(int) bool { return true }
+		env.writeTestState(t, newer(env, srv.URL))
+		var stopped []int
+		env.StopProcess = func(pid int) { stopped = append(stopped, pid) }
+		spawned := 0
+		env.Spawn = func(context.Context) error { spawned++; return nil }
+		_, err := env.client(context.Background())
+		var up UpgradedError
+		if !errors.As(err, &up) || !strings.Contains(err.Error(), "spov was updated while this command ran") {
+			t.Fatalf("err = %v, want an UpgradedError", err)
+		}
+		if len(stopped) != 0 || spawned != 0 {
+			t.Errorf("stopped %v and spawned %d times; want neither", stopped, spawned)
+		}
+		if path, _ := env.stateFilePath(); !fileExists(path) {
+			t.Error("the updated server's state file was removed")
+		}
+	})
+	t.Run("spawned", func(t *testing.T) {
+		env := localEnv(t)
+		srv := fakeServer(t, "tok")
+		var stopped []int
+		env.StopProcess = func(pid int) { stopped = append(stopped, pid) }
+		// The binary on disk is the updated one, so what this process
+		// spawns is the new build.
+		env.Spawn = func(context.Context) error {
+			env.ProcessAlive = func(int) bool { return true }
+			env.writeTestState(t, newer(env, srv.URL))
+			return nil
+		}
+		_, err := env.client(context.Background())
+		var up UpgradedError
+		if !errors.As(err, &up) || len(stopped) != 0 {
+			t.Errorf("err = %v, stopped = %v; want an UpgradedError and nothing stopped", err, stopped)
+		}
+	})
+}
+
+// A build's identity names its release, and the refusal says how to stop
+// a server the rule misjudged.
+//
+// @decision(DL-238)
+func TestTheUpdatedServerRuleReadsTheRelease(t *testing.T) {
+	for in, want := range map[string]string{
+		"spov 0.15.0 (50e69ddbb21d) built 2026-12-02": "0.15.0",
+		"spov 0.16.0-rc.1": "0.16.0-rc.1",
+		"opencode 2.4.2":   "",
+		"":                 "",
+	} {
+		if got := releaseOf(in); got != want {
+			t.Errorf("releaseOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if msg := (UpgradedError{Theirs: "spov 9.0.0", Ours: "spov dev", PID: 4242}).Error(); !strings.Contains(msg, "kill 4242") {
+		t.Errorf("the refusal does not say how to stop the server: %s", msg)
+	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// A server that exits as it starts is reported at once with what it
+// wrote to its log this time, not after the whole spawn timeout as a
+// server that "did not start".
+//
+// @decision(DL-241)
+func TestASpawnedServerThatDiesSaysWhy(t *testing.T) {
+	env := localEnv(t)
+	env.SpawnTimeout = time.Minute
+	env.Spawn = func(context.Context) error {
+		dir, _ := env.stateDir()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		log := "--- spov serve --local started earlier by pid 1\nan older run's line\n" +
+			fmt.Sprintf("--- spov serve --local started now by pid %d\n", os.Getpid()) +
+			"spov: resolve modal app \"spov\": Unauthenticated: token missing\x1b[2J\n"
+		if err := os.WriteFile(filepath.Join(dir, serverLogName), []byte(log), 0o600); err != nil {
+			return err
+		}
+		exit := make(chan error, 1)
+		exit <- errors.New("exit status 1")
+		env.childExit = exit
+		return nil
+	}
+	started := time.Now()
+	_, err := env.client(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "exited as it started") || !strings.Contains(err.Error(), "Unauthenticated") {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "an older run's line") || strings.Contains(err.Error(), "\x1b") {
+		t.Errorf("the error quotes another run's line or a raw escape: %q", err)
+	}
+	if took := time.Since(started); took > 10*time.Second {
+		t.Errorf("the report took %s, want about the grace", took)
+	}
+}
+
 // TestLocalClientReportsASpawnThatNeverAppears: the failure names the
 // server log, since the server's terminal is not the user's.
 //
@@ -558,6 +670,43 @@ func TestDeleteSessionSurvivesAReplacedServer(t *testing.T) {
 	}
 	if env.Client.BaseURL != replacement.URL {
 		t.Error("the CLI did not switch to the replacement server")
+	}
+}
+
+// The attached CLI's heartbeat starts a local server that exited, as
+// the connector does, and beats by name, so a person in the TUI is never
+// idle-stopped for want of a server to hear them.
+//
+// @decision(DL-002) @decision(DL-216)
+func TestTheHeartbeatReachesAReplacedServer(t *testing.T) {
+	env := localEnv(t)
+	var beats []string
+	replacement := sessionStub(t, "new", map[string]http.HandlerFunc{
+		"POST /api/v1/sessions/{ref}/heartbeat": func(w http.ResponseWriter, r *http.Request) {
+			beats = append(beats, r.PathValue("ref"))
+			// The replacement knows the session by its name only.
+			if r.PathValue("ref") != "kept" {
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"status":404,"title":"Not Found","detail":"session not found"}`))
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		},
+	})
+	spawns := 0
+	env.Spawn = func(context.Context) error { spawns++; return env.writeStateFor(replacement.URL, "new") }
+	gone := httptest.NewServer(http.NotFoundHandler())
+	env.Client = client.New(gone.URL, "old")
+	gone.Close()
+	b := &heartbeat{env: env, view: server.SessionView{ID: "old-id", Name: "kept"}}
+	for range 2 {
+		if !b.beat(context.Background(), time.Minute) {
+			t.Fatal("a beat gave up")
+		}
+	}
+	if strings.Join(beats, " ") != "kept old-id kept" || spawns != 1 {
+		t.Errorf("beats = %v after %d spawns; want each to reach the one replacement by name", beats, spawns)
 	}
 }
 
