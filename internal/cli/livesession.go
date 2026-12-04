@@ -88,7 +88,7 @@ func (e *Env) connectSession(ctx context.Context, c *client.Client, view server.
 			// @decision(DL-002)
 			fresh, rerr := e.reconnect(ctx, cur)
 			if rerr != nil {
-				return session.Connection{}, err
+				return session.Connection{}, afterReconnect(err, rerr)
 			}
 			conn, err = fresh.Connect(ctx, viewName(view))
 		}
@@ -359,7 +359,7 @@ func (e *Env) deleteSession(ctx context.Context, c *client.Client, v server.Sess
 	if lostServer(ctx, err) {
 		fresh, rerr := e.reconnect(ctx, c)
 		if rerr != nil {
-			return err
+			return afterReconnect(err, rerr)
 		}
 		c = fresh
 		err = c.DeleteSession(ctx, v.ID)

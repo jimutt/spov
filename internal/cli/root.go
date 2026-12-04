@@ -5,6 +5,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -432,6 +433,20 @@ func (e *Env) reconnect(ctx context.Context, stale *client.Client) (*client.Clie
 		e.Client = nil
 	}
 	return e.clientLocked(ctx)
+}
+
+// afterReconnect is what a call that lost its server reports when the
+// reconnect failed: the reconnect's own error when a newer spov's
+// server is in the way, which says what happened and what to do, else
+// the call's.
+//
+// @decision(DL-238)
+func afterReconnect(err, rerr error) error {
+	var upgraded UpgradedError
+	if errors.As(rerr, &upgraded) {
+		return rerr
+	}
+	return err
 }
 
 // lostServer reports whether err means no server answered at all — as
