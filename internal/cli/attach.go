@@ -32,8 +32,10 @@ func newAttachCmd(env *Env) *cobra.Command {
 		// @decision(DL-249)
 		Example: `  # join a running session
   spov attach spov-20261204-101500
-  # steer a job; leaving brings its work to this checkout
-  spov attach job-01JEX4Q8Z3 --sync`,
+  # join a session started from this checkout; leaving brings its work here
+  spov attach spov-20261204-101500 --sync
+  # steer a job, named as spov ls shows it
+  spov attach job-01jex4q8z3v7abcdefghjkmnpq`,
 		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeSessions(env),

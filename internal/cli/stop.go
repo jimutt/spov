@@ -172,7 +172,7 @@ func stopAll(ctx context.Context, env *Env, c *client.Client, yes bool) error {
 	// @decision(DL-253)
 	var jobs []string
 	for _, s := range sessions {
-		if s.Job != nil {
+		if s.Job != nil && !s.Job.State.Terminal() {
 			jobs = append(jobs, s.Job.ID)
 		}
 	}

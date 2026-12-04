@@ -19,6 +19,14 @@ func TestStopAllAsksBeforeItCancelsAJob(t *testing.T) {
 		t.Fatalf("no job among them: %v", err)
 	}
 
+	// A job that has already finished is not cancelled, so nothing asks.
+	f = newAPIFixture(t)
+	f.seedSession("finishing", time.Minute)
+	f.seedJob("finishing", store.JobSucceeded)
+	if _, _, err := runWith(t, f.env, "stop", "--all"); err != nil {
+		t.Fatalf("a finished job among them: %v", err)
+	}
+
 	f = newAPIFixture(t)
 	f.seedSession("worker", time.Minute)
 	job := f.seedJob("worker", store.JobRunning)
