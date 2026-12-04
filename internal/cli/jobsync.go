@@ -140,7 +140,8 @@ func applyJob(ctx context.Context, env *Env, id string, keep, asJSON bool) error
 	}
 	syncCtx, cancel := context.WithTimeout(detached, syncTimeout)
 	defer cancel()
-	printSyncResult(env, landed)
+	// @decision(DL-243)
+	env.closingBlock().synced(landed, viewName(view))
 	held := job.Sync != nil && job.Sync.Held
 	switch {
 	case !job.State.Terminal():

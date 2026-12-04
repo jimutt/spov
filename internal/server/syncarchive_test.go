@@ -69,11 +69,22 @@ func TestASyncArchiveStreamsAndAFailureAfterItsFirstByteBreaksIt(t *testing.T) {
 		t.Errorf("the answer does not spool: %+v, %v", got, err)
 	}
 
-	answer = sandbox.ExecResult{ExitCode: 3, Stderr: "This sync-back is too large: data.bin is 300 MiB"}
+	// A bound the export refused is the caller's to fix, in the
+	// script's own words (DL-243); any other failure is the server's.
+	token := "ghp_" + strings.Repeat("A1b2", 9)
+	answer = sandbox.ExecResult{ExitCode: 3, Stderr: "This sync-back is too large: data.bin is 300 MiB; " + token + ".txt is 1 MiB"}
 	res, body = f.do(http.MethodPost, path, nil)
-	if res.StatusCode != http.StatusBadGateway || !strings.Contains(string(body), "data.bin is 300 MiB") ||
+	if strings.Contains(string(body), token) {
+		t.Errorf("a refusal quoted a token-shaped path: %s", body)
+	}
+	if res.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(body), "data.bin is 300 MiB") ||
+		strings.Contains(string(body), "export sandbox repository state") ||
 		!strings.HasPrefix(res.Header.Get("Content-Type"), "application/problem+json") {
 		t.Errorf("a refusal = %d %s %s", res.StatusCode, res.Header.Get("Content-Type"), body)
+	}
+	answer = sandbox.ExecResult{ExitCode: 1, Stderr: "fatal: not a git repository"}
+	if res, body = f.do(http.MethodPost, path, nil); res.StatusCode != http.StatusBadGateway {
+		t.Errorf("a failure = %d %s", res.StatusCode, body)
 	}
 
 	answer = sandbox.ExecResult{ExitCode: 1, Stdout: string(whole[:700]), Stderr: "killed"}

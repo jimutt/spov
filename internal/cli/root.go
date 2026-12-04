@@ -257,6 +257,18 @@ type Env struct {
 	//
 	// @decision(DL-024)
 	warnings []string
+	// launchWarnings are this launch's warnings, which the closing block
+	// repeats.
+	//
+	// @decision(DL-245)
+	launchWarnings []string
+	// WarningPause is how long the handover waits after showing launch
+	// warnings; zero is warningPause, below zero none. Tests only.
+	WarningPause time.Duration
+	// activeProgress is the progress line being drawn, if any.
+	//
+	// @decision(DL-244)
+	activeProgress *progressLine
 	// pendingNotice is the update notice fly says when its launch view
 	// closes, and updateCheckDone closes when its background check has
 	// written its answer.

@@ -697,7 +697,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 	}
 	for _, t := range tiers {
 		if t.Tier == TierNone {
-			log.Note(fmt.Sprintf("no credential for %s: %s", t.Platform, t.Reason))
+			log.Warning(fmt.Sprintf("no credential for %s: %s", t.Platform, t.Reason))
 		}
 	}
 	var (
@@ -717,7 +717,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 			//
 			// @decision(DL-027)
 			if sess.Request.Sync != nil && len(sess.Request.Sync.Bundle) > 0 && len(sess.Request.Repos) == 1 {
-				log.Note(fmt.Sprintf("seeding %s/%s from your local git bundle without a forge credential (%v)",
+				log.Warning(fmt.Sprintf("seeding %s/%s from your local git bundle without a forge credential (%v)",
 					sess.Request.Repos[0].Owner, sess.Request.Repos[0].Name, redact.Error(err)))
 				selections, denied = nil, nil
 			} else {
@@ -730,7 +730,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 				fail(errors.New(gitAccessRefusal(denied)))
 				return
 			}
-			log.Note(gitAccessFallback(denied))
+			log.Warning(gitAccessFallback(denied))
 		}
 	}
 	sb := sess.Request.Sandbox
@@ -765,7 +765,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 		return
 	}
 	if consoleNote != "" {
-		log.Note(consoleNote)
+		log.Warning(consoleNote)
 	}
 	providerKeys = withConsoleKey(providerKeys, consoleToken)
 	// Read at launch, so a credential stored since needs no restart.
@@ -777,7 +777,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 		return
 	}
 	for _, n := range routedNotes {
-		log.Note(n)
+		log.Warning(n)
 	}
 	// @decision(DL-120)
 	if name := sess.Request.Template; name != "" {
@@ -789,7 +789,7 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 		proxied[i], presets[i] = c.Proxied(), c.Route
 	}
 	if len(providerKeys) == 0 {
-		log.Note("no model provider key is configured (ANTHROPIC_API_KEY and friends), so the agent cannot reach a model")
+		log.Warning("no model provider key is configured (ANTHROPIC_API_KEY and friends), so the agent cannot reach a model")
 	}
 	// The author is the launching user's profile, then the server's
 	// configured identity as the last resort.

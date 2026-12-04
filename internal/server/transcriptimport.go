@@ -79,7 +79,7 @@ func (s *Service) importConversations(ctx context.Context, sess store.Session, l
 		}
 		if err != nil {
 			s.deps.Warn(fmt.Sprintf("resume %s: import %s: %s", sess.ID, conv.OpenCodeID, redact.Error(err)))
-			log.Note(fmt.Sprintf("the conversation %s could not be restored, so the agent will not see it", conv.OpenCodeID))
+			log.Warning(fmt.Sprintf("the conversation %s could not be restored, so the agent will not see it", conv.OpenCodeID))
 			s.noteImportFailed(context.WithoutCancel(ctx), sess, conv, err)
 		}
 	}

@@ -111,11 +111,12 @@ func TestAnAttachedTUISendsHeartbeatsAndSaysWhenTheSessionStopped(t *testing.T) 
 	if err != nil {
 		t.Fatalf("attach: %v\n%s", err, stderr)
 	}
-	want := "spov: spov-running stopped after 30 minutes without activity; resume it with `spov resume spov-running`"
+	// @decision(DL-246)
+	want := "! spov-running stopped after 30 minutes without activity"
 	if !strings.Contains(stderr, want) {
 		t.Errorf("stderr lacks %q:\n%s", want, stderr)
 	}
-	if strings.Contains(stderr, "The sandbox is running") {
+	if strings.Contains(stderr, "Still running") {
 		t.Errorf("a stopped session is said to run:\n%s", stderr)
 	}
 	if n := beats.stopped.Load(); n != 1 {
@@ -142,7 +143,7 @@ func TestAnOlderServerGetsOneHeartbeatAndNoWord(t *testing.T) {
 	if n := beats.unserved.Load(); n != 1 {
 		t.Errorf("an older server was sent %d heartbeats, want 1", n)
 	}
-	if strings.Contains(stderr, "heartbeat") || !strings.Contains(stderr, "The sandbox is running") {
+	if strings.Contains(stderr, "heartbeat") || !strings.Contains(stderr, "Still running") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
 }

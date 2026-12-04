@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -180,26 +178,4 @@ func (b *heartbeat) finish(ctx context.Context) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.stopped
-}
-
-// sayStoppedUnderTUI says, once the TUI has exited, that the session
-// stopped while it was attached, in the server's words, and how to
-// resume it when that can. It reports whether it did, in which case the
-// caller has nothing left to do with the session: there is no sandbox to
-// sync from or to stop.
-//
-// @decision(DL-217)
-func sayStoppedUnderTUI(ctx context.Context, env *Env, sess *liveSession) bool {
-	what := sess.beat.finish(ctx)
-	if what == "" {
-		return false
-	}
-	name := printableLine(sess.Name())
-	line := "\nspov: " + name + " " + printableLine(what)
-	if strings.HasPrefix(what, "stopped") || strings.HasPrefix(what, "failed") {
-		line += "; resume it with `spov resume " + name + "`"
-	}
-	_, _ = fmt.Fprintln(env.Err, line)
-	detach(env, sess)
-	return true
 }

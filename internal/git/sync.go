@@ -164,6 +164,11 @@ type SyncResult struct {
 	// Reason explains why FallbackBranch was used instead of an in-place
 	// update.
 	Reason string
+	// Vetoed says the in-place landing was refused for safety
+	// (inPlaceVeto), so the branch is to be read before it is checked out.
+	//
+	// @decision(DL-243)
+	Vetoed bool
 	// HeadCommit is the commit the updated branch or FallbackBranch now
 	// points at.
 	HeadCommit string
@@ -660,6 +665,7 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 		inPlace, reason = false, u
 	}
 	var curHead string
+	vetoed := false
 	if inPlace {
 		curHead, _ = gitOutput(ctx, root, "rev-parse", "--verify", "HEAD")
 		curHead = strings.ToLower(curHead)
@@ -673,7 +679,7 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 			return SyncResult{}, err
 		}
 		if veto != "" {
-			inPlace, reason = false, veto
+			inPlace, reason, vetoed = false, veto, true
 		}
 	}
 	if inPlace && curHead != state.HeadCommit {
@@ -735,6 +741,7 @@ func ApplySync(ctx context.Context, root, sessionName, startBranch string, state
 		Branch:         startBranch,
 		FallbackBranch: fallbackBranch,
 		Reason:         reason,
+		Vetoed:         vetoed,
 		HeadCommit:     targetCommit,
 		Commits:        commits,
 		FilesChanged:   filesChanged,

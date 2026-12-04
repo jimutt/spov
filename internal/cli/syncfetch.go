@@ -132,15 +132,16 @@ func (e *Env) holdInterrupts() func() {
 		held = append(held, syscall.SIGHUP)
 	}
 	signal.Notify(sigs, held...)
-	done := make(chan struct{})
+	done, finished := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(finished)
 		said := false
 		for {
 			select {
 			case <-sigs:
 				if !said {
 					said = true
-					_, _ = fmt.Fprintln(e.Err, "Writing the sync-back into the checkout; it stops when that is done.")
+					e.sayLine("Writing the sync-back into the checkout; it stops when that is done.")
 				}
 			case <-done:
 				return
@@ -150,6 +151,7 @@ func (e *Env) holdInterrupts() func() {
 	return func() {
 		signal.Stop(sigs)
 		close(done)
+		<-finished
 	}
 }
 
@@ -175,6 +177,27 @@ func (p *syncProgress) reader(r io.Reader) io.Reader {
 
 func (p *syncProgress) start(m git.SyncMeta) {
 	total := m.ObjectBytes + m.WorktreeBytes
+	// A live progress line says it at any size.
+	//
+	// @decision(DL-244)
+	if line := p.env.activeProgress; line != nil && line.live {
+		p.quit = make(chan struct{})
+		p.wg.Add(1)
+		go func() {
+			defer p.wg.Done()
+			tick := time.NewTicker(progressInterval)
+			defer tick.Stop()
+			for {
+				line.Detail(mebibytesText(p.received.Load()) + " of " + mebibytesText(total))
+				select {
+				case <-tick.C:
+				case <-p.quit:
+					return
+				}
+			}
+		}()
+		return
+	}
 	if total <= progressFrom {
 		return
 	}
@@ -186,7 +209,8 @@ func (p *syncProgress) start(m git.SyncMeta) {
 		parts = append(parts, plural(m.Files, "file"))
 	}
 	_, _ = fmt.Fprintf(p.env.Err, "Receiving %s (%s)...\n", strings.Join(parts, " and "), mebibytesText(total))
-	if !p.env.stderrIsTerminal() {
+	// @decision(DL-244)
+	if !p.env.stderrIsTerminal() || p.env.NoLaunchView {
 		return
 	}
 	p.quit = make(chan struct{})

@@ -17,7 +17,7 @@ You can also run `spov serve` with Postgres on your own machine — a database i
 
 ## The local server
 
-By default, there is nothing to run or configure. When you run a CLI command, spov starts `spov serve --local` on an ephemeral loopback port, records it in `~/.local/state/spov/server.json`, and lets it exit automatically after 1 minute idle (kill the process sooner if you want it to pick up newly stored model keys right away).
+By default, there is nothing to run or configure. When you run a CLI command, spov starts `spov serve --local` on an ephemeral loopback port, records it in `~/.local/state/spov/server.json`, and lets it exit automatically a minute after the last request once no session is live; while one is, it stays up to record it and to stop it after its idle timeout with its workspace kept (kill the process sooner if you want it to pick up newly stored model keys right away).
 
 - Logs live at `~/.local/state/spov/server.log`.
 - Upgrading `spov` automatically stops an older local server so mismatched builds never collide.

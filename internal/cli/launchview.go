@@ -92,6 +92,10 @@ type launchView struct {
 	writeMu sync.Mutex
 	steps   []stepState
 	notes   []string
+	// warned counts the launch's warnings, which the block cannot hold.
+	//
+	// @decision(DL-245)
+	warned  int
 	frame   int
 	stopped bool
 
@@ -196,6 +200,26 @@ func (v *launchView) Done(step session.Step) {
 	v.draw()
 }
 
+// Warn counts one of the launch's warnings.
+//
+// @decision(DL-245)
+func (v *launchView) Warn() {
+	v.mu.Lock()
+	v.warned++
+	v.mu.Unlock()
+	v.draw()
+}
+
+// prependStep adds a step the client itself runs before the server's,
+// such as a resume's wait for its snapshot. Called before Open.
+//
+// @decision(DL-248)
+func (v *launchView) prependStep(step session.Step) {
+	v.mu.Lock()
+	v.steps = append([]stepState{{step: step}}, v.steps...)
+	v.mu.Unlock()
+}
+
 // Note records a message outside the step sequence.
 func (v *launchView) Note(msg string) {
 	v.mu.Lock()
@@ -252,8 +276,20 @@ func (v *launchView) snapshot() (launchFrame, []string) {
 	for _, s := range v.steps {
 		status = append(status, v.renderStep(s))
 	}
+	// @decision(DL-245)
+	if v.warned > 0 {
+		word := "warnings"
+		if v.warned == 1 {
+			word = "warning"
+		}
+		status = append(status, lipgloss.NewStyle().Foreground(v.palette.running).Bold(true).Render(fmt.Sprintf("! %d %s", v.warned, word)))
+	}
 	if note := v.lastNote(); note != "" {
-		status = append(status, "", lipgloss.NewStyle().Foreground(v.palette.detail).Render(note))
+		// The gap goes when the block would not hold it.
+		if len(status)+2 <= statusHeight {
+			status = append(status, "")
+		}
+		status = append(status, lipgloss.NewStyle().Foreground(v.palette.detail).Render(note))
 	}
 
 	return art, status

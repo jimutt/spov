@@ -202,7 +202,7 @@ func TestTheLocalClientIsGradedAgainstThePin(t *testing.T) {
 	}{
 		{name: "the pin itself", found: "2.0.21", notSay: "2.0.21"},
 		{name: "another patch", found: "2.0.23", say: "Using your local " + opencode.BinaryName + " 2.0.23; this deployment pins 2.0.21.", notSay: "warning"},
-		{name: "another minor", found: "2.1.0", say: "warning: your local " + opencode.BinaryName + " is 2.1.0, and this deployment pins 2.0.21; a client from another minor release may not match the server."},
+		{name: "another minor", found: "2.1.0", say: "! your local " + opencode.BinaryName + " is 2.1.0, and this deployment pins 2.0.21; a client from another minor release may not match the server."},
 		{name: "another major", found: "3.0.0", wantErr: true, err: "re-run with --allow-version-mismatch"},
 		{name: "another major, overridden", found: "3.0.0", allow: true, say: "continuing because --allow-version-mismatch"},
 		{name: "a beta", found: "0.0.0-beta-19151", wantErr: true, unbridgeable: true, err: "cannot attach to each other"},

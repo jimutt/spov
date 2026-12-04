@@ -16,6 +16,7 @@ import (
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
 	"github.com/jimutt/spov/internal/session"
+	"github.com/jimutt/spov/internal/store"
 	"github.com/jimutt/spov/internal/version"
 )
 
@@ -147,11 +148,12 @@ func TestServeLocalExitsWhenIdle(t *testing.T) {
 	}
 }
 
-// TestServeLocalStaysUpWhileASessionStarts: a launch outlives the
-// request that asked for it, and must not be cut off by the idle exit.
+// TestServeLocalStaysUpWhileASessionLives: a launch outlives the
+// request that asked for it, and must not be cut off by the idle exit;
+// nor may a running session, whose recorder and idle stop run on it.
 //
-// @decision(DL-002)
-func TestServeLocalStaysUpWhileASessionStarts(t *testing.T) {
+// @decision(DL-002) @decision(DL-247)
+func TestServeLocalStaysUpWhileASessionLives(t *testing.T) {
 	gate := &gatedProvider{Fake: sandbox.NewFake(), release: make(chan struct{})}
 	st, _, done, _ := localServeWith(t, gate, 200*time.Millisecond, defaultConfig)
 	c := client.New(st.URL, st.Token)
@@ -166,10 +168,30 @@ func TestServeLocalStaysUpWhileASessionStarts(t *testing.T) {
 	default:
 	}
 	close(gate.release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		v, err := c.GetSession(context.Background(), "slow")
+		if err == nil && v.State == store.StateRunning {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the session did not reach running: %+v, %v", v, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(600 * time.Millisecond)
+	select {
+	case <-done:
+		t.Fatal("the server exited while a session was running")
+	default:
+	}
+	if err := c.DeleteSession(context.Background(), "slow"); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the server did not exit once the launch had ended")
+		t.Fatal("the server did not exit once the session had stopped")
 	}
 }
 

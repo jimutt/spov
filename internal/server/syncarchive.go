@@ -73,7 +73,15 @@ func (s *Server) streamSyncArchive(ctx context.Context, hc huma.Context, t syncT
 	if !w.started {
 		status, detail := http.StatusBadGateway, redact.Error(err)
 		var se huma.StatusError
-		if errors.As(mapErr(err), &se) {
+		var bound *session.SyncBoundError
+		switch {
+		// The client's to fix, in the script's words, under a status of
+		// its own: content too large.
+		//
+		// @decision(DL-243)
+		case errors.As(err, &bound):
+			status, detail = http.StatusRequestEntityTooLarge, redact.Text(bound.Detail)
+		case errors.As(mapErr(err), &se):
 			status, detail = se.GetStatus(), se.Error()
 		}
 		_ = huma.WriteErr(s.api, hc, status, detail)

@@ -86,10 +86,15 @@ func stopOne(ctx context.Context, env *Env, c *client.Client, ref string, sync b
 		if err != nil {
 			return err
 		}
-		if err := env.syncSessionBack(ctx, c, res.Config, view); err != nil {
-			printSyncFailureHint(env, viewName(view))
-			return err
+		// @decision(DL-243)
+		landed, err := env.syncSessionBack(ctx, c, res.Config, view)
+		block := env.closingBlock()
+		if err != nil {
+			repo, _ := singleViewRepo(view)
+			block.syncFailed(repo.Owner+"/"+repo.Name, viewName(view), err)
+			return &ExitError{Code: 1}
 		}
+		block.synced(landed, viewName(view))
 	}
 	if err := c.DeleteSession(ctx, ref); err != nil {
 		return sessionError(ref, err)

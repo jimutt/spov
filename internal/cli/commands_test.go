@@ -417,7 +417,7 @@ func TestFlyTerminatesOnTUIExit(t *testing.T) {
 		t.Errorf("%d connect tokens minted, want the launcher's and the client's", n)
 	}
 	// The plain progress lines are the launcher's own, unchanged.
-	for _, want := range []string{"preparing tokens...", "starting sandbox...", "waiting for server...", "is ready"} {
+	for _, want := range []string{"preparing tokens...", "starting sandbox...", "waiting for server...", "Stopped."} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
@@ -437,7 +437,7 @@ func TestFlyKeepLeavesTheSandboxRunning(t *testing.T) {
 	if f.provider.Running() != 1 {
 		t.Error("the sandbox was terminated despite --keep")
 	}
-	for _, want := range []string{"spov attach kept", "spov stop kept", "still running"} {
+	for _, want := range []string{"spov attach kept", "spov stop kept", "Still running", "so far · sandbox about $"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
@@ -496,12 +496,14 @@ func TestFlyUsesTheGivenName(t *testing.T) {
 }
 
 // TestFlyReportsCostAndRepos: the summary comes from the server's view
-// of the session, so it reflects the defaults the server applied.
+// of the session, so it reflects the defaults the server applied. A
+// launch that hands over to no TUI says the sandbox's shape; one that
+// ends closes with what ran and what it cost.
 //
-// @decision(DL-029) @decision(DL-002)
+// @decision(DL-029) @decision(DL-002) @decision(DL-242)
 func TestFlyReportsCostAndRepos(t *testing.T) {
 	f := newAPIFixture(t)
-	_, stderr, err := runWith(t, f.env, "fly")
+	_, stderr, err := runWith(t, f.env, "fly", "--no-attach", "--name", "shaped")
 	if err != nil {
 		t.Fatalf("fly: %v\n%s", err, stderr)
 	}
@@ -509,6 +511,18 @@ func TestFlyReportsCostAndRepos(t *testing.T) {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("summary lacks %q:\n%s", want, stderr)
 		}
+	}
+	_, stderr, err = runWith(t, f.env, "fly", "--name", "ended")
+	if err != nil {
+		t.Fatalf("fly: %v\n%s", err, stderr)
+	}
+	for _, want := range []string{"ended · alice/spov · ", " · sandbox about $", "✓ Stopped."} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the closing block lacks %q:\n%s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, "is ready") || strings.Contains(stderr, "sb-") {
+		t.Errorf("the closing block names the sandbox rather than the session:\n%s", stderr)
 	}
 }
 
@@ -743,7 +757,7 @@ func TestFlyCarriesTheConfiguredEgressIntoTheSandbox(t *testing.T) {
 // @decision(DL-029) @decision(DL-002)
 func TestFlySandboxConfigReachesTheSandbox(t *testing.T) {
 	f := newAPIFixtureWithConfig(t, defaultConfig+"sandbox:\n  cpu: 2\n  memory_mib: 4096\n  cpu_limit: 4\n  timeout: 2h\n  idle_timeout: 5m\n  regions: [eu-west]\n  workdir: /srv\n")
-	_, stderr, err := runWith(t, f.env, "fly")
+	_, stderr, err := runWith(t, f.env, "fly", "--no-attach")
 	if err != nil {
 		t.Fatalf("fly: %v\n%s", err, stderr)
 	}

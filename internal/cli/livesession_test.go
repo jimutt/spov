@@ -47,17 +47,50 @@ func TestLaunchReporterDrivesTheView(t *testing.T) {
 }
 
 // TestLaunchReporterPlainLinesMatchTheLauncher: without a view the
-// lines are the ones session.Launcher printed, and notes are deferred
-// like every other warning.
+// lines are the ones session.Launcher printed; information is indented
+// under them, and a warning is marked and kept for the closing block.
+//
+// @decision(DL-245)
 func TestLaunchReporterPlainLinesMatchTheLauncher(t *testing.T) {
 	var out strings.Builder
-	env := &Env{Err: &out}
+	env := &Env{Err: &out, Environ: config.MapEnv{Vars: map[string]string{}}}
 	r := &launchReporter{env: env, progress: &out}
 	r.Step(server.StepEvent{Step: "preparing tokens", State: "started"})
 	r.Step(server.StepEvent{Step: "preparing tokens", State: "done"})
 	r.Note(server.NoteEvent{Message: "careful"})
-	if got := out.String(); got != "preparing tokens...\nspov: careful\n" {
+	r.Note(server.NoteEvent{Message: "no model provider key", Level: server.NoteWarning})
+	if got := out.String(); got != "preparing tokens...\n  careful\n! no model provider key\n" {
 		t.Errorf("output = %q", got)
+	}
+	if strings.Join(env.launchWarnings, "|") != "no model provider key" {
+		t.Errorf("the closing block would repeat %q", env.launchWarnings)
+	}
+}
+
+// In the view a warning is counted, not drawn as the note line, and its
+// text waits for the view to close.
+//
+// @decision(DL-245)
+func TestLaunchReporterCountsWarningsInTheView(t *testing.T) {
+	var out strings.Builder
+	env := &Env{Err: &out, Environ: config.MapEnv{Vars: map[string]string{}}}
+	v := newLaunchView(&strings.Builder{}, true, nil)
+	env.activeView = v
+	r := &launchReporter{env: env, steps: v}
+	r.Note(server.NoteEvent{Message: "the agent cannot reach a model", Level: server.NoteWarning})
+	r.Note(server.NoteEvent{Message: "a routine note"})
+	_, status := v.snapshot()
+	joined := stripStyle(strings.Join(status, "\n"))
+	if !strings.Contains(joined, "! 1 warning") || !strings.Contains(joined, "a routine note") || strings.Contains(joined, "cannot reach") {
+		t.Errorf("status block = %q", joined)
+	}
+	if out.Len() != 0 {
+		t.Errorf("printed under the view: %q", out.String())
+	}
+	env.activeView = nil
+	env.flushWarnings()
+	if !strings.Contains(out.String(), "! the agent cannot reach a model") {
+		t.Errorf("held warnings = %q", out.String())
 	}
 }
 

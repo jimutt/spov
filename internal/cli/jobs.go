@@ -340,7 +340,7 @@ func jobRequest(ctx context.Context, env *Env, opts createOptions) (server.JobRe
 			return server.JobRequest{}, nil, fmt.Errorf("a sync job starts from the checkout it is created in: %w", err)
 		}
 		if ref.Platform == "" {
-			env.deferWarning(bundleOnlyNote(checkout))
+			env.launchWarning(bundleOnlyNote(checkout))
 		}
 		refs, seed = []server.RepoRef{ref}, req
 	} else {
@@ -357,7 +357,7 @@ func jobRequest(ctx context.Context, env *Env, opts createOptions) (server.JobRe
 	// @decision(DL-044) @decision(DL-002)
 	identity := env.gitIdentity(ctx, cfg, git.Identity{})
 	if warning := identityWarning(identity); warning != "" {
-		env.deferWarning(warning)
+		env.launchWarning(warning)
 	}
 	sb := cfg.Sandbox
 	return server.JobRequest{

@@ -16,11 +16,26 @@ type StepEvent struct {
 	At    time.Time `json:"at"`
 }
 
-// NoteEvent is a line outside the step sequence, such as a warning.
+// NoteEvent is a line outside the step sequence. A warning says
+// something in the session will not work as the person expects; absent
+// is information.
+//
+// @decision(DL-245)
 type NoteEvent struct {
 	Message string    `json:"message"`
+	Level   string    `json:"level,omitempty" enum:"warning,info" doc:"warning when something in the session will not work as expected; absent or info otherwise"`
 	At      time.Time `json:"at"`
 }
+
+// The launch log tells the launcher's warnings apart.
+//
+// @decision(DL-245)
+var _ session.Warner = (*launchLog)(nil)
+
+// NoteWarning is NoteEvent.Level for a warning.
+//
+// @decision(DL-245)
+const NoteWarning = "warning"
 
 // ReadyEvent ends a successful launch stream.
 //
@@ -116,6 +131,14 @@ func (l *launchLog) Done(step session.Step) {
 
 func (l *launchLog) Note(msg string) {
 	l.append(NoteEvent{Message: msg, At: l.now()}, false)
+}
+
+// Warning is a note that something in the session will not work as the
+// person expects.
+//
+// @decision(DL-245)
+func (l *launchLog) Warning(msg string) {
+	l.append(NoteEvent{Message: msg, Level: NoteWarning, At: l.now()}, false)
 }
 
 // fail marks the running step failed, then ends the stream.

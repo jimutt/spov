@@ -1843,6 +1843,11 @@ export interface components {
         NoteEvent: {
             /** Format: date-time */
             at: string;
+            /**
+             * @description warning when something in the session will not work as expected; absent or info otherwise
+             * @enum {string}
+             */
+            level?: "warning" | "info";
             message: string;
         };
         OpenCodeAttemptView: {

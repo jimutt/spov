@@ -650,9 +650,11 @@ func TestSummaryPrintsAfterTheTUI(t *testing.T) {
 	if strings.Join(order, " ") != "locate locate tui" {
 		t.Errorf("order = %v, want the binary located before the launch and the handover", order)
 	}
-	// The summary is still produced, just later.
-	if !strings.Contains(stderr, "is ready") {
-		t.Errorf("no session summary:\n%s", stderr)
+	// The closing block comes after the TUI.
+	//
+	// @decision(DL-242)
+	if !strings.Contains(stderr, "✓ Stopped.") {
+		t.Errorf("no closing block:\n%s", stderr)
 	}
 }
 

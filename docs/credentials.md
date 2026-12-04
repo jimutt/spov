@@ -106,7 +106,7 @@ Locally, exported environment variables work automatically — or store keys so 
 spov credentials add ANTHROPIC_API_KEY
 ```
 
-Exported keys override stored ones. A local server reads its keys at startup, so keys added while it is running take effect after it restarts (it exits automatically after 1 minute idle, or you can stop the `spov serve --local` process). Hosted servers read your stored keys on every launch.
+Exported keys override stored ones. A local server reads its keys at startup, so keys added while it is running take effect after it restarts (it exits automatically a minute after your last session has stopped, or you can stop the `spov serve --local` process). Hosted servers read your stored keys on every launch.
 
 ### OpenCode Go and Zen
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
+	"github.com/jimutt/spov/internal/store"
 )
 
 // newAttachCmd reconnects to a session, waiting first for one that is
@@ -53,6 +54,9 @@ func newAttachCmd(env *Env) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("web", "no-tui")
 	// @decision(DL-025)
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "fail at once if the session cannot be joined yet")
+	// @decision(DL-248)
+	cmd.Flags().BoolVar(&env.NoLaunchView, "plain", false,
+		"report progress as plain lines instead of the full-screen launch view")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "give up waiting after this long (default: no limit)")
 	cmd.MarkFlagsMutuallyExclusive("no-wait", "timeout")
 	// @decision(DL-027)
@@ -122,6 +126,27 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 			return err
 		}
 	}
+	// An interactive session still starting is followed in the launch
+	// view; a Ctrl-C ends only the following.
+	//
+	// @decision(DL-248)
+	if view.State == store.StateStarting && view.Job == nil && !opts.NoWait {
+		if lv := env.launchView(); lv != nil {
+			lv.Open()
+			defer lv.Close()
+			defer func() { env.activeView = nil }()
+			env.activeView = lv
+		}
+		joined, ferr := env.followLaunch(ctx, c, view.ID, viewName(view), false)
+		closeView(env)
+		if ferr != nil {
+			return ferr
+		}
+		view = joined
+		// @decision(DL-245)
+		env.pauseForWarnings(ctx)
+	}
+
 	// Waited on until it can be joined, or refused, before connecting: a
 	// stopped session fails much more clearly here than as a 409 from
 	// the connect endpoint.
@@ -146,17 +171,10 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 
 	printAttachedSummary(env, sess)
 
+	// @decision(DL-242)
+	finish := finishOptions{attach: true, sync: opts.Sync}
 	if opts.NoTUI {
-		if opts.Sync {
-			if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-				printReachHintMode(env, ref, opts.Sync)
-				detach(env, sess)
-				return err
-			}
-		}
-		printReachHintMode(env, ref, opts.Sync)
-		detach(env, sess)
-		return nil
+		return env.finishSession(ctx, c, cfg, sess, finish)
 	}
 
 	// @decision(DL-025)
@@ -172,20 +190,8 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 			detach(env, sess)
 			return err
 		}
-		// @decision(DL-217)
-		if sayStoppedUnderTUI(ctx, env, sess) {
-			return nil
-		}
-		if opts.Sync {
-			if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-				printReachHintMode(env, ref, opts.Sync)
-				detach(env, sess)
-				return err
-			}
-		}
-		printReachHintMode(env, ref, opts.Sync)
-		detach(env, sess)
-		return nil
+		finish.web = true
+		return env.finishSession(ctx, c, cfg, sess, finish)
 	}
 
 	// A failure here is a local one, so say how to get back in rather
@@ -195,23 +201,8 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 		detach(env, sess)
 		return err
 	}
-	// @decision(DL-217)
-	if sayStoppedUnderTUI(ctx, env, sess) {
-		return nil
-	}
-
-	// @decision(DL-027)
-	if opts.Sync {
-		if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-			printReachHintMode(env, ref, opts.Sync)
-			detach(env, sess)
-			return err
-		}
-	}
-
-	printReachHintMode(env, ref, opts.Sync)
-	detach(env, sess)
-	return nil
+	// @decision(DL-242) @decision(DL-027)
+	return env.finishSession(ctx, c, cfg, sess, finish)
 }
 
 // printReachHintMode says how to reach or stop a sandbox attach is

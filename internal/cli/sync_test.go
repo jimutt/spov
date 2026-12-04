@@ -127,7 +127,7 @@ func TestFlySyncSeedsAndSyncsBackBeforeTerminating(t *testing.T) {
 	if f.provider.Running() != 0 {
 		t.Errorf("expected sandbox to be terminated after successful sync, running=%d", f.provider.Running())
 	}
-	if !strings.Contains(stderr, "Synced to main (1 commit, 1 uncommitted file).") {
+	if !strings.Contains(stderr, "↓ Synced to main: 1 commit, 1 uncommitted file") || !strings.Contains(stderr, "✓ Stopped.") {
 		t.Errorf("stderr did not report sync summary:\n%s", stderr)
 	}
 	gotHead := strings.TrimSpace(runCLIGit(t, f.wd, "rev-parse", "HEAD"))
@@ -273,7 +273,8 @@ func TestFlySyncFailureLeavesSandboxRunning(t *testing.T) {
 		t.Fatalf("sandbox was terminated despite sync failure (running=%d)", f.provider.Running())
 	}
 	for _, want := range []string{
-		"The sandbox was NOT terminated",
+		"✗ Could not sync",
+		"still running, so nothing is lost",
 		"spov stop keep-alive --sync",
 		"spov stop keep-alive",
 	} {
@@ -381,7 +382,7 @@ repos:
 		if err == nil {
 			t.Fatal("expected stopped session error")
 		}
-		if strings.Contains(stderr, "The sandbox was NOT terminated") {
+		if strings.Contains(stderr, "nothing is lost") {
 			t.Errorf("unexpected keep-alive hint on stopped session:\n%s", stderr)
 		}
 	})

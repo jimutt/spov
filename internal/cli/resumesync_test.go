@@ -105,7 +105,7 @@ func TestResumingASyncedSessionSyncsItBackOnExit(t *testing.T) {
 	if r.state("work") != store.StateStopped {
 		t.Errorf("the session is %s, want stopped after the sync", r.state("work"))
 	}
-	if !strings.Contains(stderr, "Synced to main (1 commit, 1 uncommitted file).") {
+	if !strings.Contains(stderr, "↓ Synced to main: 1 commit, 1 uncommitted file") {
 		t.Errorf("stderr did not report the sync:\n%s", stderr)
 	}
 	if got := r.head(); got != r.sandboxHead {
@@ -136,10 +136,10 @@ func TestResumingASyncedSessionElsewhereKeepsItRunning(t *testing.T) {
 	}
 	for _, want := range []string{
 		"leaving the TUI will keep the session running",
-		"The sandbox is still running.",
+		"● Still running",
 		"spov attach work --sync",
 		"spov stop work --sync",
-		"discard: spov stop work",
+		"discard its changes and stop",
 	} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr missing %q:\n%s", want, stderr)
@@ -217,7 +217,7 @@ func TestAFailedSyncOnResumeLeavesTheSessionRunning(t *testing.T) {
 	if r.state("work") != store.StateRunning {
 		t.Errorf("the session is %s, want running", r.state("work"))
 	}
-	for _, want := range []string{"The sandbox was NOT terminated", "spov stop work --sync", "spov attach work --sync", "spov stop work"} {
+	for _, want := range []string{"✗ Could not sync alice/spov back", "still running, so nothing is lost", "spov stop work --sync", "spov attach work --sync", "spov stop work"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr missing %q:\n%s", want, stderr)
 		}

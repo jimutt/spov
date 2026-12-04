@@ -285,12 +285,13 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		env.activeView = view
 	}
 
+	// @decision(DL-245)
 	if syncNote != "" {
-		env.deferWarning(syncNote)
+		env.launchWarning(syncNote)
 	}
 	identity := env.gitIdentity(ctx, cfg, opts.Identity)
 	if warning := identityWarning(identity); warning != "" {
-		env.deferWarning(warning)
+		env.launchWarning(warning)
 	}
 
 	req := sessionRequest(cfg, opts, name, refs, identity)
@@ -356,23 +357,8 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 			detach(env, sess)
 			return err
 		}
-		// @decision(DL-217)
-		if sayStoppedUnderTUI(ctx, env, sess) {
-			return nil
-		}
-		if opts.Keep {
-			printAttachHintMode(env, name, syncMode)
-			detach(env, sess)
-			return nil
-		}
-		if syncMode {
-			if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-				printSyncFailureHint(env, name)
-				detach(env, sess)
-				return err
-			}
-		}
-		return terminateSession(ctx, env, c, sess)
+		// @decision(DL-242)
+		return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode, web: true})
 	}
 
 	// Prepared while the view is still up: finding the client and
@@ -403,6 +389,8 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// A Ctrl-C that came after the checks but before OpenCode started.
 	//
 	// @decision(DL-239)
+	// @decision(DL-245)
+	env.pauseForWarnings(ctx)
 	if ctx.Err() != nil {
 		detach(env, sess)
 		return abandonLaunch(ctx, env, c, sess.View)
@@ -417,34 +405,11 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		detach(env, sess)
 		return err
 	}
-	// @decision(DL-217)
-	if sayStoppedUnderTUI(ctx, env, sess) {
-		return nil
-	}
 
-	// Printed after the TUI exits rather than before it starts: this is
-	// when the attach and down commands are useful, and printing them
-	// beforehand is what put a bare terminal between the two screens.
+	// After the TUI exits: what ran, what came back, what is kept.
 	//
-	// @decision(DL-024)
-	printSessionSummary(env, sess)
-
-	if opts.Keep {
-		printAttachHintMode(env, name, syncMode)
-		detach(env, sess)
-		return nil
-	}
-
-	// @decision(DL-027)
-	if syncMode {
-		if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-			printSyncFailureHint(env, name)
-			detach(env, sess)
-			return err
-		}
-	}
-
-	return terminateSession(ctx, env, c, sess)
+	// @decision(DL-242) @decision(DL-027)
+	return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode})
 }
 
 // pluginsFor is the launch's plugin list: the --plugin flags when any
@@ -558,8 +523,11 @@ func prepareTUI(ctx context.Context, env *Env, cfg config.Config, sess *liveSess
 		if gerr := clientGate(err, opts); gerr != nil {
 			return "", gerr
 		}
-		env.deferWarning(fmt.Sprintf("spov: %v (continuing because --allow-version-mismatch was given)", err))
-	} else if note := driftNote(client, expected, source); note != "" {
+		env.launchWarning(fmt.Sprintf("%v (continuing because --allow-version-mismatch was given)", err))
+	} else if note := driftNote(client, expected, source); note != "" && client.Drift == opencode.MinorDrift {
+		// @decision(DL-245)
+		env.launchWarning(note)
+	} else if note != "" {
 		env.deferWarning(note)
 	}
 
@@ -657,7 +625,7 @@ func checkServerVersion(env *Env, expected, source string, sess *liveSession, al
 	if !allowMismatch {
 		return fmt.Errorf("%w\nre-run with --allow-version-mismatch to continue anyway", err)
 	}
-	env.deferWarning(fmt.Sprintf("spov: %v (continuing because --allow-version-mismatch was given)", err))
+	env.launchWarning(fmt.Sprintf("%v (continuing because --allow-version-mismatch was given)", err))
 	return nil
 }
 
@@ -844,7 +812,7 @@ func (e *Env) gitIdentity(ctx context.Context, cfg config.Config, flags git.Iden
 	// an includeIf.gitdir rule applies.
 	detected, err := local(ctx, e.Workdir)
 	if err != nil {
-		e.deferWarning(fmt.Sprintf("spov: warning: could not read your git identity: %v", err))
+		e.launchWarning(fmt.Sprintf("could not read your git identity: %v", err))
 	}
 	return git.ResolveIdentity(explicit, func() git.Identity { return detected })
 }
