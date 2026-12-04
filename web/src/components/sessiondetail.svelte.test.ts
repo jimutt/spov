@@ -1528,6 +1528,39 @@ describe("a resumed session whose sandbox is starting", () => {
     expect(divider?.querySelector("button")?.textContent).toContain("Resumed");
     expect(page.control("session-divider-text")?.textContent).toContain("the workspace is as it was when it stopped");
     expect(divider?.querySelector(".border-rust")).toBeNull();
+    expect(page.target.querySelectorAll('[data-testid="time-divider"]')).toHaveLength(0);
+    page.done();
+  });
+
+  it("draws only the resume divider after a gap, with no duplicate time divider", async () => {
+    stub.sessionState("running");
+    const page = await open();
+    stub.say({
+      name: "spov.session.idle.stopped",
+      source: "spov",
+      text: "stopped after 30 minutes without activity",
+      at: "2026-09-16T00:00:00Z",
+      pos: 1,
+    });
+    stub.say({
+      name: "spov.session.resumed",
+      source: "spov",
+      text: "resumed from its snapshot: the workspace is as it was when it stopped (run 2)",
+      at: "2026-09-16T13:14:00Z",
+      pos: 2,
+    });
+    stub.say({
+      name: "session.inbox.enqueued",
+      source: "opencode",
+      role: "user",
+      message: "msg_1",
+      text: "hello again",
+      at: "2026-09-16T13:14:05Z",
+      pos: 3,
+    });
+    await settle();
+    expect(page.target.querySelectorAll('[data-testid="session-divider"]')).toHaveLength(1);
+    expect(page.target.querySelectorAll('[data-testid="time-divider"]')).toHaveLength(1);
     page.done();
   });
 });

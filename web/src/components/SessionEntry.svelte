@@ -17,7 +17,8 @@
   // @decision(DL-116) @decision(DL-147) @decision(DL-151)
   import { age, duration, kindName, lifetime, listState, live, repoLine, repoNames, sessionHeadline, speaker, when } from '../lib/format';
   import type { Session } from '../lib/format';
-  import { resumableLine } from '../lib/resume';
+  import { snapshotExpiring } from '../lib/resume';
+  import Icon from './Icon.svelte';
   import StateMark from './StateMark.svelte';
 
   let { session, now }: { session: Session; now: Date } = $props();
@@ -34,8 +35,8 @@
   const state = $derived(listState(session));
   const last = $derived(session.last_message);
   const said = $derived(last?.text?.trim() ?? '');
-  // @decision(DL-090)
-  const resumable = $derived(resumableLine(session.resume));
+  // @decision(DL-090) @decision(DL-233)
+  const expiring = $derived(snapshotExpiring(session.resume, now));
 
   const trackTone = $derived(!live(session) ? 'bg-rule-2' : life.warn ? 'bg-gold' : 'bg-olive');
 </script>
@@ -47,7 +48,12 @@
   <span class="pt-0.5 text-md max-md:col-start-1 max-md:row-start-2 max-md:pt-0" role="cell">
     <StateMark mark={state.mark} word={state.word} />
     {#if state.why}<span class="mt-0.5 ml-3.5 block text-sm text-soft max-md:mt-0 max-md:ml-0 max-md:inline max-md:before:content-['·_']">{state.why}</span>{/if}
-    {#if resumable}<span class="mt-0.5 ml-3.5 block text-sm text-faint max-md:hidden">{resumable}</span>{/if}
+    {#if expiring}<span
+        class="mt-0.5 ml-3.5 inline-flex items-center gap-1 text-sm font-medium text-gold-t max-md:mt-0 max-md:ml-2"
+        title={expiring.title}
+        data-testid="session-snapshot-expiring"
+        ><Icon name="clock" class="size-3 shrink-0" /><span>{expiring.label}</span><span class="sr-only"> until snapshot is discarded</span></span
+      >{/if}
   </span>
 
   <div class="min-w-0 max-md:contents" role="cell">

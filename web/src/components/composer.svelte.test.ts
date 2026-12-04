@@ -1355,6 +1355,28 @@ describe("attaching images", () => {
     v.done();
   });
 
+  it("opens an attached draft image whole on click, and closes on Escape and Back", async () => {
+    const sent = new SentImages();
+    const c = draw(undefined, { sandbox: "sb-1", sent });
+    await pick(c, [file("shot.png", png)]);
+    const openBtn = q(c, "composer-image-open") as HTMLButtonElement;
+    expect(openBtn).not.toBeNull();
+    openBtn.click();
+    flushSync();
+    const dialog = document.querySelector('[data-testid="attachment-dialog"]') as HTMLElement | null;
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toContain("shot.png");
+    expect(dialog!.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgoBAgM=");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    flushSync();
+    expect(document.querySelector('[data-testid="attachment-dialog"]')).toBeNull();
+    q(c, "composer-image-remove")!.click();
+    flushSync();
+    expect(c.target.querySelectorAll('[data-testid="composer-image"]')).toHaveLength(0);
+    c.done();
+  });
+
   it("offers no attaching on a box that would resume, or without a running sandbox", () => {
     const sent = new SentImages();
     const r = draw(undefined, { resume: { mode: "transcript" }, sandbox: "sb-1", sent });
