@@ -66,10 +66,7 @@ func TestASessionStoresOnlySoManyConversations(t *testing.T) {
 
 	// A later span of the same session is refused quietly: the note is
 	// in the log already.
-	close(f.sb.stream)
-	f.sb.mu.Lock()
-	f.sb.stream = make(chan string, 64)
-	f.sb.mu.Unlock()
+	f.sb.breakStream()
 	waitFor(t, "the redial", func() bool { _, d, _, _ := f.sb.counts(); return d >= 2 })
 	f.sb.send(freshFrame(9))
 	f.sb.send(strings.Replace(freshFrame(2), `"seq":1`, `"seq":2`, 1))
