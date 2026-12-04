@@ -141,3 +141,23 @@ export async function switchTo(model: string, post: PostSwitch): Promise<void> {
   const r = await post(model);
   if (!r.response.ok) throw new ApiError(r.response.status, r.error as Problem | undefined);
 }
+
+/** Upward-opening model picker height bounds (px). @decision(DL-231) */
+export const UpwardMaxHeight = 360;
+export const UpwardMinHeight = 88;
+export const UpwardGap = 12;
+
+/**
+ * upwardMaxHeight computes the maximum height (px) for an upward-opening
+ * model picker so it stays inside the visible viewport above its trigger —
+ * including when a phone's on-screen keyboard shrinks or offsets the visual
+ * viewport. Returns undefined when the trigger has no layout geometry (jsdom).
+ *
+ * @decision(DL-231)
+ */
+export function upwardMaxHeight(triggerTop: number, triggerHeight: number, viewportOffsetTop = 0): number | undefined {
+  if (triggerTop <= 0 && triggerHeight === 0) return undefined;
+  const topEdge = Math.max(0, viewportOffsetTop);
+  const available = Math.floor(triggerTop - topEdge - UpwardGap);
+  return Math.min(UpwardMaxHeight, Math.max(UpwardMinHeight, available));
+}

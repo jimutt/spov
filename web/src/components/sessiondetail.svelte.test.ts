@@ -1923,3 +1923,13 @@ describe("images on the session page", () => {
     page.done();
   });
 });
+
+// @decision(DL-106) @decision(DL-231)
+describe("the mobile dock stacking", () => {
+  it("sits above Jump to latest so composer popovers paint over it", async () => {
+    const page = await open();
+    const dock = page.target.querySelector('[data-testid="dock"]') as HTMLElement;
+    expect(dock.className).toContain("max-lg:z-[15]");
+    page.done();
+  });
+});

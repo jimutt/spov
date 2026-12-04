@@ -1572,10 +1572,13 @@
 
       <!-- Below `lg` the composer is docked to the foot of the screen, as in
            any chat, and rides above the keyboard. Its height is published
-           as --dock-h for "Jump to latest". @decision(DL-106) @decision(DL-229) -->
+           as --dock-h for "Jump to latest", and its z-index sits above
+           "Jump to latest" (z-10) so upward-opening popovers (model picker,
+           attach menu) paint over it while staying below the header menu
+           (z-20) and full-screen sheets (z-30). @decision(DL-106) @decision(DL-229) @decision(DL-231) -->
       <div
         class={!viewing && (interactiveComposer || resumeComposer)
-          ? 'max-lg:mt-auto max-lg:sticky max-lg:bottom-0 max-lg:z-10 max-lg:-mx-[var(--page-pad-x)] max-lg:border-t max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pt-2 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
+          ? 'max-lg:mt-auto max-lg:sticky max-lg:bottom-0 max-lg:z-[15] max-lg:-mx-[var(--page-pad-x)] max-lg:border-t max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pt-2 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
           : ''}
         bind:this={dock}
         data-testid="dock"
