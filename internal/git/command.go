@@ -61,5 +61,21 @@ func command(ctx context.Context, dir string, env []string, keepHooksPath bool, 
 		return strings.HasPrefix(kv, "GIT_EXTERNAL_DIFF=") || strings.HasPrefix(kv, "GIT_PAGER=")
 	})
 	cmd.Env = append(env, "GIT_PAGER=cat", "GIT_TERMINAL_PROMPT=0")
+	// @decision(DL-239)
+	if landing, _ := ctx.Value(landingKey{}).(bool); landing {
+		ownGroup(cmd)
+	}
 	return cmd
+}
+
+// landingKey marks a context whose git processes write a landing.
+type landingKey struct{}
+
+// whileLanding marks ctx so every git process it runs is in a process
+// group of its own, out of reach of the terminal's hangup and
+// interrupt, which spov holds until the landing is written.
+//
+// @decision(DL-239)
+func whileLanding(ctx context.Context) context.Context {
+	return context.WithValue(ctx, landingKey{}, true)
 }

@@ -598,6 +598,8 @@ func isAncestor(ctx context.Context, dir, ancestor, descendant string) bool {
 //
 // @decision(DL-178)
 func ApplySync(ctx context.Context, root, sessionName, startBranch string, state SpooledSync) (SyncResult, error) {
+	// @decision(DL-239)
+	ctx = whileLanding(ctx)
 	if !ValidCommitSHA(state.HeadCommit) {
 		return SyncResult{}, fmt.Errorf("git: invalid sandbox HEAD commit %q", state.HeadCommit)
 	}
