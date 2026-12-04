@@ -7,7 +7,7 @@
   // @decision(DL-061)
   import { tick } from 'svelte';
   import { suppressImplicitSubmit, type ModelGroup } from '../lib/jobform';
-  import { customProblem, customRef, filterGroups, pickNote } from '../lib/modelpick';
+  import { customProblem, customRef, filterGroups, pickNote, upwardMaxHeight } from '../lib/modelpick';
   import Icon from './Icon.svelte';
   import { fieldBase, secondary, textButton } from './ui';
 
@@ -51,6 +51,10 @@
   let root = $state<HTMLElement | null>(null);
   let trigger = $state<HTMLButtonElement | null>(null);
   let search = $state<HTMLInputElement | null>(null);
+  // Available vertical room above the trigger for an upward-opening list,
+  // re-measured on viewport resize/scroll (e.g. a phone's keyboard opening)
+  // so the list and its search input stay on screen. @decision(DL-231)
+  let maxHeight = $state<number | undefined>(undefined);
 
   const shown = $derived(filterGroups(groups, query));
   const problem = $derived(customFor ? customProblem(customFor, customID) : '');
@@ -63,7 +67,7 @@
       query = '';
       customFor = '';
       await tick();
-      search?.focus();
+      search?.focus({ preventScroll: placement === 'up' });
     }
   }
 
@@ -100,6 +104,35 @@
     return () => window.removeEventListener('pointerdown', away);
   });
 
+  // Cap an upward-opening list to the visible space above its trigger, and
+  // re-measure as the viewport resizes or scrolls (e.g. mobile keyboard).
+  // @decision(DL-231)
+  $effect(() => {
+    if (!open || placement !== 'up') {
+      maxHeight = undefined;
+      return;
+    }
+    const update = () => {
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      maxHeight = upwardMaxHeight(rect.top, rect.height, window.visualViewport?.offsetTop ?? 0);
+    };
+    update();
+    const frame = requestAnimationFrame(update);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, { passive: true });
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update);
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+    };
+  });
+
   const option =
     'flex w-full cursor-pointer items-baseline gap-2 border-0 bg-transparent px-2.5 py-1.5 text-left font-mono text-md text-ink hover:bg-sunk disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent';
 </script>
@@ -125,19 +158,25 @@
     <p class="m-0 mt-1.5 text-sm {note.refused ? 'text-rust' : 'text-gold-t'}" data-testid="model-picker-custom">{note.text}</p>
   {/if}
   {#if open}
-    <!-- @decision(DL-231) -->
+    <!-- Upward placement renders the search input at the bottom (closest to
+         the trigger and mobile keyboard) via flex-col-reverse while keeping
+         DOM/Tab order unchanged, and bounds height to the visible space above
+         the trigger. @decision(DL-231) -->
     <div
       data-testid="model-picker-list"
       data-placement={placement}
-      class="absolute left-0 z-20 w-full sm:min-w-[22rem] overflow-hidden rounded-ctl border border-rule-2 bg-paper shadow-md {placement ===
+      style:max-height={maxHeight !== undefined ? `${maxHeight}px` : undefined}
+      class="absolute left-0 z-20 flex w-full sm:min-w-[22rem] overflow-hidden rounded-ctl border border-rule-2 bg-paper shadow-md {placement ===
       'up'
-        ? 'bottom-full mb-1'
-        : 'mt-1'}"
+        ? 'bottom-full mb-1 max-h-[min(22.5rem,calc(100dvh-6rem))] flex-col-reverse'
+        : 'mt-1 flex-col'}"
     >
       <input
         bind:this={search}
         bind:value={query}
-        class="block w-full border-0 border-b border-rule bg-raised px-2.5 py-2 text-md text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive"
+        class="block w-full shrink-0 border-0 {placement === 'up'
+          ? 'border-t'
+          : 'border-b'} border-rule bg-raised px-2.5 py-2 text-md text-ink placeholder:text-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive"
         placeholder="Search models"
         aria-label="Search models"
         autocomplete="off"
@@ -145,7 +184,11 @@
         onkeydown={suppressImplicitSubmit}
         data-testid="model-picker-search"
       />
-      <div class="max-h-80 overflow-y-auto py-1" role="listbox" aria-label="Models">
+      <div
+        class="{placement === 'up' ? 'min-h-0 flex-[0_1_auto]' : 'max-h-80'} overflow-y-auto overscroll-contain py-1"
+        role="listbox"
+        aria-label="Models"
+      >
         {#if !query && showDefault}
           <button type="button" role="option" aria-selected={value === ''} class="{option} font-sans" onclick={() => choose('')}
             >{defaultLabel}</button

@@ -2,7 +2,20 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "./api/client";
 import type { ModelGroup } from "./jobform";
 import { canLaunchOn } from "./jobform";
-import { CustomNote, currentModel, customProblem, customRef, filterGroups, isListed, pickNote, switchTo } from "./modelpick";
+import {
+  CustomNote,
+  UpwardGap,
+  UpwardMaxHeight,
+  UpwardMinHeight,
+  currentModel,
+  customProblem,
+  customRef,
+  filterGroups,
+  isListed,
+  pickNote,
+  switchTo,
+  upwardMaxHeight,
+} from "./modelpick";
 import type { Activity } from "./timeline";
 
 const groups: ModelGroup[] = [
@@ -87,5 +100,24 @@ describe("the session's model", () => {
     await expect(switchTo("a/b", async () => ({ response: { ok: false, status: 422 }, error: { status: 422 } }))).rejects.toBeInstanceOf(
       ApiError,
     );
+  });
+});
+
+// @decision(DL-231)
+describe("upward model picker height", () => {
+  it("returns undefined without layout geometry", () => {
+    expect(upwardMaxHeight(0, 0)).toBeUndefined();
+    expect(upwardMaxHeight(-10, 0)).toBeUndefined();
+  });
+
+  it("bounds to the visible space above the trigger, including visualViewport offset", () => {
+    // Portrait phone with keyboard open: trigger sits 260 px from top.
+    expect(upwardMaxHeight(260, 38, 0)).toBe(260 - UpwardGap);
+    // iOS Safari visual viewport scrolled down 400 px inside layout viewport.
+    expect(upwardMaxHeight(630, 38, 400)).toBe(630 - 400 - UpwardGap);
+    // Tall screen caps at UpwardMaxHeight.
+    expect(upwardMaxHeight(700, 38, 0)).toBe(UpwardMaxHeight);
+    // Very cramped screen keeps at least UpwardMinHeight.
+    expect(upwardMaxHeight(60, 38, 0)).toBe(UpwardMinHeight);
   });
 });

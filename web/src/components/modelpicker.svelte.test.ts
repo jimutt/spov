@@ -116,13 +116,49 @@ describe("the model picker", () => {
     (target.querySelector('[data-testid="model-picker-value"]') as HTMLButtonElement).click();
     flushSync();
     const list = target.querySelector('[data-testid="model-picker-list"]') as HTMLElement;
+    const search = target.querySelector('[data-testid="model-picker-search"]') as HTMLElement;
     expect(list.dataset.placement).toBe("up");
     expect(list.className).toContain("bottom-full");
+    expect(list.className).toContain("flex-col-reverse");
     expect(list.className).toContain("left-0");
     expect(list.className).toContain("sm:min-w-[22rem]");
     expect(list.className).not.toContain(" min-w-[22rem]");
+    expect(search.className).toContain("border-t");
     expect(list.textContent).toContain("Loading…");
     expect(list.textContent).not.toContain("No model matches.");
+    unmount(app);
+    target.remove();
+  });
+
+  // @decision(DL-231)
+  it("caps upward dropdown height to available space above the trigger and updates on resize", () => {
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(ModelPicker, {
+      target,
+      props: {
+        id: "up-resize",
+        groups,
+        defaultLabel: "Default",
+        placement: "up",
+      },
+    });
+    flushSync();
+    const trigger = target.querySelector('[data-testid="model-picker-value"]') as HTMLButtonElement;
+    let top = 700;
+    trigger.getBoundingClientRect = () =>
+      ({ top, bottom: top + 38, left: 0, right: 300, width: 300, height: 38, x: 0, y: top, toJSON: () => {} }) as DOMRect;
+    trigger.click();
+    flushSync();
+    const list = target.querySelector('[data-testid="model-picker-list"]') as HTMLElement;
+    expect(list.style.maxHeight).toBe("360px");
+
+    // Keyboard opens, pushing the trigger up so only 240 px remain above it.
+    top = 240;
+    window.dispatchEvent(new Event("resize"));
+    flushSync();
+    expect(list.style.maxHeight).toBe("228px");
+
     unmount(app);
     target.remove();
   });
