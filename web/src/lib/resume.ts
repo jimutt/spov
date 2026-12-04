@@ -49,15 +49,41 @@ export function resumeQuestion(r: ResumeView, locale?: string): string {
 }
 
 /**
- * resumableLine is the listing's quiet note for a stopped session with a
- * snapshot, and empty for anything else.
- *
- * @decision(DL-090)
+ * SnapshotWarnWithin is how close to discard a stopped session's
+ * snapshot must be before the session list draws an expiry indicator.
  */
-export function resumableLine(r: ResumeView | undefined | null, locale?: string): string {
-  if (!r || r.mode !== "snapshot") return "";
-  const day = untilDay(r.until ?? undefined, locale);
-  return day ? `Resumable until ${day}` : "Resumable";
+export const SnapshotWarnWithin = 24 * 60 * 60 * 1000;
+
+/** What the session listing draws when a snapshot will soon be discarded. */
+export interface SnapshotExpiring {
+  /** Short time remaining, e.g. "5h left" or "45m left". */
+  label: string;
+  /** Full description for hover and assistive text. */
+  title: string;
+}
+
+/**
+ * snapshotExpiring returns an indicator's time remaining when a stopped
+ * session's snapshot will be discarded within SnapshotWarnWithin, and
+ * null otherwise.
+ *
+ * @decision(DL-090) @decision(DL-233)
+ */
+export function snapshotExpiring(r: ResumeView | undefined | null, now: Date): SnapshotExpiring | null {
+  if (!r || r.mode !== "snapshot" || !r.until) return null;
+  const until = Date.parse(r.until);
+  if (Number.isNaN(until)) return null;
+  const left = until - now.getTime();
+  if (left <= 0 || left > SnapshotWarnWithin) return null;
+  const mins = Math.max(1, Math.ceil(left / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const label = mins < 60 ? `${mins}m left` : `${h}h left`;
+  const full = h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`;
+  return {
+    label,
+    title: `Snapshot discarded in ${full}`,
+  };
 }
 
 /** What `resumed` needs of the API client, so a test can supply it. */

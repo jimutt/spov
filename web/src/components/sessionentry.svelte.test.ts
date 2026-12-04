@@ -90,4 +90,26 @@ describe("a session list row", () => {
     expect(link.textContent!.trim()).toBe("job-01m7nwex");
     expect(meta).toBe("Interactive");
   });
+
+  it("shows a snapshot expiry indicator only when it will soon be discarded", () => {
+    draw({
+      ...base,
+      state: "stopped",
+      repos: [],
+      resume: { mode: "snapshot", until: "2026-11-23T10:05:00Z" },
+    } as Session);
+    expect(document.querySelector('[data-testid="session-snapshot-expiring"]')).toBeNull();
+
+    draw({
+      ...base,
+      state: "stopped",
+      repos: [],
+      resume: { mode: "snapshot", until: "2026-11-18T15:35:00Z" },
+    } as Session);
+    const note = document.querySelector('[data-testid="session-snapshot-expiring"]') as HTMLElement;
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain("5h left");
+    expect(note.getAttribute("title")).toBe("Snapshot discarded in 5h 30m");
+    expect(note.querySelector("svg")).not.toBeNull();
+  });
 });

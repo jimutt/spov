@@ -25,6 +25,7 @@ import {
   DetailLimit,
   openingAsk,
   dividerLabel,
+  dividerTimes,
   ResumedFromTranscript,
   stopNote,
   type Activity,
@@ -1202,6 +1203,25 @@ describe('time dividers', () => {
   test('draws none next to an undated block', () => {
     const got = timeDividers([msg('a', ''), msg('b', '2026-09-01T12:00:00'), msg('c', '2026-09-01T13:00:00')], now);
     expect([...got.keys()]).toEqual(['c']);
+  });
+
+  test('skips a session divider and advances the clock from it', () => {
+    const div = (key: string, iso: string): Block => ({
+      kind: 'divider',
+      key,
+      entry: { kind: 'event', key, at: iso ? Date.parse(iso) : 0, seq: 1, name: 'spov.session.resumed', text: 'resumed', seam: true },
+    });
+    const blocks = [
+      msg('a', '2026-09-01T00:00:00'),
+      div('r', '2026-09-01T13:14:00'),
+      msg('b', '2026-09-01T13:14:10'),
+      msg('c', '2026-09-01T13:45:00'),
+    ];
+    expect([...timeDividers(blocks, now).keys()]).toEqual(['a', 'c']);
+    expect(dividerTimes(blocks, now).get('r')).toMatch(/^13:14$/);
+    const crossDay = [msg('a', '2026-08-31T23:00:00'), div('r', '2026-09-01T13:14:00')];
+    expect([...timeDividers(crossDay, now).keys()]).toEqual(['a']);
+    expect(dividerTimes(crossDay, now).get('r')).toMatch(/,/);
   });
 });
 

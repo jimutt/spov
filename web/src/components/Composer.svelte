@@ -52,6 +52,7 @@
   import { Committed } from '../lib/jobform';
   import { type ResumeView, resumed } from '../lib/resume';
   import Icon from './Icon.svelte';
+  import ImageDialog from './ImageDialog.svelte';
   import InfoToggle from './InfoToggle.svelte';
   import { modelChip, type ModelVariants } from '../lib/reasoning';
   import ModelSwitch from './ModelSwitch.svelte';
@@ -311,6 +312,14 @@
   // not. @decision(DL-207)
   let images = $state<DraftImage[]>([]);
   let attachNote = $state('');
+  let previewIndex = $state<number | null>(null);
+  let previewOpener = $state<HTMLElement | null>(null);
+
+  function openPreview(event: MouseEvent, i: number) {
+    event.stopPropagation();
+    previewOpener = event.currentTarget as HTMLElement;
+    previewIndex = i;
+  }
   // Only a box that may attach holds them: a session that stopped
   // running neither draws nor sends what was attached before.
   const drafted = $derived(attachable ? images : []);
@@ -552,6 +561,8 @@
   function unattach(key: string) {
     images = images.filter((img) => img.key !== key);
     attachNote = '';
+    previewIndex = null;
+    previewOpener = null;
   }
 
   // A pasted image is attached rather than pasted as text; text pastes
@@ -701,6 +712,8 @@
         : onEcho;
     images = [];
     attachNote = '';
+    previewIndex = null;
+    previewOpener = null;
     // Cleared at once, as a chat app does, and the box is never
     // disabled, so it keeps its focus and a phone keeps its keyboard up.
     // The words are in the transcript as the echo meanwhile.
@@ -931,14 +944,23 @@
         : 'border-rule-2'}"
     >
       {#if drafted.length > 0}
-        <!-- @decision(DL-207) -->
+        <!-- @decision(DL-207) @decision(DL-233) -->
         <div class="col-span-2 flex flex-wrap gap-2 px-2 pt-2" style="grid-row: 1" data-testid="composer-images">
-          {#each drafted as img (img.key)}
+          {#each drafted as img, i (img.key)}
             <span class="relative block" data-testid="composer-image">
-              <img src={img.url} alt={img.name} class="block size-12 rounded-lg border border-rule-2 object-cover" />
               <button
                 type="button"
-                class="absolute -top-1.5 -right-1.5 grid size-5 cursor-pointer place-items-center rounded-full border border-rule-2 bg-raised p-0 text-soft after:absolute after:-inset-3 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive"
+                class="block cursor-zoom-in overflow-hidden rounded-lg border border-rule-2 bg-sunk p-0 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
+                aria-label="Open {img.name || 'image'}"
+                data-testid="composer-image-open"
+                onmousedown={keepFocus}
+                onclick={(e) => openPreview(e, i)}
+              >
+                <img src={img.url} alt={img.name} class="block size-12 object-cover" />
+              </button>
+              <button
+                type="button"
+                class="absolute -top-1.5 -right-1.5 z-10 grid size-5 cursor-pointer place-items-center rounded-full border border-rule-2 bg-raised p-0 text-soft after:absolute after:-top-3.5 after:-right-3.5 after:-bottom-1 after:-left-1 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive"
                 aria-label="Remove {img.name}, {sizeLabel(img.size)}"
                 data-testid="composer-image-remove"
                 onmousedown={keepFocus}
@@ -1099,5 +1121,7 @@
          @decision(DL-059) @decision(DL-052) @decision(DL-221) -->
     <p class="m-0 text-md text-soft" data-testid="composer-refusal">{allowed.why}</p>
   {/if}
+
+  <ImageDialog images={drafted} opened={previewIndex} opener={previewOpener} onClose={() => (previewIndex = null)} />
 
 </section>

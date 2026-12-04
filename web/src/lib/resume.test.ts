@@ -3,10 +3,10 @@ import { ApiError } from "./api/client";
 import { Committed } from "./jobform";
 import {
   followsAResume,
-  resumableLine,
   resumed,
   resumeOffered,
   resumeQuestion,
+  snapshotExpiring,
   watchesForAResume,
 } from "./resume";
 
@@ -31,10 +31,26 @@ describe("resume", () => {
     expect(t).toContain("uncommitted changes and installed packages are gone");
   });
 
-  it("notes a snapshot in the listing and nothing for a transcript", () => {
-    expect(resumableLine(snap, "en-US")).toBe("Resumable until Nov 13");
-    expect(resumableLine(transcript)).toBe("");
-    expect(resumableLine(undefined)).toBe("");
+  it("shows remaining time only for a snapshot discarding within 24 hours", () => {
+    const now = new Date("2026-11-12T09:00:00Z");
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-15T09:00:00Z" }, now)).toBeNull();
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-13T09:00:01Z" }, now)).toBeNull();
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-13T09:00:00Z" }, now)).toEqual({
+      label: "24h left",
+      title: "Snapshot discarded in 24h",
+    });
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-12T14:30:00Z" }, now)).toEqual({
+      label: "5h left",
+      title: "Snapshot discarded in 5h 30m",
+    });
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-12T09:45:00Z" }, now)).toEqual({
+      label: "45m left",
+      title: "Snapshot discarded in 45m",
+    });
+    expect(snapshotExpiring({ mode: "snapshot", until: "2026-11-12T08:59:00Z" }, now)).toBeNull();
+    expect(snapshotExpiring({ mode: "snapshot" }, now)).toBeNull();
+    expect(snapshotExpiring(transcript, now)).toBeNull();
+    expect(snapshotExpiring(undefined, now)).toBeNull();
   });
 
   it("reopens the live reads once a resume is under way", () => {
