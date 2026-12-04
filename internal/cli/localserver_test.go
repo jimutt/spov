@@ -225,6 +225,25 @@ func TestAnUpdatedSpovsServerIsNeverStoppedByTheOldOne(t *testing.T) {
 			t.Errorf("err = %v, stopped = %v; want an UpgradedError and nothing stopped", err, stopped)
 		}
 	})
+	// A call whose server went away mid-session, as at a TUI's exit,
+	// says that a newer spov's server is in the way, not only that the
+	// connection was refused.
+	t.Run("lost mid-session", func(t *testing.T) {
+		env := localEnv(t)
+		srv := fakeServer(t, "tok")
+		dead := httptest.NewServer(http.NotFoundHandler())
+		dead.Close()
+		stale := client.New(dead.URL, "tok")
+		env.Client = stale
+		env.ProcessAlive = func(int) bool { return true }
+		env.writeTestState(t, newer(env, srv.URL))
+		env.StopProcess = func(pid int) { t.Errorf("stopped %d", pid) }
+		err := env.deleteSession(context.Background(), stale, server.SessionView{ID: "id", Name: "work"})
+		var up UpgradedError
+		if !errors.As(err, &up) || !strings.Contains(err.Error(), "kill 4242") {
+			t.Errorf("err = %v, want the UpgradedError", err)
+		}
+	})
 }
 
 // A build's identity names its release, and the refusal says how to stop

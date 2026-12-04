@@ -349,3 +349,33 @@ func TestFollowingALaunchCanBeLeftWithoutStoppingIt(t *testing.T) {
 		t.Errorf("the session is %s after the following ended; want it going on", st)
 	}
 }
+
+// --timeout bounds the launch attach follows, as it bounds the wait
+// after it, and the run goes on.
+//
+// @decision(DL-248) @decision(DL-025)
+func TestAttachTimeoutBoundsAFollowedLaunch(t *testing.T) {
+	f := newAPIFixture(t)
+	gate := &launchGate{release: make(chan struct{}), health: f.health}
+	t.Cleanup(func() { close(gate.release) })
+	f.serverEnv.NewHealthChecker = func(string, string) session.HealthChecker { return gate }
+	f.http.Close()
+	f.startServer()
+	f.env.Client = client.New(f.http.URL, f.token)
+	if _, err := f.env.Client.CreateSession(context.Background(), server.SessionRequest{
+		Name: "booting", Repos: []server.RepoRef{{Platform: "codefloe", Owner: "alice", Name: "spov"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, _, err := runWith(t, f.env, "attach", "booting", "--timeout", "200ms")
+	if err == nil || !strings.Contains(err.Error(), "gave up after 200ms") {
+		t.Fatalf("err = %v", err)
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Errorf("attach waited %s past a 200ms timeout", took)
+	}
+	if f.tuiRuns != 0 {
+		t.Error("the TUI ran")
+	}
+}

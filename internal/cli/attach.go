@@ -142,12 +142,28 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 			defer func() { env.activeView = nil }()
 			env.activeView = lv
 		}
-		joined, ferr := env.followLaunch(ctx, c, view.ID, viewName(view), false)
+		// --timeout bounds the whole wait, the launch followed here
+		// included; what is left of it goes to the wait below.
+		//
+		// @decision(DL-025)
+		fctx, cancel := ctx, context.CancelFunc(func() {})
+		deadline := env.now().Add(opts.Timeout)
+		if opts.Timeout > 0 {
+			fctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+		}
+		joined, ferr := env.followLaunch(fctx, c, view.ID, viewName(view), false)
+		cancel()
 		closeView(env)
+		if ferr != nil && ctx.Err() == nil && fctx.Err() != nil {
+			return leftWaiting(ctx, view, "starting", opts)
+		}
 		if ferr != nil {
 			return ferr
 		}
 		view = joined
+		if opts.Timeout > 0 {
+			opts.Timeout = max(deadline.Sub(env.now()), time.Millisecond)
+		}
 		// @decision(DL-245)
 		env.pauseForWarnings(ctx)
 	}
