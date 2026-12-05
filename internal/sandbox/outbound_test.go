@@ -307,7 +307,7 @@ func TestADomainValidateAcceptsIsOneModalAccepts(t *testing.T) {
 		"a.*.example.com", "*example.com", "*.com", "*", "**.example.com", "123.example.com", "1.2.3.4",
 		"0.0.0.0", "xn--mnchen-3ya.de", "münchen.de", "a-b.example.com", "-a.example.com", "a-.example.com",
 		strings.Repeat("a", 63) + ".com", strings.Repeat("a", 64) + ".com", "exa mple.com", "example.com\n",
-		"example.com:443", "https://example.com", "exa_mple.com", "localhost", "a.b", "a..b", "​example.com",
+		"example.com:443", "https://example.com", "exa_mple.com", "localhost", "a.b", "a..b", "\u200bexample.com",
 		strings.Repeat("a.", 120) + "com",
 	}
 	for _, d := range domains {
