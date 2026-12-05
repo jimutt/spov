@@ -9,12 +9,11 @@ import (
 )
 
 // EgressPolicy is what a sandbox may reach. It is a required part of a
-// Spec, and both dimensions must be sent at creation since Modal refuses
-// to narrow a sandbox created without them. An empty list means nothing
-// is allowed on that dimension; "open" is spelled with explicit
-// allow-all entries.
+// Spec. An empty list means nothing is allowed on that dimension; "open"
+// is spelled with explicit allow-all entries. outboundPolicy translates
+// it into Modal's routes.
 //
-// @decision(DL-031)
+// @decision(DL-031) @decision(DL-259)
 type EgressPolicy struct {
 	// Preset names where this policy came from. Required.
 	Preset string

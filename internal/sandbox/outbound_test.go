@@ -201,6 +201,7 @@ func TestCreateParamsSendOnlyTheOutboundPolicy(t *testing.T) {
 		if params.OutboundPolicy == nil {
 			t.Errorf("%s: no outbound policy; a nil one leaves the sandbox open", e.Preset)
 		}
+		//nolint:staticcheck // the deprecated settings are read to check none is sent
 		if params.OutboundCIDRAllowlist != nil || params.OutboundDomainAllowlist != nil || params.ExperimentalOutboundPolicy != nil || params.BlockNetwork {
 			t.Errorf("%s: a deprecated network setting was sent beside the policy", e.Preset)
 		}
@@ -272,5 +273,85 @@ func TestSetEgressSendsTheTranslatedPolicy(t *testing.T) {
 	}
 	if len(stub.updates) != 1 {
 		t.Error("an invalid policy reached the control plane")
+	}
+}
+
+// The stub path does reach the SDK's checks: a policy that skips spov's
+// validation and names a domain Modal refuses is refused before the
+// control plane is asked.
+//
+// @decision(DL-259)
+func TestTheSDKStillRefusesWhatValidateRefuses(t *testing.T) {
+	p, stub := stubProvider(t, "")
+	for _, d := range []string{"münchen.de", "*.com", "exa_mple.com", "example.com."} {
+		spec := validSpec()
+		spec.Egress = EgressPolicy{Preset: PresetCustom, Domains: []string{d}}
+		var invalid modal.InvalidError
+		if err := createThroughSDK(t, p, spec); !errors.As(err, &invalid) {
+			t.Errorf("%q: the SDK answered %v, want its own refusal", d, err)
+		}
+	}
+	if len(stub.v2) != 0 {
+		t.Errorf("%d refused policies reached the control plane", len(stub.v2))
+	}
+}
+
+// Whatever spov's validation passes, Modal's takes: no domain is
+// accepted at launch and then refused at create.
+//
+// @decision(DL-259)
+func TestADomainValidateAcceptsIsOneModalAccepts(t *testing.T) {
+	p, _ := stubProvider(t, "")
+	domains := []string{
+		"example.com", "EXAMPLE.com", "example.com.", ".example.com", "*.example.com", "*.*.example.com",
+		"a.*.example.com", "*example.com", "*.com", "*", "**.example.com", "123.example.com", "1.2.3.4",
+		"0.0.0.0", "xn--mnchen-3ya.de", "münchen.de", "a-b.example.com", "-a.example.com", "a-.example.com",
+		strings.Repeat("a", 63) + ".com", strings.Repeat("a", 64) + ".com", "exa mple.com", "example.com\n",
+		"example.com:443", "https://example.com", "exa_mple.com", "localhost", "a.b", "a..b", "​example.com",
+		strings.Repeat("a.", 120) + "com",
+	}
+	for _, d := range domains {
+		policy := EgressPolicy{Preset: PresetCustom, Domains: []string{d}}
+		if policy.Validate() != nil {
+			continue
+		}
+		spec := validSpec()
+		spec.Egress = policy
+		if err := createThroughSDK(t, p, spec); err != nil {
+			t.Errorf("%q passes Validate but Modal refuses it: %v", d, err)
+		}
+	}
+}
+
+// Only the provider makes a Modal client, through v2Client, so no
+// client of shipped code follows the profile onto the V1 backend.
+//
+// @decision(DL-259)
+func TestOnlyV2ClientMakesAModalClient(t *testing.T) {
+	for _, root := range []string{filepath.Join("..", "..", "cmd"), filepath.Join("..", "..", "internal")} {
+		walkShippedGo(t, root)
+	}
+}
+
+func walkShippedGo(t *testing.T, root string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(src), "modal.NewClient") && filepath.Base(path) != "outbound.go" {
+			t.Errorf("%s makes a Modal client; use v2Client", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

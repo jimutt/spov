@@ -51,28 +51,43 @@ func TestIntegrationEgressOutboundPolicy(t *testing.T) {
 		}
 		return h, info
 	}
-	// reaches reports whether a request to url got any HTTP answer.
-	reaches := func(t *testing.T, h Handle, url string) bool {
-		t.Helper()
-		res, err := h.Exec(ctx, []string{"bash", "-c",
-			"curl -sS -k -o /dev/null -w '%{http_code}' --max-time 15 " + url})
-		if err != nil {
-			t.Fatal(err)
-		}
-		code := strings.TrimSpace(res.Stdout)
-		t.Logf("RESULT %s: exit %d, status %q, %s", url, res.ExitCode, code, strings.TrimSpace(res.Stderr))
-		return res.ExitCode == 0 && code != "" && code != "000"
-	}
+	// A probe is a script whose success means the traffic got out. want
+	// is reached, blocked, or measured (logged and recorded in DL-259).
 	type probe struct {
-		url  string
-		want bool
+		label, script string
+		want          string
 	}
-	check := func(t *testing.T, h Handle, probes []probe) {
+	const (
+		reached  = "reached"
+		blocked  = "blocked"
+		measured = "measured"
+	)
+	curl := func(args string) string {
+		return "code=$(curl -sS -k -o /dev/null -w '%{http_code}' --max-time 15 " + args + ") && [ \"$code\" != 000 ]"
+	}
+	run := func(t *testing.T, where string, exec func(script string) (ExecResult, error), probes []probe) {
 		t.Helper()
 		for _, pr := range probes {
-			if got := reaches(t, h, pr.url); got != pr.want {
-				t.Errorf("%s reached = %v, want %v", pr.url, got, pr.want)
+			res, err := exec(pr.script)
+			if err != nil {
+				t.Fatalf("%s: %s: %v", where, pr.label, err)
 			}
+			got := blocked
+			if res.ExitCode == 0 {
+				got = reached
+			}
+			t.Logf("RESULT %s, %s: %s (exit %d) %s", where, pr.label, got, res.ExitCode, strings.TrimSpace(res.Stdout+" "+res.Stderr))
+			if pr.want != measured && got != pr.want {
+				t.Errorf("%s: %s %s, want %s", where, pr.label, got, pr.want)
+			}
+		}
+	}
+	inMain := func(h Handle) func(string) (ExecResult, error) {
+		return func(script string) (ExecResult, error) { return h.Exec(ctx, []string{"bash", "-c", script}) }
+	}
+	inSidecar := func(h Handle, name string) func(string) (ExecResult, error) {
+		return func(script string) (ExecResult, error) {
+			return h.SidecarExecInput(ctx, name, []string{"bash", "-c", script}, nil)
 		}
 	}
 	notV1 := func(t *testing.T, id string) {
@@ -83,33 +98,42 @@ func TestIntegrationEgressOutboundPolicy(t *testing.T) {
 	}
 
 	agentOnly := []probe{
-		{"https://api.github.com", true},
-		{"https://example.com", false},
-		{"http://github.com", false},
-		{"https://1.1.1.1", false},
+		{"a listed domain over TLS", curl("https://api.github.com"), reached},
+		{"an unlisted domain over TLS", curl("https://example.com"), blocked},
+		{"a listed domain over plain HTTP", curl("http://github.com"), blocked},
+		{"a listed domain on another port", "timeout 10 bash -c '</dev/tcp/github.com/22'", blocked},
+		{"an address over TLS", curl("https://1.1.1.1"), blocked},
+		{"an IPv6 address over TLS", curl("-6 'https://[2606:4700:4700::1111]'"), blocked},
+		{"a listed name resolves", "getent hosts api.github.com", reached},
+		{"an unlisted name resolves", "getent hosts example.com", blocked},
+		// An allowed server name sent to another address: the route matches
+		// by SNI, so this measures what that means on Modal.
+		{"a listed server name sent to an unlisted address", curl("--resolve api.github.com:443:1.1.1.1 https://api.github.com"), measured},
+	}
+	openAll := []probe{
+		{"a listed domain over TLS", curl("https://api.github.com"), reached},
+		{"an unlisted domain over TLS", curl("https://example.com"), reached},
+		{"plain HTTP", curl("http://example.com"), reached},
+		{"an address over TLS", curl("https://1.1.1.1"), reached},
+		{"an IPv6 address over TLS", curl("-6 'https://[2606:4700:4700::1111]'"), measured},
 	}
 
 	t.Run("agent", func(t *testing.T) {
 		h, info := start(t, "agent", EgressAgent())
 		notV1(t, info.ID)
-		check(t, h, agentOnly)
+		run(t, "main under agent", inMain(h), agentOnly)
 	})
 
 	t.Run("open, then narrowed to agent", func(t *testing.T) {
 		h, info := start(t, "open", EgressOpen())
 		notV1(t, info.ID)
-		check(t, h, []probe{
-			{"https://api.github.com", true},
-			{"https://example.com", true},
-			{"http://example.com", true},
-			{"https://1.1.1.1", true},
-		})
+		run(t, "main under open", inMain(h), openAll)
 
 		if err := h.SetEgress(ctx, EgressAgent()); err != nil {
 			t.Fatalf("narrow to agent: %v", err)
 		}
 		time.Sleep(3 * time.Second)
-		check(t, h, agentOnly)
+		run(t, "main narrowed to agent", inMain(h), agentOnly)
 
 		byName, err := p.Get(ctx, info.Tags[TagName])
 		if err != nil {
@@ -125,6 +149,50 @@ func TestIntegrationEgressOutboundPolicy(t *testing.T) {
 		if len(infos) != 1 || infos[0].ID != info.ID {
 			t.Errorf("list by its name tag: %v", infos)
 		}
+	})
+
+	// The main container's policy changes leave a sidecar's own egress
+	// as it was created, both ways, and main still reaches the sidecar
+	// with its own egress blocked, as it must reach the credential proxy.
+	t.Run("a sidecar keeps its own egress", func(t *testing.T) {
+		h, _ := start(t, "sidecar", EgressAgent())
+		const name = "probe"
+		if err := h.StartSidecar(ctx, Sidecar{Name: name, Image: testImage(), Egress: EgressAgent(),
+			// perl is the one listener the image has.
+			Command: []string{"sh", "-c", "perl -MIO::Socket -e 'my $s=IO::Socket::INET->new(LocalPort=>8080,Listen=>5,ReuseAddr=>1);" +
+				"while(my $c=$s->accept){close $c}' >/dev/null 2>&1 & sleep infinity"}}); err != nil {
+			t.Fatalf("start the sidecar: %v", err)
+		}
+		for i := 0; ; i++ {
+			if running, err := h.SidecarRunning(ctx, name); err == nil && running {
+				break
+			}
+			if i == 30 {
+				t.Fatal("the sidecar did not come up in 30s")
+			}
+			time.Sleep(time.Second)
+		}
+		sidecarOnly := []probe{
+			{"a listed domain over TLS", curl("https://api.github.com"), reached},
+			{"an unlisted domain over TLS", curl("https://example.com"), blocked},
+		}
+		toSidecar := probe{"the sidecar", "for i in $(seq 20); do (exec 3<>/dev/tcp/" + name + "/8080) 2>/dev/null && exit 0; sleep 1; done; exit 1", reached}
+		run(t, "sidecar at start", inSidecar(h, name), sidecarOnly)
+		run(t, "main under agent", inMain(h), []probe{toSidecar})
+
+		if err := h.SetEgress(ctx, EgressOpen()); err != nil {
+			t.Fatalf("open main: %v", err)
+		}
+		time.Sleep(3 * time.Second)
+		run(t, "main opened", inMain(h), []probe{{"an unlisted domain over TLS", curl("https://example.com"), reached}})
+		run(t, "sidecar with main opened", inSidecar(h, name), sidecarOnly)
+
+		if err := h.SetEgress(ctx, EgressPolicy{Preset: PresetCustom}); err != nil {
+			t.Fatalf("block main: %v", err)
+		}
+		time.Sleep(3 * time.Second)
+		run(t, "main blocked", inMain(h), []probe{{"a listed domain over TLS", curl("https://api.github.com"), blocked}, toSidecar})
+		run(t, "sidecar with main blocked", inSidecar(h, name), sidecarOnly)
 	})
 }
 
