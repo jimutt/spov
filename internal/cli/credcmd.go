@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -172,7 +173,9 @@ func newCredentialsAddCmd(env *Env) *cobra.Command {
 			"                                            the same from a preset, which writes .npmrc\n\n" +
 			"The secret is prompted for without echo unless --token gives it. A routed credential's\n" +
 			"secret comes from the prompt or --secret-file, and is stored unchecked.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
+		// @decision(DL-256)
+		ValidArgsFunction: completeCredentialTargets(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// @decision(DL-073)
 			if _, prefixed := routeName(args[0]); prefixed || opts.Route.set() {
@@ -341,7 +344,7 @@ func runListCredentials(ctx context.Context, env *Env, asJSON bool) error {
 			line += "  " + expiryPhrase(c.ExpiresAt, env.now())
 		}
 		if !c.UpdatedAt.IsZero() {
-			line += "  stored " + c.UpdatedAt.Format("2006-01-02")
+			line += "  stored " + formatDate(c.UpdatedAt, env.now())
 		}
 		_, _ = fmt.Fprintln(env.Out, line)
 	}
@@ -379,7 +382,7 @@ func printOpenCodeLine(ctx context.Context, env *Env) {
 		return
 	}
 	if v, err := c.OpenCodeConnection(ctx); err == nil {
-		if line := openCodeLine(v); line != "" {
+		if line := openCodeLine(v, env.now()); line != "" {
 			_, _ = fmt.Fprintln(env.Out, line)
 		}
 	}
@@ -389,7 +392,7 @@ func printOpenCodeLine(ctx context.Context, env *Env) {
 // nothing when the server cannot hold one.
 //
 // @decision(DL-015)
-func openCodeLine(v server.OpenCodeConnectionView) string {
+func openCodeLine(v server.OpenCodeConnectionView, now time.Time) string {
 	switch {
 	case !v.Enabled:
 		return ""
@@ -403,23 +406,31 @@ func openCodeLine(v server.OpenCodeConnectionView) string {
 		line += "  (organization " + v.OrgID + ")"
 	}
 	if !v.ConnectedAt.IsZero() {
-		line += "  since " + v.ConnectedAt.Format("2006-01-02")
+		line += "  since " + formatDate(v.ConnectedAt, now)
 	}
 	return line
 }
 
 func newCredentialsRemoveCmd(env *Env) *cobra.Command {
-	var org bool
+	var org, yes bool
 	cmd := &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Remove a stored credential",
 		Long: "Remove one of your stored credentials, named as `spov credentials` lists it.\n\n" +
 			"On a hosted server your sessions fall back to the server's own credential for that platform,\n" +
 			"or lose access to it if the server has none.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeCredentials(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// @decision(DL-253)
+			question := fmt.Sprintf("Remove the credential %s?", args[0])
+			if org {
+				question = fmt.Sprintf("Remove the organisation credential %s? Every member's new sessions lose it.", args[0])
+			}
+			if err := env.confirmRemoval(yes, question, "remove it"); err != nil {
+				return err
+			}
 			// @decision(DL-074)
 			if org {
 				return removeOrgRoutedCredential(cmd.Context(), env, args[0])
@@ -442,6 +453,7 @@ func newCredentialsRemoveCmd(env *Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&org, "org", false, "remove the organisation's routed credential of that name (admins, hosted server)")
+	cmd.Flags().BoolVar(&yes, "yes", false, "remove without asking")
 	return cmd
 }
 

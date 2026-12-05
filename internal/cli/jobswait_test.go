@@ -264,7 +264,7 @@ func TestJobsCreateWaitPrintsTheJobFirst(t *testing.T) {
 	if got := exitCodeOf(t, err); got != 5 {
 		t.Fatalf("exit code %d, want 5 (%v)", got, err)
 	}
-	if !strings.HasPrefix(out, "job ") || !strings.Contains(out, "queued") || !strings.Contains(out, "cancelled") {
+	if !strings.HasPrefix(out, "Queued job ") || !strings.Contains(out, "cancelled") {
 		t.Errorf("--wait printed:\n%s", out)
 	}
 

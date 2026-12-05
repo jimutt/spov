@@ -314,6 +314,37 @@ func TestApplySyncInPlaceAndFallback(t *testing.T) {
 		}
 	})
 
+	// @decision(DL-237)
+	t.Run("a later landing never moves the branch off work it does not carry", func(t *testing.T) {
+		first := strings.TrimSpace(runGit(t, localDir, "rev-parse", "refs/heads/spov/spov-diverged"))
+		res, err := applyState(t, ctx, localDir, "spov-diverged", "main", ExportedState{
+			Branch:      "main",
+			BaseCommit:  baseHead,
+			HeadCommit:  baseHead,
+			WorktreeTar: makeWorktreeTar(t, map[string]string{"other.txt": "another session's edit\n"}),
+		})
+		if err != nil {
+			t.Fatalf("a second landing: %v", err)
+		}
+		if res.FallbackBranch != "spov/spov-diverged-2" {
+			t.Errorf("the second landing went to %q, want spov/spov-diverged-2", res.FallbackBranch)
+		}
+		if got := strings.TrimSpace(runGit(t, localDir, "rev-parse", "refs/heads/spov/spov-diverged")); got != first {
+			t.Errorf("spov/spov-diverged moved from %s to %s", first, got)
+		}
+		// A landing that carries the branch's commit moves it forward.
+		runGit(t, localDir, "branch", "-f", "spov/ahead", baseHead)
+		target, expected, err := freeFallbackBranch(ctx, localDir, "spov/ahead", sandboxHead)
+		if err != nil || target != "spov/ahead" || expected != baseHead {
+			t.Errorf("a descendant's landing = %q (expecting %q), %v; want spov/ahead at %s", target, expected, err, baseHead)
+		}
+		// A branch a worktree has checked out is never moved, even forward.
+		runGit(t, localDir, "worktree", "add", filepath.Join(t.TempDir(), "look"), "spov/ahead")
+		if target, _, err := freeFallbackBranch(ctx, localDir, "spov/ahead", sandboxHead); err != nil || target != "spov/ahead-2" {
+			t.Errorf("a landing over a checked-out branch = %q, %v; want spov/ahead-2", target, err)
+		}
+	})
+
 	t.Run("tar traversal or .git entry is rejected", func(t *testing.T) {
 		cleanDir, head := initTestRepo(t, "https://codefloe.com/alice/spov.git")
 		for _, badPath := range []string{"../escape.txt", ".git/config", ".Git/hooks/post-checkout", "/abs/path"} {

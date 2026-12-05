@@ -15,6 +15,7 @@ import (
 	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
+	"github.com/jimutt/spov/internal/session"
 	"github.com/jimutt/spov/internal/store"
 )
 
@@ -27,9 +28,14 @@ func newResumeCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "resume <name|id>",
 		Short: "Reopen a stopped session in a new sandbox and attach to it",
+		// @decision(DL-249)
+		Example: `  # reopen it and attach
+  spov resume spov-20261204-101500
+  # reopen it and print how to attach
+  spov resume spov-20261204-101500 --no-attach`,
 		Long: "Reopen a stopped session in a new sandbox: from its exit snapshot when one is kept, with the\n" +
 			"workspace as it was, otherwise from its transcript, with the repositories cloned fresh.",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeResumable(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opts.Timeout < 0 {
@@ -39,12 +45,21 @@ func newResumeCmd(env *Env) *cobra.Command {
 			return runResume(cmd.Context(), env, opts)
 		},
 	}
-	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 0, "the resumed sandbox's lifetime (default: the one the session was launched with)")
+	// @decision(DL-254)
+	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 0, "the resumed sandbox's lifetime, not a wait (default: the one the session was launched with)")
+	cmd.Flags().BoolVar(&opts.Web, "web", false, "open the OpenCode web UI in a browser instead of the terminal TUI")
+	cmd.Flags().BoolVar(&opts.AllowVersionMismatch, "allow-version-mismatch", false,
+		"use a local OpenCode client from another major release than the deployment pins")
 	cmd.Flags().BoolVar(&opts.Keep, "keep", false, "leave the sandbox running when the TUI exits")
 	cmd.Flags().BoolVar(&opts.NoAttach, "no-attach", false, "resume and print how to attach, without starting the TUI")
 	cmd.Flags().BoolVar(&opts.Yes, "yes", false, "resume from the transcript without asking, where uncommitted work is gone")
 	cmd.Flags().BoolVar(&opts.JSON, "json", false, "print the resumed session as JSON and do not attach")
+	// @decision(DL-248)
+	cmd.Flags().BoolVar(&env.NoLaunchView, "plain", false,
+		"report progress as plain lines instead of the full-screen launch view")
 	cmd.MarkFlagsMutuallyExclusive("json", "keep")
+	cmd.MarkFlagsMutuallyExclusive("web", "no-attach")
+	cmd.MarkFlagsMutuallyExclusive("web", "json")
 	cmd.Flags().BoolVar(&opts.Sync, "sync", false,
 		"sync the session's repository changes back to the current checkout when the TUI exits; refused for a session that was not synced or outside its checkout")
 	cmd.Flags().BoolVar(&opts.NoSync, "no-sync", false,
@@ -60,6 +75,11 @@ type resumeOptions struct {
 	NoAttach bool
 	Yes      bool
 	JSON     bool
+	// Web and AllowVersionMismatch are fly's.
+	//
+	// @decision(DL-254)
+	Web                  bool
+	AllowVersionMismatch bool
 	// Sync and NoSync are --sync and --no-sync: a synced session syncs back
 	// on exit by default, inside its checkout.
 	//
@@ -67,6 +87,12 @@ type resumeOptions struct {
 	Sync   bool
 	NoSync bool
 }
+
+// stepSnapshotWait is a resume's own first step, while the server waits
+// for the snapshot it boots from.
+//
+// @decision(DL-248)
+const stepSnapshotWait session.Step = "waiting for snapshot"
 
 // runResume says which way the session will come back, asks before a
 // transcript resume on a terminal, resumes, and follows the new run as
@@ -105,85 +131,152 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 			return fmt.Errorf("--sync needs the session's checkout: %w", cerr)
 		}
 	}
+	// Before the question, so nobody agrees to a resume that cannot
+	// start its TUI.
+	//
+	// @decision(DL-240)
+	if !opts.NoAttach && !opts.JSON && !opts.Web {
+		if err := checkLocalClient(ctx, env, res.Config, flyOptions{AllowVersionMismatch: opts.AllowVersionMismatch}); err != nil {
+			return err
+		}
+	}
 	if err := env.agreeToResume(view, opts.Yes); err != nil {
 		return err
 	}
 	if synced && cerr != nil && !opts.Keep && !opts.NoAttach && !opts.JSON {
-		_, _ = fmt.Fprintf(env.Err, "note: %v\n  leaving the TUI will keep the session running; `spov stop %s --sync` from the checkout brings its work back\n",
-			cerr, viewName(view))
+		leaving := "leaving the TUI"
+		if opts.Web {
+			leaving = "closing the web UI"
+		}
+		_, _ = fmt.Fprintf(env.Err, "note: %v\n  %s will keep the session running; `spov stop %s --sync` from the checkout brings its work back\n",
+			cerr, leaving, viewName(view))
 	}
 	req := server.ResumeRequest{TimeoutSecs: int(opts.Timeout / time.Second)}
 	// @decision(DL-098)
 	req.SyncBundle = env.resumeSeed(ctx, view, checkout, cerr)
 	name := viewName(view)
+	// The launch view, as fly draws it, from the wait for a pending
+	// snapshot to the server's own steps.
+	//
+	// @decision(DL-248)
+	pending := view.Resume != nil && view.Resume.Pending
+	if !opts.JSON {
+		env.startUpdateCheck(ctx)
+		if lv := env.launchView(); lv != nil {
+			if pending {
+				lv.prependStep(stepSnapshotWait)
+			}
+			lv.Open()
+			defer lv.Close()
+			defer func() { env.activeView = nil }()
+			env.activeView = lv
+		}
+		if pending && env.activeView != nil {
+			env.activeView.Start(stepSnapshotWait)
+		} else if pending {
+			_, _ = fmt.Fprintf(env.Err, "%s...\n", stepSnapshotWait)
+		}
+	}
 	view, err = c.Resume(ctx, view.ID, req)
+	if pending && env.activeView != nil {
+		env.activeView.Done(stepSnapshotWait)
+	}
 	if err != nil {
+		closeView(env)
 		return resumeError(name, err)
 	}
 	if opts.JSON {
 		return writeJSON(env.Out, view)
 	}
-	view, _, err = awaitJoinable(ctx, env, c, view, attachOptions{Ref: view.ID, StopsOnCancel: !opts.Keep})
+	// A resume may have renamed it, when its name was taken meanwhile.
+	name = viewName(view)
+	// The new run is what is billing; Ctrl-C while it boots ends it
+	// unless --keep, and says which.
+	//
+	// @decision(DL-239)
+	view, err = env.followLaunch(ctx, c, view.ID, name, !opts.Keep)
 	if err != nil {
-		// The new run is what is billing; Ctrl-C while it boots ends it.
-		if ctx.Err() != nil && !opts.Keep {
-			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-			defer cancel()
-			_ = c.DeleteSession(stopCtx, view.ID)
-		}
+		closeView(env)
 		return err
 	}
 	sess, err := env.connectSession(ctx, c, view)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil && !opts.Keep {
+		closeView(env)
+		return abandonLaunch(ctx, env, c, view)
+	}
 	if err != nil {
+		closeView(env)
 		printAttachHintMode(env, viewName(view), synced)
 		return err
 	}
 	if opts.NoAttach {
+		closeView(env)
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, sess.Name(), synced)
 		detach(env, sess)
 		return nil
 	}
 	cfg := res.Config
-	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{})
+	// @decision(DL-254) @decision(DL-025)
+	if opts.Web {
+		expected, source := expectedOpenCodeVersion(ctx, env, cfg)
+		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil {
+			closeView(env)
+			printSessionSummary(env, sess)
+			printAttachHintMode(env, sess.Name(), synced)
+			detach(env, sess)
+			return err
+		}
+		closeView(env)
+		printSessionSummary(env, sess)
+		if err := runWebSession(ctx, env, sess.URL); err != nil {
+			printAttachHintMode(env, sess.Name(), synced)
+			detach(env, sess)
+			return err
+		}
+		finish := finishOptions{keep: opts.Keep, sync: synced, web: true}
+		if synced {
+			finish.noCheckout = cerr
+		}
+		return env.finishSession(ctx, c, cfg, sess, finish)
+	}
+	binary, err := prepareTUI(ctx, env, cfg, sess, flyOptions{AllowVersionMismatch: opts.AllowVersionMismatch})
+	closeView(env)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil && !opts.Keep {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err != nil {
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, sess.Name(), synced)
 		detach(env, sess)
 		return err
 	}
+	// @decision(DL-245)
+	env.pauseForWarnings(ctx)
+	// @decision(DL-239)
+	if ctx.Err() != nil && !opts.Keep {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err := handOver(ctx, env, sess, binary, ""); err != nil {
+		if ctx.Err() != nil && !opts.Keep {
+			detach(env, sess)
+			return abandonLaunch(ctx, env, c, sess.View)
+		}
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, sess.Name(), synced)
 		detach(env, sess)
 		return err
 	}
-	// @decision(DL-217)
-	if sayStoppedUnderTUI(ctx, env, sess) {
-		return nil
-	}
-	printSessionSummary(env, sess)
-	if opts.Keep {
-		printAttachHintMode(env, sess.Name(), synced)
-		detach(env, sess)
-		return nil
-	}
-	// @decision(DL-104)
+	// @decision(DL-242) @decision(DL-104)
+	finish := finishOptions{keep: opts.Keep, sync: synced}
 	if synced {
-		if cerr != nil {
-			// No checkout to apply the work to: it stays in the sandbox.
-			printAttachHintMode(env, sess.Name(), true)
-			_, _ = fmt.Fprintf(env.Err, "  discard: spov stop %s\n", sess.Name())
-			detach(env, sess)
-			return nil
-		}
-		if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-			printSyncFailureHint(env, sess.Name())
-			detach(env, sess)
-			return err
-		}
+		finish.noCheckout = cerr
 	}
-	return terminateSession(ctx, env, c, sess)
+	return env.finishSession(ctx, c, cfg, sess, finish)
 }
 
 // resumeWords is what a resume brings back, by mode, worded as the web

@@ -605,7 +605,7 @@ func (l *Launcher) Launch(ctx context.Context, opts Options) (s *Session, err er
 			err := applySyncSeed(ctx, handle, seedDir, seed)
 			switch {
 			case errors.Is(err, ErrSeedBaseMissing) && seed.AllowMissingBase:
-				l.progress(fmt.Sprintf("the session started from %s at %s, which is not on the remote, so the workspace is on its default branch"+
+				l.warn(fmt.Sprintf("the session started from %s at %s, which is not on the remote, so the workspace is on its default branch"+
 					" without those commits; to bring them, stop the session and run spov resume inside the checkout", seed.Branch, shortCommit(seed.BaseCommit)))
 			case err != nil:
 				return nil, err
@@ -739,7 +739,7 @@ func (l *Launcher) cleanupSandbox(ctx context.Context, h sandbox.Handle) {
 	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 	if err := h.Terminate(cleanCtx); err != nil {
-		l.progress(fmt.Sprintf("warning: could not terminate the sandbox after a failed launch: %v", err))
+		l.warn(fmt.Sprintf("could not terminate the sandbox after a failed launch, so it may still be billing: %v", err))
 	}
 }
 
@@ -750,7 +750,7 @@ func (l *Launcher) cleanupTokens(ctx context.Context, revoke func(context.Contex
 	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 	if err := revoke(cleanCtx); err != nil {
-		l.progress(fmt.Sprintf("warning: could not revoke git tokens: %v", err))
+		l.warn(fmt.Sprintf("could not revoke git tokens: %v", err))
 	}
 }
 
@@ -791,6 +791,26 @@ func (l *Launcher) healthTimeout() time.Duration {
 		return l.HealthTimeout
 	}
 	return defaultHealthTimeout
+}
+
+// Warner is a StepReporter that can also say a note is a warning:
+// something in the session will not work as expected.
+//
+// @decision(DL-245)
+type Warner interface {
+	Warning(string)
+}
+
+// warn reports a warning outside the step sequence: as one, where the
+// reporter tells them apart, else as a note.
+//
+// @decision(DL-245)
+func (l *Launcher) warn(msg string) {
+	if w, ok := l.Steps.(Warner); ok {
+		w.Warning(msg)
+		return
+	}
+	l.progress(msg)
 }
 
 // progress reports a note outside the step sequence.

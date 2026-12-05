@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/jimutt/spov/internal/cli"
@@ -63,18 +64,67 @@ func interactiveSelector() func([]cli.RepoChoice) ([]cli.RepoChoice, error) {
 	return cli.SelectReposInteractively
 }
 
+// interruptContext is cancelled by the first Ctrl-C, termination or
+// hangup (the terminal closed). A sandbox bills for its whole lifetime,
+// so that signal must unwind the launch rather than kill the process,
+// letting `fly` sync back and terminate what it created.
+//
+// With handBack, Ctrl-C and termination are then handed back, so a
+// second one ends the process and the user is never stuck on a cleanup
+// that is itself hanging. A hangup never is: a closing terminal sends
+// more than one, and nobody at a closed terminal can mean the second.
+// Its catcher is registered first and kept, so no later hangup finds the
+// default action. A hangup the process was started ignoring (nohup)
+// stays ignored. The returned channel closes once the signals are handed
+// back, or the context is done without handBack.
+//
+// @decision(DL-239)
+func interruptContext(handBack bool) (context.Context, context.CancelFunc, <-chan struct{}) {
+	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	var hup chan os.Signal
+	if !signal.Ignored(syscall.SIGHUP) {
+		hup = make(chan os.Signal, 1)
+		signal.Notify(hup, syscall.SIGHUP)
+		sigs = append(sigs, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), sigs...)
+	handedBack := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		if handBack {
+			stop()
+		}
+		close(handedBack)
+	}()
+	return ctx, func() {
+		stop()
+		if hup != nil {
+			signal.Stop(hup)
+		}
+	}, handedBack
+}
+
+// handsSignalsBack reports whether a second signal may end this command:
+// not for `spov serve`, whose orderly shutdown (draining streams,
+// closing the journal) must not be cut by a second stop request.
+//
+// @decision(DL-239)
+func handsSignalsBack(args []string) bool {
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			return a != "serve"
+		}
+	}
+	return true
+}
+
 func execute(args []string, stdout, stderr io.Writer) error {
 	wd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
 
-	// A sandbox bills for its whole lifetime, so an interrupt must unwind
-	// the launch rather than kill the process: cancelling the context
-	// lets `fly` terminate whatever it already created. A second
-	// interrupt restores the default behaviour, so the user is never
-	// stuck waiting on a cleanup that is itself hanging.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop, _ := interruptContext(handsSignalsBack(args))
 	defer stop()
 
 	env := cli.Env{

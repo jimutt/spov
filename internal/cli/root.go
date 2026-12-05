@@ -5,13 +5,17 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/jimutt/spov/internal/auth"
 	"github.com/jimutt/spov/internal/config"
@@ -71,6 +75,9 @@ type Env struct {
 	//
 	// @decision(DL-002)
 	Spawn func(ctx context.Context) error
+	// childExit receives the spawned server's exit, while spawnLocal
+	// waits for it; a Spawn seam may set it.
+	childExit chan error
 	// SpawnTimeout bounds the wait for a spawned server; zero means
 	// SpawnTimeout.
 	SpawnTimeout time.Duration
@@ -251,6 +258,18 @@ type Env struct {
 	//
 	// @decision(DL-024)
 	warnings []string
+	// launchWarnings are this launch's warnings, which the closing block
+	// repeats.
+	//
+	// @decision(DL-245)
+	launchWarnings []string
+	// WarningPause is how long the handover waits after showing launch
+	// warnings; zero is warningPause, below zero none. Tests only.
+	WarningPause time.Duration
+	// activeProgress is the progress line being drawn, if any.
+	//
+	// @decision(DL-244)
+	activeProgress *progressLine
 	// pendingNotice is the update notice fly says when its launch view
 	// closes, and updateCheckDone closes when its background check has
 	// written its answer.
@@ -428,6 +447,20 @@ func (e *Env) reconnect(ctx context.Context, stale *client.Client) (*client.Clie
 	return e.clientLocked(ctx)
 }
 
+// afterReconnect is what a call that lost its server reports when the
+// reconnect failed: the reconnect's own error when a newer spov's
+// server is in the way, which says what happened and what to do, else
+// the call's.
+//
+// @decision(DL-238)
+func afterReconnect(err, rerr error) error {
+	var upgraded UpgradedError
+	if errors.As(rerr, &upgraded) {
+		return rerr
+	}
+	return err
+}
+
 // lostServer reports whether err means no server answered at all — as
 // opposed to an answer, or the caller giving up — which is when a local
 // server may simply have exited.
@@ -486,6 +519,7 @@ func NewRoot(env Env) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "spov",
 		Short:         "Launch OpenCode sessions in on-demand Modal sandboxes",
+		Long:          rootLong,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Get().Version,
@@ -493,6 +527,7 @@ func NewRoot(env Env) *cobra.Command {
 	root.SetOut(env.Out)
 	root.SetErr(env.Err)
 	root.SetVersionTemplate("{{.Version}}\n")
+	root.SetUsageTemplate(usageTemplate(root.UsageTemplate()))
 	// @decision(DL-002)
 	root.PersistentFlags().StringVar(&e.ServerURL, "server", "", "spov server URL (default: $SPOV_SERVER, then server.url in config)")
 
@@ -519,7 +554,77 @@ func NewRoot(env Env) *cobra.Command {
 	root.AddCommand(newTemplatesCmd(e))
 	root.AddCommand(newStopCmd(e))
 	root.AddCommand(newServeCmd(e))
+	groupCommands(root)
 	return root
+}
+
+// rootLong is the root help's introduction: what spov is and where to
+// start.
+//
+// @decision(DL-249)
+const rootLong = `Launch OpenCode sessions in on-demand Modal sandboxes.
+
+Start here:
+  spov init                    check this machine and set up what is missing
+  spov fly                     launch a session; in a git checkout, its work comes back here
+  spov login --server <url>    use a hosted spov server instead of a local one`
+
+// commandGroups are the root help's groups, in order, and the top-level
+// commands in each.
+//
+// @decision(DL-249)
+var commandGroups = []struct {
+	id, title string
+	commands  []string
+}{
+	{"sessions", "Sessions:", []string{"fly", "attach", "resume", "ls", "stop"}},
+	{"jobs", "Jobs:", []string{"jobs"}},
+	{"account", "Account:", []string{"login", "logout", "whoami", "credentials", "templates"}},
+	{"setup", "Setup:", []string{"init", "config", "update", "version"}},
+	{"server", "Server:", []string{"serve"}},
+}
+
+// groupCommands puts every top-level command in its group; help and
+// completion, which cobra adds itself, go under Setup.
+//
+// @decision(DL-249)
+func groupCommands(root *cobra.Command) {
+	byName := map[string]string{}
+	for _, g := range commandGroups {
+		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
+		for _, name := range g.commands {
+			byName[name] = g.id
+		}
+	}
+	for _, c := range root.Commands() {
+		c.GroupID = byName[c.Name()]
+	}
+	root.SetHelpCommandGroupID("setup")
+	root.SetCompletionCommandGroupID("setup")
+}
+
+// boolSuffix is what pflag writes after every boolean flag's name in
+// help; a switch takes no value, so it is only noise.
+const boolSuffix = "[=true|false]"
+
+func init() {
+	cobra.AddTemplateFunc("spovFlagUsages", spovFlagUsages)
+}
+
+// usageTemplate is cobra's usage template with the flag lists written
+// by spovFlagUsages.
+//
+// @decision(DL-023)
+func usageTemplate(t string) string {
+	t = strings.ReplaceAll(t, "{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}", "{{spovFlagUsages .LocalFlags}}")
+	return strings.ReplaceAll(t, "{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}", "{{spovFlagUsages .InheritedFlags}}")
+}
+
+// spovFlagUsages is a flag set's help with pflag's boolSuffix blanked
+// out, keeping the columns aligned, and trailing space trimmed.
+func spovFlagUsages(fs *pflag.FlagSet) string {
+	s := strings.ReplaceAll(fs.FlagUsages(), boolSuffix, strings.Repeat(" ", len(boolSuffix)))
+	return strings.TrimRightFunc(s, unicode.IsSpace)
 }
 
 func newVersionCmd(env *Env) *cobra.Command {

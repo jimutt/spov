@@ -188,7 +188,8 @@ func (e *Env) refsInteractively(ctx context.Context, c *client.Client, cfg confi
 	//
 	// @decision(DL-028)
 	for _, w := range warnings {
-		e.deferWarning("spov: warning: " + w)
+		// @decision(DL-245)
+		e.launchWarning(w)
 	}
 	if len(repos) == 0 {
 		return nil, fmt.Errorf("no repositories to choose from on %s; check the platform tokens grant access to the repositories you want",

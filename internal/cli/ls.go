@@ -96,10 +96,12 @@ func writeSessionTable(env *Env, sessions []server.SessionView, now time.Time) e
 		return err
 	}
 
-	w := tabwriter.NewWriter(env.Out, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "NAME\tID\tSTATE\tAGE\tREPOS"); err != nil {
-		return err
-	}
+	// No ID column: the name resolves wherever the ID does. The title is
+	// last, clipped to the room the other columns leave.
+	//
+	// @decision(DL-250)
+	rows := [][]string{{"NAME", "STATE", "AGE", "REPOS"}}
+	titles := []string{"TITLE"}
 	for _, s := range sessions {
 		name := s.Name
 		if name == "" {
@@ -121,33 +123,25 @@ func writeSessionTable(env *Env, sessions []server.SessionView, now time.Time) e
 		// @decision(DL-090)
 		state := string(s.State)
 		if r := s.Resume; r != nil && r.Mode == server.ResumeSnapshot && r.Until != nil {
-			state += " (resumable until " + r.Until.Local().Format("Jan 2") + ")"
+			state += " (resumable until " + formatWhen(*r.Until, now) + ")"
 		}
 		// @decision(DL-101)
 		if s.Job != nil && s.Job.Held {
 			state += " (held for spov jobs apply)"
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-			name, s.ID, state, formatAge(now.Sub(s.CreatedAt)), repos); err != nil {
-			return err
+		rows = append(rows, []string{name, state, formatAge(now.Sub(s.CreatedAt)), repos})
+		titles = append(titles, s.Title)
+	}
+	room := env.titleRoom(rows)
+	w := tabwriter.NewWriter(env.Out, 0, 0, 2, ' ', 0)
+	for i, r := range rows {
+		title := titles[i]
+		if i > 0 {
+			title = titleCell(title, room)
 		}
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r[0], r[1], r[2], r[3], title)
 	}
 	return w.Flush()
-}
-
-// formatAge renders a duration compactly, since the table is scanned
-// rather than read.
-func formatAge(d time.Duration) string {
-	switch {
-	case d <= 0:
-		return "-"
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	default:
-		return fmt.Sprintf("%dh%dm", int(d.Hours()), int(d.Minutes())%60)
-	}
 }
 
 // displayName names a session with its sandbox, when it has one.

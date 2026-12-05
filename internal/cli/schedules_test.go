@@ -237,7 +237,7 @@ func TestAScheduleIsCreatedWithTheJobFlagsAndItsCadence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if !strings.HasPrefix(out, "schedule nightly created: next run Mon ") || !strings.Contains(stderr, "spov jobs schedule run nightly") {
+	if !strings.HasPrefix(out, "Created schedule nightly: next run Mon ") || !strings.Contains(stderr, "spov jobs schedule run nightly") {
 		t.Errorf("printed %q, %q", out, stderr)
 	}
 	sc := w.stored(t, "nightly")
@@ -395,14 +395,15 @@ func TestAScheduleShowsItsHistorySafely(t *testing.T) {
 			{Slot: slot.Add(-72 * time.Hour), Outcome: "missed", Missed: 2},
 		}}
 	var out bytes.Buffer
-	if err := writeScheduleDetail(&Env{Out: &out, Err: &bytes.Buffer{}}, v); err != nil {
+	// A fixed clock, so the year is the slot's whatever today is.
+	if err := writeScheduleDetail(&Env{Out: &out, Err: &bytes.Buffer{}, Now: func() time.Time { return slot }}, v); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
 	if strings.ContainsRune(got, 0x1b) || strings.ContainsRune(got, 0x07) {
 		t.Errorf("a control character reached the terminal:\n%q", got)
 	}
-	for _, want := range []string{"History:", "Fri 2026-11-27 02:00 CET", "01JOB", "missed (2)", "3 in a row", "paused: paused after 3"} {
+	for _, want := range []string{"History:", "27 Nov", "02:00", "01JOB", "missed (2)", "3 in a row", "paused: paused after 3"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("show lacks %q:\n%s", want, got)
 		}
@@ -430,7 +431,7 @@ func TestRunPrintsTheJobOrTheSkipsReason(t *testing.T) {
 		_ = json.NewEncoder(rw).Encode(map[string]string{"job_id": job.ID})
 	}
 	out, stderr, err := w.run(t, "run", "nightly")
-	if err != nil || out != "job "+job.ID+" queued\n" || !strings.Contains(stderr, "spov attach "+job.SessionID) ||
+	if err != nil || out != "Queued job "+job.ID+".\n" || !strings.Contains(stderr, "spov attach "+jobSession(job.ID)) ||
 		!strings.Contains(stderr, "spov jobs cancel "+job.ID) {
 		t.Errorf("run printed %q, %q, %v", out, stderr, err)
 	}
@@ -562,7 +563,7 @@ func TestDeleteAsksUnlessYes(t *testing.T) {
 	w.create(t, "nightly")
 	var asked int
 	w.env.Confirm = func(string) (bool, error) { asked++; return false, nil }
-	if _, _, err := w.run(t, "delete", "nightly"); err == nil || err.Error() != "not deleted" {
+	if _, _, err := w.run(t, "delete", "nightly"); err == nil || err.Error() != "nothing was changed" {
 		t.Errorf("a no: %v", err)
 	}
 	w.stored(t, "nightly")
@@ -579,7 +580,7 @@ func TestDeleteAsksUnlessYes(t *testing.T) {
 	}
 	w.stored(t, "nightly")
 	out, _, err := w.run(t, "delete", "nightly", "--yes")
-	if err != nil || !strings.Contains(out, "schedule nightly deleted") {
+	if err != nil || !strings.Contains(out, "Deleted schedule nightly") {
 		t.Fatalf("--yes: %q, %v", out, err)
 	}
 	if _, err := w.f.deps.Store.Schedules().GetByName(context.Background(), auth.LocalID, auth.LocalID, "nightly"); err == nil {
@@ -598,7 +599,7 @@ func TestDeleteAsksUnlessYes(t *testing.T) {
 func TestPauseAndResumeSayWhatTheyDid(t *testing.T) {
 	w := newScheduleWorld(t)
 	w.create(t, "nightly")
-	if out, _, err := w.run(t, "pause", "nightly"); err != nil || out != "schedule nightly paused\n" {
+	if out, _, err := w.run(t, "pause", "nightly"); err != nil || out != "Paused schedule nightly.\n" {
 		t.Errorf("pause: %q, %v", out, err)
 	}
 	if got := w.stored(t, "nightly").State; got != store.SchedulePaused {
@@ -607,11 +608,12 @@ func TestPauseAndResumeSayWhatTheyDid(t *testing.T) {
 	// A resume needs an owner who may sign in, which the fixture's local
 	// principal is not; the server's answer stands in.
 	next := time.Date(2026, 11, 28, 1, 0, 0, 0, time.UTC)
+	w.env.Now = func() time.Time { return next.Add(-time.Hour) }
 	w.intercept["POST /api/v1/schedules/nightly/resume"] = func(rw http.ResponseWriter, _ *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(rw).Encode(server.ScheduleView{Name: "nightly", Zone: "Europe/Stockholm", State: "active", NextRunAt: &next})
 	}
-	if out, _, err := w.run(t, "resume", "nightly"); err != nil || out != "schedule nightly resumed: next run Sat 2026-11-28 02:00 CET\n" {
+	if out, _, err := w.run(t, "resume", "nightly"); err != nil || !strings.HasPrefix(out, "Resumed schedule nightly: next run Sat 28 Nov 02:00") {
 		t.Errorf("resume: %q, %v", out, err)
 	}
 }

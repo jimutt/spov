@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -707,5 +709,55 @@ func TestHostedServerURLPrefersTheFlag(t *testing.T) {
 	env.Environ = config.MapEnv{Vars: map[string]string{ServerEnvVar: "not a url"}}
 	if _, err := env.hostedServerURL(); err == nil {
 		t.Error("a malformed server URL was accepted")
+	}
+}
+
+// A login that named its server with --server makes it the user file's
+// server.url, and asks before replacing another one.
+//
+// @decision(DL-255)
+func TestServerLoginSavesTheServerItSignedInTo(t *testing.T) {
+	srv := newDeviceServer(t)
+	srv.approve()
+	dir := t.TempDir()
+	env, _ := loginEnv(t, srv)
+	env.Environ = config.MapEnv{Vars: map[string]string{"XDG_CONFIG_HOME": dir}}
+	env.ServerURL = srv.URL
+	path := filepath.Join(dir, "spov", config.UserFileName)
+	if err := runServerLogin(context.Background(), env, serverLoginOptions{NoBrowser: true}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := config.LoadUser(env.Environ)
+	if err != nil || res.Config.Server.URL != srv.URL {
+		t.Fatalf("server.url = %q, %v", res.Config.Server.URL, err)
+	}
+
+	// Another server: kept without a yes, replaced with one.
+	if err := os.WriteFile(path, []byte("server:\n  url: https://old.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.saveServerURL(srv.URL)
+	if res, _ := config.LoadUser(env.Environ); res.Config.Server.URL != "https://old.example.com" {
+		t.Errorf("replaced without a yes: %q", res.Config.Server.URL)
+	}
+	var asked string
+	env.Confirm = func(q string) (bool, error) { asked = q; return true, nil }
+	env.saveServerURL(srv.URL)
+	if res, _ := config.LoadUser(env.Environ); res.Config.Server.URL != srv.URL || !strings.Contains(asked, "in place of https://old.example.com") {
+		t.Errorf("with a yes: %q, asked %q", res.Config.Server.URL, asked)
+	}
+
+	// A server mapping with no url: nothing written, nothing claimed,
+	// and the line to add is a url under it.
+	body := "server:\n  trusted_proxies: [10.0.0.0/8]\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errBuf := &strings.Builder{}
+	env.Err = errBuf
+	env.saveServerURL(srv.URL)
+	if got, _ := os.ReadFile(path); string(got) != body || strings.Contains(errBuf.String(), "From now on") ||
+		!strings.Contains(errBuf.String(), "set url under server:") {
+		t.Errorf("no url: %q\n%s", got, errBuf)
 	}
 }

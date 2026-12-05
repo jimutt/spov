@@ -2,6 +2,28 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-258 | spov init grades the OpenCode client against the pin and installs the pinned one | accepted | cli | command-surface, init |
+| DL-257 | Every resource group lists with ls | accepted | cli | command-surface, naming |
+| DL-256 | Tab completion covers models, repositories, credentials and fixed choices | accepted | cli | command-surface, completion |
+| DL-255 | spov login --server saves the server it signed in to | accepted | cli | command-surface, login, config |
+| DL-254 | spov resume takes the launch flags fly has | accepted | cli | command-surface, flags |
+| DL-253 | A removal of stored state, or an act on many, asks first | accepted | cli | command-surface, confirmation |
+| DL-252 | One form for times and durations in the CLI | accepted | cli | command-surface, formatting |
+| DL-251 | The words of the command surface: missing arguments, job references and messages | accepted | cli | command-surface, messages |
+| DL-250 | spov ls and spov jobs show titles | accepted | cli | command-surface, tables |
+| DL-249 | The root help groups the commands and says where to start | accepted | cli | command-surface, help |
+| DL-248 | spov resume and attach's wait for a starting session use the launch view | accepted | cli | cli-exit-experience, launch-view |
+| DL-247 | A local server stays up while a live interactive session exists | accepted | server | cli-exit-experience, local-server |
+| DL-246 | A session stopped under the TUI says what did not happen and how to get the work back | accepted | cli | cli-exit-experience |
+| DL-245 | Launch notes are warnings or information; warnings are counted in the view, shown before OpenCode opens with a short pause, and repeated at the end | accepted | cli | cli-exit-experience, launch-view |
+| DL-244 | The sync-back and the stop show one updating progress line on a terminal | accepted | cli | cli-exit-experience |
+| DL-243 | A sync-back says where the work landed, why, and the one next step that fits; a failure leads with its cause | accepted | cli | cli-exit-experience, sync |
+| DL-242 | A session ends in the terminal with one closing block: what ran, what came back, and what is kept | accepted | cli | cli-exit-experience |
+| DL-241 | A local server that exits as it starts is reported at once with what it logged | accepted | cli | cli-robustness, local-server |
+| DL-240 | fly and resume check the local OpenCode client before any sandbox starts | accepted | cli | cli-robustness, opencode |
+| DL-239 | A hangup unwinds a command like Ctrl-C, a second signal ends the process, and an interrupt before the handover terminates the sandbox | accepted | cli | cli-robustness, signals |
+| DL-238 | A CLI never stops a local server that a newer spov started after it, and says spov was updated | accepted | cli | cli-robustness, local-server |
+| DL-237 | A sync-back that cannot land in place lands on spov/<session name>, and never moves a branch off commits it does not carry | accepted | cli | cli-robustness, sync |
 | DL-236 | The session page keeps an expired report listed and says when it expired, with no preview or download | accepted | web | report-file-retention, jobs, deliverables |
 | DL-235 | A job says when its files expired, the file endpoint answers 410 for an expired file, and spov jobs report says so | accepted | server | report-file-retention, jobs, api, cli |
 | DL-234 | A finished job's collected files are deleted after reports.retention, off by default, by a pass where the reconciler runs | accepted | server | report-file-retention, retention, config, jobs |

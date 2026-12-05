@@ -150,7 +150,7 @@ spov login opencode
 
 - **Not sure what's missing?** Run `spov init --check`.
 - **"image not published":** Build the base image with `spov serve image build`.
-- **Agent can't reach a model:** Add a key via `spov init` or `spov credentials add`. If the local server is already running, it picks up new keys on restart (it exits automatically after 1 minute idle).
+- **Agent can't reach a model:** Add a key via `spov init` or `spov credentials add`. If the local server is already running, it picks up new keys on restart (it exits automatically a minute after your last session has stopped).
 - **OpenCode version mismatch:** Run `spov update` (or re-run the install script with `--with-opencode`).
 - **Anything else:** Check `~/.local/state/spov/server.log` and inspect your active config with `spov config show`.
 

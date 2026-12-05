@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jimutt/spov/internal/config"
 	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
@@ -179,33 +180,37 @@ func TestSyncBackListsWhatChangedAndCapsThePaths(t *testing.T) {
 	}
 	res.Changes[1] = git.PathChange{Status: 'A', Path: "new\x1b[2J.txt"}
 	res.Changes[2] = git.PathChange{Status: 'D', Path: "gone.txt"}
-	lines := syncChangeLines(res)
-	// The range, 30 paths and the "and N more" line.
-	if len(lines) != 1+maxSyncPaths+1 {
-		t.Fatalf("%d lines:\n%s", len(lines), strings.Join(lines, "\n"))
+	var errBuf, outBuf bytes.Buffer
+	env := &Env{Out: &outBuf, Err: &errBuf, Environ: config.MapEnv{Vars: map[string]string{}}}
+	env.closingBlock().synced(res, "work")
+	if outBuf.Len() != 0 {
+		t.Errorf("a sync result wrote to stdout: %q", outBuf.String())
 	}
-	if lines[0] != "  2 commits added: abc123456789..def123456789" {
-		t.Errorf("range line = %q", lines[0])
+	lines := strings.Split(strings.TrimRight(errBuf.String(), "\n"), "\n")
+	// The outcome, the range, 30 paths and the "and N more" line: too
+	// many for one line, so one each (DL-243).
+	if len(lines) != 1+1+maxSyncPaths+1 {
+		t.Fatalf("%d lines:\n%s", len(lines), errBuf.String())
 	}
-	if lines[len(lines)-1] != "  and 3 more" {
+	if !strings.HasPrefix(lines[0], "↓ Synced to main: 2 commits") {
+		t.Errorf("outcome line = %q", lines[0])
+	}
+	if lines[1] != "    abc1234..def1234" {
+		t.Errorf("range line = %q", lines[1])
+	}
+	if lines[len(lines)-1] != "    and 3 more" {
 		t.Errorf("last line = %q", lines[len(lines)-1])
 	}
-	all := strings.Join(lines, "\n")
+	all := errBuf.String()
 	if hasControl(strings.ReplaceAll(all, "\n", "")) || !strings.Contains(all, `A new\x1b[2J.txt`) || !strings.Contains(all, "D gone.txt") {
 		t.Errorf("paths are not shown safely:\n%q", all)
 	}
 
-	var errBuf, outBuf bytes.Buffer
-	printSyncResult(&Env{Out: &outBuf, Err: &errBuf}, res)
-	if outBuf.Len() != 0 {
-		t.Errorf("a sync result wrote to stdout: %q", outBuf.String())
-	}
-	if !strings.Contains(errBuf.String(), "Synced to main") || !strings.Contains(errBuf.String(), "gone.txt") {
-		t.Errorf("stderr = %q", errBuf.String())
-	}
-
+	// A short list fits one line under the outcome.
+	errBuf.Reset()
 	few := git.SyncResult{InPlace: true, Branch: "main", Changes: []git.PathChange{{Status: 'M', Path: "a"}}}
-	if got := syncChangeLines(few); len(got) != 1 || got[0] != "  M a" {
+	env.closingBlock().synced(few, "work")
+	if got := errBuf.String(); !strings.HasSuffix(got, "\n    M a\n") {
 		t.Errorf("a short list = %q", got)
 	}
 }

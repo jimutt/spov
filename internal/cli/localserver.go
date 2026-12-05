@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jimutt/spov/internal/credentials"
+	"github.com/jimutt/spov/internal/selfupdate"
 	"github.com/jimutt/spov/internal/server/client"
 	"github.com/jimutt/spov/internal/version"
 )
@@ -153,7 +154,11 @@ func (e *Env) localClient(ctx context.Context) (*client.Client, error) {
 		st = nil
 	}
 	if st != nil {
-		if c, ok := e.liveLocal(ctx, st); ok {
+		c, ok, err := e.liveLocal(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			return c, nil
 		}
 		// Stale or foreign. Remove it before spawning so a second CLI
@@ -163,28 +168,76 @@ func (e *Env) localClient(ctx context.Context) (*client.Client, error) {
 	return e.spawnLocal(ctx, path)
 }
 
-// liveLocal reports whether the state describes a server this CLI can
-// use, stopping one of another build on the way.
+// processStarted is when this process began, which tells a server an
+// older build left behind from one a newer build started since.
+var processStarted = time.Now()
+
+// UpgradedError is a local server of another build that started after
+// this process did: spov was updated while this command ran, and this
+// process may neither use that server nor stop it.
 //
-// @decision(DL-002)
-func (e *Env) liveLocal(ctx context.Context, st *localState) (*client.Client, bool) {
-	if st.PID <= 0 || st.Token == "" || !loopbackURL(st.URL) || !e.processAlive(st.PID) {
-		return nil, false
+// @decision(DL-238)
+type UpgradedError struct {
+	Theirs, Ours string
+	PID          int
+}
+
+func (e UpgradedError) Error() string {
+	return fmt.Sprintf("spov was updated while this command ran: the local server is %s and this command is %s, "+
+		"which cannot use it; run the next spov command from a new shell, with the updated spov "+
+		"(if this is the updated spov, stop that server: kill %d)", e.Theirs, e.Ours, e.PID)
+}
+
+// startedByNewer reports whether a server of another build was started
+// by a newer spov than this one: by release versions when both are
+// releases, else by its start against this process's.
+//
+// @decision(DL-238)
+func startedByNewer(st *localState) bool {
+	theirs, ours := releaseOf(st.Version), version.Get().Version
+	if selfupdate.IsRelease(theirs) && selfupdate.IsRelease(ours) {
+		return selfupdate.Compare(theirs, ours) > 0
 	}
-	if st.Version != version.Get().String() {
+	return st.StartedAt.After(processStarted)
+}
+
+// releaseOf is the version in a build's one-line identity, "spov 0.15.0
+// (50e69ddbb21d) built …".
+func releaseOf(identity string) string {
+	fields := strings.Fields(identity)
+	if len(fields) < 2 || fields[0] != "spov" {
+		return ""
+	}
+	return fields[1]
+}
+
+// liveLocal reports whether the state describes a server this CLI can
+// use, stopping one of an older build on the way. A server of another
+// build that started after this process is an UpgradedError, never
+// stopped.
+//
+// @decision(DL-002) @decision(DL-238)
+func (e *Env) liveLocal(ctx context.Context, st *localState) (*client.Client, bool, error) {
+	if st.PID <= 0 || st.Token == "" || !loopbackURL(st.URL) || !e.processAlive(st.PID) {
+		return nil, false, nil
+	}
+	if ours := version.Get().String(); st.Version != ours {
+		if startedByNewer(st) {
+			return nil, false, UpgradedError{Theirs: st.Version, Ours: ours, PID: st.PID}
+		}
 		// Two builds of spov never talk to each other. The old server is
 		// asked to stop, and given time to, before a new one takes the
 		// state file over.
 		e.stopProcess(st.PID)
-		return nil, false
+		return nil, false, nil
 	}
 	c := client.New(st.URL, st.Token)
 	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	if _, err := c.Me(probeCtx); err != nil {
-		return nil, false
+		return nil, false, nil
 	}
-	return c, true
+	return c, true, nil
 }
 
 // loopbackListen reports whether a listen address binds only loopback. An
@@ -239,26 +292,98 @@ func (e *Env) spawnLocal(ctx context.Context, path string) (*client.Client, erro
 				strings.TrimPrefix(err.Error(), "credentials: "))
 		}
 	}
+	e.childExit = nil
 	if err := e.spawn(ctx); err != nil {
 		return nil, fmt.Errorf("starting the local spov server: %w", err)
 	}
 	deadline := time.Now().Add(e.spawnTimeout())
+	// A child that exits is given a moment more, since another CLI's
+	// server may be the one about to answer; then its own log says why.
+	//
+	// @decision(DL-241)
+	var died error
+	exited := e.childExit
 	for {
 		st, err := readState(path)
 		if err == nil && st != nil {
-			if c, ok := e.liveLocal(ctx, st); ok {
+			c, ok, lerr := e.liveLocal(ctx, st)
+			if lerr != nil {
+				return nil, lerr
+			}
+			if ok {
 				return c, nil
 			}
 		}
 		if time.Now().After(deadline) {
+			if died != nil {
+				return nil, e.diedAtStart(died)
+			}
 			return nil, fmt.Errorf("the local spov server did not start within %s; see %s", e.spawnTimeout(), e.serverLogPath())
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		case werr := <-exited:
+			exited = nil
+			died = werr
+			if died == nil {
+				died = errors.New("exit status 0")
+			}
+			if grace := time.Now().Add(childExitGrace); grace.Before(deadline) {
+				deadline = grace
+			}
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// childExitGrace is how long a spawn waits for some server to appear
+// after its own child exited.
+const childExitGrace = time.Second
+
+// diedAtStart is a spawned server that exited before it served, quoting
+// the end of what it wrote to the log this time.
+//
+// @decision(DL-241)
+func (e *Env) diedAtStart(exit error) error {
+	lines := e.childLogLines(5)
+	if len(lines) == 0 {
+		return fmt.Errorf("the local spov server exited as it started (%w); see %s", exit, e.serverLogPath())
+	}
+	return fmt.Errorf("the local spov server exited as it started:\n  %s\nsee %s; `spov init --check` checks this machine's setup",
+		strings.Join(lines, "\n  "), e.serverLogPath())
+}
+
+// childLogLines is the last n lines the server log holds after this
+// process's newest start marker, each shown safely and clipped.
+func (e *Env) childLogLines(n int) []string {
+	raw, err := os.ReadFile(e.serverLogPath())
+	if err != nil {
+		return nil
+	}
+	marker := fmt.Sprintf(" by pid %d\n", os.Getpid())
+	text := string(raw)
+	if i := strings.LastIndex(text, marker); i >= 0 {
+		text = text[i+len(marker):]
+	} else {
+		return nil
+	}
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, clipRunes(printableLine(line), 300))
+		}
+	}
+	return out[max(0, len(out)-n):]
+}
+
+// clipRunes cuts s to at most n runes, marking a cut with an ellipsis.
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
 }
 
 func (e *Env) spawnTimeout() time.Duration {
@@ -308,8 +433,11 @@ func (e *Env) spawn(ctx context.Context) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	// Reaped by init once detached; nothing here waits for it.
-	go func() { _ = cmd.Wait() }()
+	// Reaped by init once detached; this only learns whether it exited
+	// while the spawn still waits for it.
+	exit := make(chan error, 1)
+	e.childExit = exit
+	go func() { exit <- cmd.Wait() }()
 	return nil
 }
 

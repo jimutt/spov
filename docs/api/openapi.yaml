@@ -1530,6 +1530,12 @@ components:
         at:
           format: date-time
           type: string
+        level:
+          description: warning when something in the session will not work as expected; absent or info otherwise
+          enum:
+            - warning
+            - info
+          type: string
         message:
           type: string
       required:

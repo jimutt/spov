@@ -47,7 +47,7 @@ func TestJobsCreateSendsThePullRequestPolicyAndNoPrep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	id := strings.Fields(out)[1]
+	id := strings.TrimSuffix(strings.Fields(out)[2], ".")
 	got, err := f.deps.Store.Jobs().Get(context.Background(), auth.LocalID, id)
 	if err != nil {
 		t.Fatal(err)

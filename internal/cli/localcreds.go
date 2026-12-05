@@ -223,15 +223,15 @@ func expiryPhrase(at, now time.Time) string {
 	days := int(at.Sub(now).Hours() / 24)
 	switch {
 	case !now.Before(at):
-		return "expired " + at.Format(time.DateOnly)
+		return "expired " + formatDate(at, now)
 	case days == 0:
-		return fmt.Sprintf("expires %s, within a day", at.Format(time.DateOnly))
+		return fmt.Sprintf("expires %s, within a day", formatDate(at, now))
 	case days == 1:
-		return fmt.Sprintf("expires %s, in 1 day", at.Format(time.DateOnly))
+		return fmt.Sprintf("expires %s, in 1 day", formatDate(at, now))
 	case days < 30:
-		return fmt.Sprintf("expires %s, in %d days", at.Format(time.DateOnly), days)
+		return fmt.Sprintf("expires %s, in %d days", formatDate(at, now), days)
 	}
-	return "expires " + at.Format(time.DateOnly)
+	return "expires " + formatDate(at, now)
 }
 
 // minRedactableSecret is the shortest value replaced literally, so a

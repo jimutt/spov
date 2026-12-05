@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jimutt/spov/internal/server/client"
 )
@@ -46,7 +47,9 @@ func TestReportSaysTheFilesExpired(t *testing.T) {
 	c := expiryServer(t, "2026-12-03T10:00:00Z", http.StatusGone, &reads)
 	for _, args := range [][]string{{"jobs", "report", "job_1"}, {"jobs", "report", "job_1", "r.md", "--save", t.TempDir()}} {
 		_, _, err := runWith(t, Env{Client: c}, args...)
-		if err == nil || !strings.Contains(err.Error(), "the reports of job job_1 expired on 2026-12-03") {
+		// In the CLI's one date form (DL-252).
+		want := "the reports of job job_1 expired on " + formatDate(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), time.Now())
+		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
@@ -68,7 +71,8 @@ func TestJobsShowSaysWhenTheFilesExpired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Files expired") || !strings.Contains(out, "2026-12-03T10:00:00Z") {
+	// In the CLI's one time form (DL-252).
+	if !strings.Contains(out, "Files expired") || !strings.Contains(out, formatWhen(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), time.Now())) {
 		t.Errorf("jobs show does not say the files expired:\n%s", out)
 	}
 }

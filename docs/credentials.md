@@ -16,7 +16,7 @@ None of these secrets enter the sandbox where the agent runs. A credential proxy
 ```sh
 spov credentials add <name>      # prompts without echo (git tokens are verified before saving)
 spov credentials                 # list stored credentials
-spov credentials remove <name>   # remove one
+spov credentials remove <name>   # remove one; asks first, or pass --yes when no terminal is attached
 ```
 
 `<name>` is a platform name from your local config, a hosted platform key (`github`, `forgejo:<host>`, `gitea:<host>`, `gitlab:<host>`), or a model provider env var like `ANTHROPIC_API_KEY`. Only a platform the server is configured with, or a provider variable spov passes to sandboxes, can be stored; anything else would never be used, so it is refused with the names that are. No command ever prints a stored secret back.
@@ -106,7 +106,7 @@ Locally, exported environment variables work automatically — or store keys so 
 spov credentials add ANTHROPIC_API_KEY
 ```
 
-Exported keys override stored ones. A local server reads its keys at startup, so keys added while it is running take effect after it restarts (it exits automatically after 1 minute idle, or you can stop the `spov serve --local` process). Hosted servers read your stored keys on every launch.
+Exported keys override stored ones. A local server reads its keys at startup, so keys added while it is running take effect after it restarts (it exits automatically a minute after your last session has stopped, or you can stop the `spov serve --local` process). Hosted servers read your stored keys on every launch.
 
 ### OpenCode Go and Zen
 

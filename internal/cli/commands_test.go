@@ -46,7 +46,7 @@ func TestLs(t *testing.T) {
 	}
 	// REPOS comes from the clones the tags recorded, since an adopted
 	// sandbox has no request.
-	for _, want := range []string{"NAME", "STATE", "morning", "running", "1h30m", "acme/app"} {
+	for _, want := range []string{"NAME", "STATE", "morning", "running", "1h 30m", "acme/app"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
@@ -64,7 +64,7 @@ func TestLsShowsAge(t *testing.T) {
 	}{
 		{30 * time.Second, "30s"},
 		{5 * time.Minute, "5m"},
-		{2*time.Hour + 15*time.Minute, "2h15m"},
+		{2*time.Hour + 15*time.Minute, "2h 15m"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -104,8 +104,15 @@ func (f *apiFixture) seedStored(n int, state store.SessionState, from time.Time)
 func TestLsShowsTheNewestFiveAndKeepsLiveOnes(t *testing.T) {
 	f := newAPIFixture(t)
 	base := time.Now().Add(-2 * time.Hour)
-	live := f.seedStored(1, store.StateRunning, base)
-	done := f.seedStored(6, store.StateStopped, base.Add(time.Minute))
+	// The table names sessions, not their IDs (DL-250).
+	named := func(ids []string) []string {
+		for i, id := range ids {
+			ids[i] = "s-" + id[len(id)-6:]
+		}
+		return ids
+	}
+	live := named(f.seedStored(1, store.StateRunning, base))
+	done := named(f.seedStored(6, store.StateStopped, base.Add(time.Minute)))
 
 	out, _, err := runWith(t, f.env, "ls")
 	if err != nil {
@@ -417,7 +424,7 @@ func TestFlyTerminatesOnTUIExit(t *testing.T) {
 		t.Errorf("%d connect tokens minted, want the launcher's and the client's", n)
 	}
 	// The plain progress lines are the launcher's own, unchanged.
-	for _, want := range []string{"preparing tokens...", "starting sandbox...", "waiting for server...", "is ready"} {
+	for _, want := range []string{"preparing tokens...", "starting sandbox...", "waiting for server...", "Stopped."} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
@@ -437,7 +444,7 @@ func TestFlyKeepLeavesTheSandboxRunning(t *testing.T) {
 	if f.provider.Running() != 1 {
 		t.Error("the sandbox was terminated despite --keep")
 	}
-	for _, want := range []string{"spov attach kept", "spov stop kept", "still running"} {
+	for _, want := range []string{"spov attach kept", "spov stop kept", "Still running", "so far · sandbox about $"} {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, stderr)
 		}
@@ -496,12 +503,14 @@ func TestFlyUsesTheGivenName(t *testing.T) {
 }
 
 // TestFlyReportsCostAndRepos: the summary comes from the server's view
-// of the session, so it reflects the defaults the server applied.
+// of the session, so it reflects the defaults the server applied. A
+// launch that hands over to no TUI says the sandbox's shape; one that
+// ends closes with what ran and what it cost.
 //
-// @decision(DL-029) @decision(DL-002)
+// @decision(DL-029) @decision(DL-002) @decision(DL-242)
 func TestFlyReportsCostAndRepos(t *testing.T) {
 	f := newAPIFixture(t)
-	_, stderr, err := runWith(t, f.env, "fly")
+	_, stderr, err := runWith(t, f.env, "fly", "--no-attach", "--name", "shaped")
 	if err != nil {
 		t.Fatalf("fly: %v\n%s", err, stderr)
 	}
@@ -509,6 +518,18 @@ func TestFlyReportsCostAndRepos(t *testing.T) {
 		if !strings.Contains(stderr, want) {
 			t.Errorf("summary lacks %q:\n%s", want, stderr)
 		}
+	}
+	_, stderr, err = runWith(t, f.env, "fly", "--name", "ended")
+	if err != nil {
+		t.Fatalf("fly: %v\n%s", err, stderr)
+	}
+	for _, want := range []string{"ended · alice/spov · ", " · sandbox about $", "✓ Stopped."} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the closing block lacks %q:\n%s", want, stderr)
+		}
+	}
+	if strings.Contains(stderr, "is ready") || strings.Contains(stderr, "sb-") {
+		t.Errorf("the closing block names the sandbox rather than the session:\n%s", stderr)
 	}
 }
 
@@ -743,7 +764,7 @@ func TestFlyCarriesTheConfiguredEgressIntoTheSandbox(t *testing.T) {
 // @decision(DL-029) @decision(DL-002)
 func TestFlySandboxConfigReachesTheSandbox(t *testing.T) {
 	f := newAPIFixtureWithConfig(t, defaultConfig+"sandbox:\n  cpu: 2\n  memory_mib: 4096\n  cpu_limit: 4\n  timeout: 2h\n  idle_timeout: 5m\n  regions: [eu-west]\n  workdir: /srv\n")
-	_, stderr, err := runWith(t, f.env, "fly")
+	_, stderr, err := runWith(t, f.env, "fly", "--no-attach")
 	if err != nil {
 		t.Fatalf("fly: %v\n%s", err, stderr)
 	}
@@ -789,6 +810,61 @@ func TestFlyReportsAFailedLaunch(t *testing.T) {
 	}
 	if f.provider.Running() != 0 || f.tuiRuns != 0 {
 		t.Error("something ran after a failed launch")
+	}
+}
+
+// A Ctrl-C after the sandbox is ready but before the TUI takes over
+// terminates it, rather than leaving it billing behind an error about
+// the proxy.
+//
+// @decision(DL-239)
+func TestAnInterruptBeforeTheHandoverTerminatesTheSandbox(t *testing.T) {
+	f := newAPIFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	locates := 0
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		locates++
+		if locates == 2 {
+			// The second look is prepareTUI's, after the launch.
+			cancel()
+			return opencode.Located{}, context.Canceled
+		}
+		return opencode.Located{Path: "/fake/opencode"}, nil
+	}
+	var out, errBuf strings.Builder
+	f.env.Out, f.env.Err = &out, &errBuf
+	root := NewRoot(f.env)
+	root.SetArgs([]string{"fly", "--name", "late"})
+	err := root.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "cancelled: the sandbox was terminated") || !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v", err)
+	}
+	f.waitFor("the interrupted session's sandbox to end", func() bool {
+		return f.provider.Running() == 0 && f.session("late").State == store.StateStopped
+	})
+	if f.tuiRuns != 0 {
+		t.Error("the TUI ran")
+	}
+
+	// A Ctrl-C after the checks passed, just before OpenCode starts.
+	ctx, cancel = context.WithCancel(context.Background())
+	locates = 0
+	f.env.LocateBinary = func(context.Context, string) (opencode.Located, error) {
+		if locates++; locates == 2 {
+			cancel()
+		}
+		return opencode.Located{Path: "/fake/opencode"}, nil
+	}
+	root = NewRoot(f.env)
+	root.SetArgs([]string{"fly", "--name", "later"})
+	if err := root.ExecuteContext(ctx); err == nil || !strings.Contains(err.Error(), "cancelled: the sandbox was terminated") {
+		t.Fatalf("err = %v", err)
+	}
+	f.waitFor("the second interrupted session's sandbox to end", func() bool {
+		return f.provider.Running() == 0 && f.session("later").State == store.StateStopped
+	})
+	if f.tuiRuns != 0 {
+		t.Error("the TUI ran")
 	}
 }
 
@@ -912,7 +988,8 @@ func TestFormatAge(t *testing.T) {
 		{0, "-"},
 		{45 * time.Second, "45s"},
 		{3 * time.Minute, "3m"},
-		{90 * time.Minute, "1h30m"},
+		{90 * time.Minute, "1h 30m"},
+		{504 * time.Hour, "21d 0h"},
 	}
 	for _, tt := range tests {
 		if got := formatAge(tt.d); got != tt.want {

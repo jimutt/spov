@@ -53,6 +53,23 @@ func TestAttachConnectsThroughTheServer(t *testing.T) {
 	}
 }
 
+// A resumed session's attach gives the age of what is billing now, its
+// current run, not the session's.
+//
+// @decision(DL-029)
+func TestAttachGivesTheCurrentRunsAge(t *testing.T) {
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	run := now.Add(-10 * time.Minute)
+	var errBuf strings.Builder
+	env := &Env{Err: &errBuf, Now: func() time.Time { return now }}
+	printAttachedSummary(env, &liveSession{View: server.SessionView{
+		Name: "resumed", CreatedAt: now.Add(-72 * time.Hour), RunStartedAt: &run,
+	}})
+	if got := errBuf.String(); !strings.Contains(got, "running for 10m") {
+		t.Errorf("summary = %q, want the current run's 10m", got)
+	}
+}
+
 // TestAttachNeverTerminates: attach is the way back into a session, and
 // `stop` is the way out of one. Exiting the TUI must leave the sandbox up.
 //

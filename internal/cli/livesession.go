@@ -88,7 +88,7 @@ func (e *Env) connectSession(ctx context.Context, c *client.Client, view server.
 			// @decision(DL-002)
 			fresh, rerr := e.reconnect(ctx, cur)
 			if rerr != nil {
-				return session.Connection{}, err
+				return session.Connection{}, afterReconnect(err, rerr)
 			}
 			conn, err = fresh.Connect(ctx, viewName(view))
 		}
@@ -170,14 +170,21 @@ func (r *launchReporter) Step(ev server.StepEvent) {
 	}
 }
 
+// Note takes a launch note by its level: a warning is counted in the
+// view and repeated at the end; information is the view's note line, or
+// an indented line without one.
+//
+// @decision(DL-245)
 func (r *launchReporter) Note(ev server.NoteEvent) {
+	if ev.Level == server.NoteWarning {
+		r.env.launchWarning(printableLine(ev.Message))
+		return
+	}
 	if r.steps != nil {
 		r.steps.Note(Printable(ev.Message))
 		return
 	}
-	// Held rather than printed when a view is up, for the same reason
-	// every other warning is; without one this prints immediately.
-	r.env.deferWarning("spov: " + Printable(ev.Message))
+	r.env.deferWarning("  " + printableLine(ev.Message))
 }
 
 func (r *launchReporter) Ready(ev server.ReadyEvent) { r.view = ev.Session }
@@ -194,12 +201,21 @@ func (e *Env) launchSession(ctx context.Context, c *client.Client, req server.Se
 	if err != nil {
 		return server.SessionView{}, err
 	}
+	return e.followLaunch(ctx, c, id, req.Name, true)
+}
 
+// followLaunch follows a launch, a new session's or a resumed run's, to
+// its end: into the drawn view when there is one, else as plain lines.
+// With cancelStops a Ctrl-C cancels it, which terminates whatever it
+// created; without, the run goes on and only the following ends.
+//
+// @decision(DL-024) @decision(DL-248)
+func (e *Env) followLaunch(ctx context.Context, c *client.Client, id, name string, cancelStops bool) (server.SessionView, error) {
 	rep := &launchReporter{env: e, progress: e.Err}
 	if e.activeView != nil {
 		rep.steps, rep.progress = e.activeView, nil
 	}
-	err = c.Follow(ctx, id, rep, client.FollowOptions{})
+	err := c.Follow(ctx, id, rep, client.FollowOptions{})
 	switch {
 	case err == nil:
 		return rep.view, nil
@@ -207,6 +223,8 @@ func (e *Env) launchSession(ctx context.Context, c *client.Client, req server.Se
 		// The server has already torn down whatever it created; the
 		// problem is the whole story.
 		return server.SessionView{}, fmt.Errorf("launch failed: %s", Printable(rep.problem.Detail))
+	case ctx.Err() != nil && !cancelStops:
+		return server.SessionView{}, cancelledError{err: err, what: "stopped following; the run goes on: spov attach " + name}
 	case ctx.Err() != nil:
 		// The user gave up: a delete cancels the server's launch and
 		// terminates whatever exists. Bounded, and detached from the
@@ -217,36 +235,41 @@ func (e *Env) launchSession(ctx context.Context, c *client.Client, req server.Se
 		defer cancel()
 		if derr := c.DeleteSession(stopCtx, id); derr != nil {
 			return server.SessionView{}, fmt.Errorf("%w; the launch could not be cancelled (%w), so the sandbox may still be running: %s",
-				err, derr, stopHint(req.Name))
+				err, derr, stopHint(name))
 		}
-		return server.SessionView{}, fmt.Errorf("%w; the launch was cancelled", err)
+		return server.SessionView{}, cancelledError{err: err, what: "the launch was cancelled; nothing is left running"}
 	default:
 		// Lost the server mid-launch. The session may be running and
 		// billing; say how to stop it.
-		return server.SessionView{}, fmt.Errorf("%w\nthe launch may still have succeeded; %s", err, stopHint(req.Name))
+		return server.SessionView{}, fmt.Errorf("%w\nthe launch may still have succeeded; %s", err, stopHint(name))
 	}
 }
 
-// terminateSession tears the session's sandbox down after the TUI exits.
+// cancelledError is an interrupt's outcome worded for a person, still
+// the context's error underneath.
+type cancelledError struct {
+	err  error
+	what string
+}
+
+func (e cancelledError) Error() string { return "cancelled: " + e.what }
+func (e cancelledError) Unwrap() error { return e.err }
+
+// abandonLaunch terminates a session the user interrupted after its
+// sandbox was ready but before the TUI took over, so a Ctrl-C there never
+// leaves it billing. It is bounded and detached from the cancelled
+// context, as terminateSession is.
 //
-// @decision(DL-029)
-func terminateSession(ctx context.Context, env *Env, c *client.Client, sess *liveSession) error {
+// @decision(DL-029) @decision(DL-239)
+func abandonLaunch(ctx context.Context, env *Env, c *client.Client, view server.SessionView) error {
 	_, _ = fmt.Fprintln(env.Err, "Terminating the sandbox...")
-	detach(env, sess)
-
-	// Detached from the caller's context so a Ctrl-C cannot prevent the
-	// teardown it is meant to trigger, but bounded so a hung server does
-	// not hang spov on the one operation the user most wants to finish.
-	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminateTimeout)
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), terminateTimeout)
 	defer cancel()
-
-	if err := env.deleteSession(closeCtx, c, sess.View); err != nil {
-		// The sandbox is still running and still billing. Say so.
-		_, _ = fmt.Fprintf(env.Err, "spov: the sandbox could NOT be terminated and is still billing: %s\n", Printable(err.Error()))
-		printAttachHint(env, sess.Name())
-		return err
+	if err := env.deleteSession(stopCtx, c, view); err != nil {
+		return cancelledError{err: ctx.Err(), what: fmt.Sprintf("the sandbox could not be terminated (%v) and may still be billing: %s",
+			err, stopHint(viewName(view)))}
 	}
-	return nil
+	return cancelledError{err: ctx.Err(), what: "the sandbox was terminated"}
 }
 
 // terminateTimeout bounds teardown. Modal's terminate waits for the
@@ -288,14 +311,6 @@ func printLaunchedSummary(env *Env, v server.SessionView, version string) {
 		time.Duration(v.Sandbox.TimeoutSecs)*time.Second, time.Duration(v.Sandbox.IdleSecs)*time.Second, hourlyCost(v.Sandbox))
 }
 
-// printAttachHint tells the user how to reach or stop a sandbox spov is
-// leaving behind.
-//
-// @decision(DL-029) @decision(DL-027)
-func printAttachHint(env *Env, name string) {
-	printAttachHintMode(env, name, false)
-}
-
 func printAttachHintMode(env *Env, name string, synced bool) {
 	_, _ = fmt.Fprintf(env.Err, "\nThe sandbox is still running.\n")
 	// No URL is printed: the sandbox has no public address, and the
@@ -332,7 +347,7 @@ func (e *Env) deleteSession(ctx context.Context, c *client.Client, v server.Sess
 	if lostServer(ctx, err) {
 		fresh, rerr := e.reconnect(ctx, c)
 		if rerr != nil {
-			return err
+			return afterReconnect(err, rerr)
 		}
 		c = fresh
 		err = c.DeleteSession(ctx, v.ID)

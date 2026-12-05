@@ -26,7 +26,7 @@ type templateFlags struct {
 
 func addTemplateFlags(env *Env, cmd *cobra.Command, t *templateFlags, key string) {
 	cmd.Flags().StringVar(&t.Name, "template", "",
-		"launch from one of your sandbox templates (see `spov templates`): its egress, credentials, variables, add-ons and"+
+		"launch from one of your sandbox templates (see spov templates): its egress, credentials, variables, add-ons and"+
 			" git access apply, under this command's flags and in place of your config files' settings; "+key+" when unset")
 	cmd.Flags().BoolVar(&t.None, "no-template", false, "launch without the template "+key+" names")
 	cmd.MarkFlagsMutuallyExclusive("template", "no-template")
@@ -120,9 +120,13 @@ func newTemplatesCmd(env *Env) *cobra.Command {
 				Templates []server.TemplateView `json:"templates"`
 			}{orEmpty(views)})
 		}
+		// @decision(DL-251)
 		if len(views) == 0 {
-			_, err := fmt.Fprintln(env.Err, "no sandbox templates; make one in the web app's Settings")
-			return err
+			if _, err := fmt.Fprintln(env.Out, "No templates."); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintln(env.Err, templatesWhere(env))
+			return nil
 		}
 		w := tabwriter.NewWriter(env.Out, 0, 0, 2, ' ', 0)
 		_, _ = fmt.Fprintln(w, "NAME\tSETS\tDESCRIPTION")
@@ -135,11 +139,13 @@ func newTemplatesCmd(env *Env) *cobra.Command {
 		Use:   "templates",
 		Short: "List your sandbox templates",
 		Long: "A sandbox template is a named set of sandbox settings (egress, routed credentials, variables, add-ons," +
-			" git access) that a launch takes with --template. Templates are made and changed in the web app's Settings.",
+			" git access) that a launch takes with --template. Templates are made and changed in a hosted server's web app;" +
+			" a local server has none, and the sandbox settings in your user file do what a template does.",
 		Args: cobra.NoArgs,
 		RunE: list,
 	}
-	listCmd := &cobra.Command{Use: "list", Short: "List your sandbox templates", Args: cobra.NoArgs, RunE: list}
+	// @decision(DL-257)
+	listCmd := &cobra.Command{Use: "list", Aliases: []string{"ls"}, Short: "List your sandbox templates", Args: cobra.NoArgs, RunE: list}
 	for _, c := range []*cobra.Command{cmd, listCmd} {
 		c.Flags().BoolVar(&jsonOut, "json", false, "print the templates as JSON")
 	}
@@ -147,7 +153,7 @@ func newTemplatesCmd(env *Env) *cobra.Command {
 	show := &cobra.Command{
 		Use:               "show <name>",
 		Short:             "Show what a sandbox template sets",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeTemplates(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := env.client(cmd.Context())
@@ -165,11 +171,12 @@ func newTemplatesCmd(env *Env) *cobra.Command {
 		},
 	}
 	show.Flags().BoolVar(&showJSON, "json", false, "print the template as JSON")
+	var removeYes bool
 	remove := &cobra.Command{
 		Use:               "remove <name>",
 		Short:             "Remove a sandbox template",
 		Long:              "Remove a sandbox template. Sessions launched from it keep the settings they were given.",
-		Args:              cobra.ExactArgs(1),
+		Args:              needArgs(1, 1),
 		ValidArgsFunction: completeTemplates(env),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := env.client(cmd.Context())
@@ -179,13 +186,19 @@ func newTemplatesCmd(env *Env) *cobra.Command {
 			if _, err := c.GetTemplate(cmd.Context(), args[0]); err != nil {
 				return templateError(err)
 			}
+			// @decision(DL-253)
+			if err := env.confirmRemoval(removeYes, fmt.Sprintf("Remove the template %s? Sessions launched from it keep their settings.", args[0]),
+				"remove it"); err != nil {
+				return err
+			}
 			if err := c.DeleteTemplate(cmd.Context(), args[0]); err != nil {
 				return templateError(err)
 			}
-			_, err = fmt.Fprintf(env.Out, "removed the sandbox template %s\n", args[0])
+			_, err = fmt.Fprintf(env.Out, "Removed the template %s.\n", args[0])
 			return err
 		},
 	}
+	remove.Flags().BoolVar(&removeYes, "yes", false, "remove without asking")
 	cmd.AddCommand(listCmd, show, remove)
 	return cmd
 }
@@ -293,4 +306,16 @@ func completeTemplates(env *Env) cobra.CompletionFunc {
 		slices.SortFunc(out, cmp.Compare[cobra.Completion])
 		return out
 	})
+}
+
+// templatesWhere says where templates are made: the web app's Settings
+// on a hosted server, and on a local one, which has no web app, the
+// user file's sandbox settings, which do what a template does.
+//
+// @decision(DL-251)
+func templatesWhere(env *Env) string {
+	if hosted, err := env.hostedServer(); err == nil && !hosted {
+		return "A local server has no web app to make templates in; the sandbox settings in your user file do what a template does."
+	}
+	return "Templates are made in the web app's Settings."
 }

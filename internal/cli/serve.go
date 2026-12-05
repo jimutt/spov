@@ -1059,11 +1059,11 @@ func (t *idleTracker) idle(d time.Duration) bool {
 	return t.inFlight == 0 && t.now().Sub(t.last) >= d
 }
 
-// watch stops the server once it has been idle for d with no session
-// starting. Kept sessions do not hold it open: their sandboxes are
-// their own record, and the next server adopts them.
+// watch stops the server once it has been idle for d with no live
+// session: a starting or running one keeps it up, so its recorder and
+// its idle stop run (a local server runs no jobs).
 //
-// @decision(DL-002)
+// @decision(DL-002) @decision(DL-247)
 func (t *idleTracker) watch(ctx context.Context, stop context.CancelFunc, st store.Store, d time.Duration) {
 	tick := time.NewTicker(min(d/4, 5*time.Second))
 	defer tick.Stop()
@@ -1080,14 +1080,7 @@ func (t *idleTracker) watch(ctx context.Context, stop context.CancelFunc, st sto
 		if err != nil {
 			continue
 		}
-		starting := false
-		for _, s := range live {
-			if s.State == store.StateStarting {
-				starting = true
-				break
-			}
-		}
-		if !starting {
+		if len(live) == 0 {
 			stop()
 			return
 		}

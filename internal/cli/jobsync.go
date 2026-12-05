@@ -31,11 +31,11 @@ func newJobsApplyCmd(env *Env) *cobra.Command {
 			"it is still on the branch and commit the job started from, else on a branch named for the job.\n\n" +
 			"On a finished job the held sandbox is then released, unless --keep. On a job still running the\n" +
 			"work so far is landed and the job carries on.",
-		Args: cobra.ExactArgs(1),
+		Args: needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeSyncJobs(env, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return applyJob(cmd.Context(), env, args[0], keep, asJSON)
+			return applyJob(cmd.Context(), env, jobArg(args[0]), keep, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&keep, "keep", false, "keep the held sandbox after applying, to apply again elsewhere")
@@ -51,7 +51,7 @@ func newJobsReleaseCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "release <job>",
 		Short: "Discard a sync job's held work and end its sandbox",
-		Args:  cobra.ExactArgs(1),
+		Args:  needArgs(1, 1),
 		// @decision(DL-023)
 		ValidArgsFunction: completeSyncJobs(env, false),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -59,11 +59,11 @@ func newJobsReleaseCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			before, err := c.GetJob(cmd.Context(), args[0])
+			before, err := c.GetJob(cmd.Context(), jobArg(args[0]))
 			if err != nil {
 				return jobError(err)
 			}
-			job, err := c.ReleaseJob(cmd.Context(), args[0], false)
+			job, err := c.ReleaseJob(cmd.Context(), jobArg(args[0]), false)
 			if err != nil {
 				return jobError(err)
 			}
@@ -71,10 +71,10 @@ func newJobsReleaseCmd(env *Env) *cobra.Command {
 				return writeJSON(env.Out, job)
 			}
 			if before.Sync == nil || !before.Sync.Held {
-				_, err = fmt.Fprintf(env.Out, "job %s holds no sandbox; nothing was released\n", job.ID)
+				_, err = fmt.Fprintf(env.Out, "Job %s holds no sandbox; nothing was released.\n", job.ID)
 				return err
 			}
-			_, err = fmt.Fprintf(env.Out, "job %s released; its work was discarded\n", job.ID)
+			_, err = fmt.Fprintf(env.Out, "Released job %s; its work was discarded.\n", job.ID)
 			return err
 		},
 	}
@@ -140,7 +140,8 @@ func applyJob(ctx context.Context, env *Env, id string, keep, asJSON bool) error
 	}
 	syncCtx, cancel := context.WithTimeout(detached, syncTimeout)
 	defer cancel()
-	printSyncResult(env, landed)
+	// @decision(DL-243)
+	env.closingBlock().synced(landed, viewName(view))
 	held := job.Sync != nil && job.Sync.Held
 	switch {
 	case !job.State.Terminal():

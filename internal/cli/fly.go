@@ -48,6 +48,13 @@ func newFlyCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "fly",
 		Short: "Launch an OpenCode session in a new sandbox",
+		// @decision(DL-249)
+		Example: `  # in a git checkout: launch it, its work synced back on exit
+  spov fly
+  # launch a repository and leave it running when the TUI exits
+  spov fly --repo alice/spov --keep
+  # use OpenCode's web UI instead of the TUI
+  spov fly --web`,
 		Long: "Launches an OpenCode session in a new sandbox and opens the TUI on it.\n\n" +
 			"Run inside a git checkout with no --repo, it launches that repository from the current branch" +
 			" and syncs the work back to it when the session closes. The checkout must be clean and on a branch;" +
@@ -101,6 +108,8 @@ func newFlyCmd(env *Env) *cobra.Command {
 		"how far the sandbox's git credentials reach: repos (this session's) or all (every repository they can);"+
 			" sandbox.git_access, then your account default, when unset")
 	addRoutedFlags(cmd, &routed, "sandbox.credentials")
+	// @decision(DL-256)
+	registerJobFlagCompletions(env, cmd)
 	addTemplateFlags(env, cmd, &template, "sandbox.template")
 	addEnvFlag(cmd, &envVars)
 	// @decision(DL-171)
@@ -260,6 +269,15 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		name = generateName(env.now())
 	}
 
+	// Before the view opens and before anything starts.
+	//
+	// @decision(DL-240)
+	if !opts.NoAttach && !opts.Web {
+		if err := checkLocalClient(ctx, env, cfg, opts); err != nil {
+			return err
+		}
+	}
+
 	// The drawn view replaces the plain progress lines only on a
 	// terminal. Its teardown is deferred rather than called at the end
 	// of the happy path: the alternate screen is a global side effect,
@@ -273,12 +291,13 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		env.activeView = view
 	}
 
+	// @decision(DL-245)
 	if syncNote != "" {
-		env.deferWarning(syncNote)
+		env.launchWarning(syncNote)
 	}
 	identity := env.gitIdentity(ctx, cfg, opts.Identity)
 	if warning := identityWarning(identity); warning != "" {
-		env.deferWarning(warning)
+		env.launchWarning(warning)
 	}
 
 	req := sessionRequest(cfg, opts, name, refs, identity)
@@ -298,6 +317,11 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	}
 
 	sess, err := env.connectSession(ctx, c, view)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil {
+		closeView(env)
+		return abandonLaunch(ctx, env, c, view)
+	}
 	if err != nil {
 		// The sandbox is up and billing; the failure is local. The
 		// server already proved the sandbox healthy, so it is left
@@ -339,23 +363,8 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 			detach(env, sess)
 			return err
 		}
-		// @decision(DL-217)
-		if sayStoppedUnderTUI(ctx, env, sess) {
-			return nil
-		}
-		if opts.Keep {
-			printAttachHintMode(env, name, syncMode)
-			detach(env, sess)
-			return nil
-		}
-		if syncMode {
-			if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-				printSyncFailureHint(env, name)
-				detach(env, sess)
-				return err
-			}
-		}
-		return terminateSession(ctx, env, c, sess)
+		// @decision(DL-242)
+		return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode, web: true})
 	}
 
 	// Prepared while the view is still up: finding the client and
@@ -364,6 +373,12 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	//
 	// @decision(DL-024)
 	binary, err := prepareTUI(ctx, env, cfg, sess, opts)
+	// @decision(DL-239)
+	if err != nil && ctx.Err() != nil {
+		closeView(env)
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err != nil {
 		closeView(env)
 		printSessionSummary(env, sess)
@@ -377,40 +392,30 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// user's shell (DL-025 step 3 still holds: spov's view is gone
 	// before opencode is spawned).
 	closeView(env)
+	// A Ctrl-C that came after the checks but before OpenCode started.
+	//
+	// @decision(DL-239)
+	// @decision(DL-245)
+	env.pauseForWarnings(ctx)
+	if ctx.Err() != nil {
+		detach(env, sess)
+		return abandonLaunch(ctx, env, c, sess.View)
+	}
 	if err := handOver(ctx, env, sess, binary, ""); err != nil {
+		if ctx.Err() != nil {
+			detach(env, sess)
+			return abandonLaunch(ctx, env, c, sess.View)
+		}
 		printSessionSummary(env, sess)
 		printAttachHintMode(env, name, syncMode)
 		detach(env, sess)
 		return err
 	}
-	// @decision(DL-217)
-	if sayStoppedUnderTUI(ctx, env, sess) {
-		return nil
-	}
 
-	// Printed after the TUI exits rather than before it starts: this is
-	// when the attach and down commands are useful, and printing them
-	// beforehand is what put a bare terminal between the two screens.
+	// After the TUI exits: what ran, what came back, what is kept.
 	//
-	// @decision(DL-024)
-	printSessionSummary(env, sess)
-
-	if opts.Keep {
-		printAttachHintMode(env, name, syncMode)
-		detach(env, sess)
-		return nil
-	}
-
-	// @decision(DL-027)
-	if syncMode {
-		if err := env.syncSessionBack(ctx, c, cfg, sess.View); err != nil {
-			printSyncFailureHint(env, name)
-			detach(env, sess)
-			return err
-		}
-	}
-
-	return terminateSession(ctx, env, c, sess)
+	// @decision(DL-242) @decision(DL-027)
+	return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode})
 }
 
 // pluginsFor is the launch's plugin list: the --plugin flags when any
@@ -521,15 +526,14 @@ func prepareTUI(ctx context.Context, env *Env, cfg config.Config, sess *liveSess
 	expected, source := expectedOpenCodeVersion(ctx, env, cfg)
 	client, err := env.locateBinary(ctx, expected)
 	if err != nil {
-		var mismatch opencode.ClientVersionMismatchError
-		switch {
-		case !asVersionMismatch(err, &mismatch) || mismatch.Unbridgeable:
-			return "", err
-		case !opts.AllowVersionMismatch:
-			return "", fmt.Errorf("%w\nre-run with --allow-version-mismatch to use it anyway", err)
+		if gerr := clientGate(err, opts); gerr != nil {
+			return "", gerr
 		}
-		env.deferWarning(fmt.Sprintf("spov: %v (continuing because --allow-version-mismatch was given)", err))
-	} else if note := driftNote(client, expected, source); note != "" {
+		env.launchWarning(fmt.Sprintf("%v (continuing because --allow-version-mismatch was given)", err))
+	} else if note := driftNote(client, expected, source); note != "" && client.Drift == opencode.MinorDrift {
+		// @decision(DL-245)
+		env.launchWarning(note)
+	} else if note != "" {
 		env.deferWarning(note)
 	}
 
@@ -537,6 +541,36 @@ func prepareTUI(ctx context.Context, env *Env, cfg config.Config, sess *liveSess
 		return "", err
 	}
 	return client.Path, nil
+}
+
+// clientGate is what a failure to locate the local client means: nil
+// for a mismatch --allow-version-mismatch bridges, else the error to
+// stop on.
+//
+// @decision(DL-035)
+func clientGate(err error, opts flyOptions) error {
+	var mismatch opencode.ClientVersionMismatchError
+	switch {
+	case !asVersionMismatch(err, &mismatch) || mismatch.Unbridgeable:
+		return err
+	case !opts.AllowVersionMismatch:
+		return fmt.Errorf("%w\nre-run with --allow-version-mismatch to use it anyway", err)
+	}
+	return nil
+}
+
+// checkLocalClient refuses, before any sandbox exists, a launch whose
+// TUI could not start: no local client, or one the version gate stops
+// on. prepareTUI runs the same gate again after the launch, which also
+// says what it found.
+//
+// @decision(DL-035) @decision(DL-240)
+func checkLocalClient(ctx context.Context, env *Env, cfg config.Config, opts flyOptions) error {
+	expected, _ := expectedOpenCodeVersion(ctx, env, cfg)
+	if _, err := env.locateBinary(ctx, expected); err != nil {
+		return clientGate(err, opts)
+	}
+	return nil
 }
 
 // driftNote says how a usable local client differs from the pin: a
@@ -595,7 +629,7 @@ func checkServerVersion(env *Env, expected, source string, sess *liveSession, al
 	if !allowMismatch {
 		return fmt.Errorf("%w\nre-run with --allow-version-mismatch to continue anyway", err)
 	}
-	env.deferWarning(fmt.Sprintf("spov: %v (continuing because --allow-version-mismatch was given)", err))
+	env.launchWarning(fmt.Sprintf("%v (continuing because --allow-version-mismatch was given)", err))
 	return nil
 }
 
@@ -782,7 +816,7 @@ func (e *Env) gitIdentity(ctx context.Context, cfg config.Config, flags git.Iden
 	// an includeIf.gitdir rule applies.
 	detected, err := local(ctx, e.Workdir)
 	if err != nil {
-		e.deferWarning(fmt.Sprintf("spov: warning: could not read your git identity: %v", err))
+		e.launchWarning(fmt.Sprintf("could not read your git identity: %v", err))
 	}
 	return git.ResolveIdentity(explicit, func() git.Identity { return detected })
 }

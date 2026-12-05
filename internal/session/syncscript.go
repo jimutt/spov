@@ -76,7 +76,8 @@ def run(*args, check=True, input=None):
     if check and r.returncode != 0:
         msg = r.stderr.decode("utf-8", errors="replace").strip() or f"{args[0]} exited with {r.returncode}"
         sys.stderr.write(msg + "\n")
-        sys.exit(r.returncode)
+        # 3 is this script's own refusal at a bound; a child's 3 is not.
+        sys.exit(1 if r.returncode == 3 else r.returncode)
     return r
 
 

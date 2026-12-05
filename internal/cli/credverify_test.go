@@ -228,19 +228,19 @@ func TestTheConfiguredServerDecidesWhereACredentialGoes(t *testing.T) {
 func TestTokenFactsReadAsOneLine(t *testing.T) {
 	now := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	got := tokenFacts(git.TokenInfo{User: "bot", Scopes: []string{"api"}, ExpiresAt: now.AddDate(0, 0, 12)}, now)
-	if got != ", verified as bot (scopes api; expires 2026-11-13, in 12 days)" {
+	if got != ", verified as bot (scopes api; expires 13 Nov, in 12 days)" {
 		t.Errorf("facts = %q", got)
 	}
 	if got := tokenFacts(git.TokenInfo{}, now); got != "" {
 		t.Errorf("nothing known = %q", got)
 	}
-	if got := expiryPhrase(now.AddDate(0, 0, 1), now); got != "expires 2026-11-02, in 1 day" {
+	if got := expiryPhrase(now.AddDate(0, 0, 1), now); got != "expires 2 Nov, in 1 day" {
 		t.Errorf("one day = %q", got)
 	}
-	if got := expiryPhrase(now.Add(time.Hour), now); got != "expires 2026-11-01, within a day" {
+	if got := expiryPhrase(now.Add(time.Hour), now); got != "expires 1 Nov, within a day" {
 		t.Errorf("hours = %q", got)
 	}
-	if got := expiryPhrase(now.AddDate(0, 0, -1), now); got != "expired 2026-10-31" {
+	if got := expiryPhrase(now.AddDate(0, 0, -1), now); got != "expired 31 Oct" {
 		t.Errorf("expired = %q", got)
 	}
 }

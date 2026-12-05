@@ -381,7 +381,7 @@ func TestAnUnforwardedProviderKeyCanStillBeRemovedLocally(t *testing.T) {
 	if err := f.store.Set(key, "x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY"); err != nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "OLD_PROVIDER_API_KEY", "--yes"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	if v, err := f.store.Get(key); err == nil && v != "" {
@@ -408,7 +408,7 @@ func TestLogoutRemovesTheCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, _, err := runWith(t, f.env, "credentials", "remove", "codefloe")
+	out, _, err := runWith(t, f.env, "credentials", "remove", "codefloe", "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func TestLogoutRemovesTheCredential(t *testing.T) {
 func TestLogoutOnNothingStoredIsNotAnError(t *testing.T) {
 	f := newLoginFixture(t)
 
-	out, _, err := runWith(t, f.env, "credentials", "remove", "codefloe")
+	out, _, err := runWith(t, f.env, "credentials", "remove", "codefloe", "--yes")
 	if err != nil {
 		t.Fatalf("logging out of a platform with nothing stored failed: %v", err)
 	}
@@ -443,7 +443,7 @@ func TestLogoutProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "OPENROUTER_API_KEY"); err != nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "OPENROUTER_API_KEY", "--yes"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.store.Get(key); !errors.Is(err, credentials.ErrNotFound) {
@@ -635,7 +635,7 @@ func TestLoginWithoutACredentialStore(t *testing.T) {
 	if _, _, err := runWith(t, f.env, "credentials", "add", "X_KEY", "--token", "t"); err == nil {
 		t.Error("expected an error with no credential store")
 	}
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "codefloe"); err == nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "codefloe", "--yes"); err == nil {
 		t.Error("expected an error with no credential store")
 	}
 }
@@ -650,7 +650,7 @@ func TestLogoutReportsADeleteFailure(t *testing.T) {
 	}
 	f.store.DeleteErr = errors.New("keyring is locked")
 
-	if _, _, err := runWith(t, f.env, "credentials", "remove", "codefloe"); err == nil {
+	if _, _, err := runWith(t, f.env, "credentials", "remove", "codefloe", "--yes"); err == nil {
 		t.Fatal("a failed delete was reported as success")
 	}
 }
@@ -850,7 +850,7 @@ func TestLocalCredentialsTakeTheServersNames(t *testing.T) {
 		t.Errorf("remove offers %s", got)
 	}
 
-	out, _, err = runWith(t, f.env, "credentials", "remove", "github")
+	out, _, err = runWith(t, f.env, "credentials", "remove", "github", "--yes")
 	if err != nil || !strings.Contains(out, "Removed the credential for gh from this machine") {
 		t.Fatalf("remove github: %q, %v", out, err)
 	}

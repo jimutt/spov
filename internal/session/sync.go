@@ -207,8 +207,25 @@ func keepAwake(ctx context.Context, h sandbox.Handle) func() {
 //
 // @decision(DL-176)
 func ExecFailure(res sandbox.ExecResult) error {
+	if res.ExitCode == SyncBoundExit {
+		return &SyncBoundError{Detail: execDetail(res)}
+	}
 	return fmt.Errorf("session: export sandbox repository state: %s", execDetail(res))
 }
+
+// SyncBoundExit is the export script's exit status when a sync-back is
+// over one of its bounds; it then wrote nothing and said why on stderr.
+//
+// @decision(DL-243)
+const SyncBoundExit = 3
+
+// SyncBoundError is a sync-back the export refused as over a bound, in
+// the script's own words. Syncing again meets the same bound.
+//
+// @decision(DL-243)
+type SyncBoundError struct{ Detail string }
+
+func (e *SyncBoundError) Error() string { return e.Detail }
 
 // maxExportOutput is how much an export may print: the state at its
 // limit in base64, and room for the JSON around it and the deleted

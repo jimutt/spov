@@ -127,7 +127,7 @@ func TestFlySyncSeedsAndSyncsBackBeforeTerminating(t *testing.T) {
 	if f.provider.Running() != 0 {
 		t.Errorf("expected sandbox to be terminated after successful sync, running=%d", f.provider.Running())
 	}
-	if !strings.Contains(stderr, "Synced to main (1 commit, 1 uncommitted file).") {
+	if !strings.Contains(stderr, "↓ Synced to main: 1 commit, 1 uncommitted file") || !strings.Contains(stderr, "✓ Stopped.") {
 		t.Errorf("stderr did not report sync summary:\n%s", stderr)
 	}
 	gotHead := strings.TrimSpace(runCLIGit(t, f.wd, "rev-parse", "HEAD"))
@@ -139,6 +139,58 @@ func TestFlySyncSeedsAndSyncsBackBeforeTerminating(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(f.wd, "wip.txt")); err != nil || string(b) != "uncommitted edit\n" {
 		t.Errorf("wip.txt = %q, err = %v", b, err)
+	}
+}
+
+// A sync that cannot land in place lands on spov/<the session's name>,
+// never on a name built from the view's display form, which no branch
+// can take.
+//
+// @decision(DL-027) @decision(DL-237)
+func TestADivergedSyncLandsOnTheSessionsOwnBranch(t *testing.T) {
+	f := newAPIFixtureWithConfig(t, platformOnlyConfig)
+	baseHead := initCLIGitRepo(t, f.wd, "git@codefloe.com:alice/spov.git")
+	sandboxClone := filepath.Join(t.TempDir(), "sandbox")
+	runCLIGit(t, f.wd, "clone", f.wd, sandboxClone)
+	runCLIGit(t, sandboxClone, "config", "user.name", "Sandbox Agent")
+	runCLIGit(t, sandboxClone, "config", "user.email", "agent@example.com")
+	if err := os.WriteFile(filepath.Join(sandboxClone, "agent.txt"), []byte("committed by agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runCLIGit(t, sandboxClone, "add", "agent.txt")
+	runCLIGit(t, sandboxClone, "commit", "-m", "agent commit")
+	sandboxHead := strings.TrimSpace(runCLIGit(t, sandboxClone, "rev-parse", "HEAD"))
+	bundlePath := filepath.Join(t.TempDir(), "agent.bundle")
+	runCLIGit(t, sandboxClone, "bundle", "create", bundlePath, baseHead+"..HEAD")
+	bundleBytes, err := os.ReadFile(bundlePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.env.RunTUI = func(_ context.Context, tui opencode.TUI) (int, error) {
+		// The person commits locally while the session runs.
+		if err := os.WriteFile(filepath.Join(f.wd, "mine.txt"), []byte("local\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		runCLIGit(t, f.wd, "add", "mine.txt")
+		runCLIGit(t, f.wd, "commit", "-m", "local work")
+		for _, h := range f.provider.Handles() {
+			outJSON, _ := json.Marshal(map[string]any{
+				"branch": "main", "base_commit": baseHead, "head_commit": sandboxHead,
+				"bundle": base64.StdEncoding.EncodeToString(bundleBytes),
+			})
+			_, _ = sessionExportProbe(h, "spov", baseHead, string(outJSON), f.provider)
+		}
+		return 0, nil
+	}
+	_, stderr, err := runWith(t, f.env, "fly", "--sync", "--name", "sync-run")
+	if err != nil {
+		t.Fatalf("fly --sync: %v\nstderr:\n%s", err, stderr)
+	}
+	if !strings.Contains(stderr, "spov/sync-run") || strings.Contains(stderr, "spov/sync ") {
+		t.Errorf("the landing does not name the session's branch:\n%s", stderr)
+	}
+	if got := strings.TrimSpace(runCLIGit(t, f.wd, "rev-parse", "refs/heads/spov/sync-run")); got != sandboxHead {
+		t.Errorf("spov/sync-run = %q, want %s", got, sandboxHead)
 	}
 }
 
@@ -221,7 +273,8 @@ func TestFlySyncFailureLeavesSandboxRunning(t *testing.T) {
 		t.Fatalf("sandbox was terminated despite sync failure (running=%d)", f.provider.Running())
 	}
 	for _, want := range []string{
-		"The sandbox was NOT terminated",
+		"✗ Could not sync",
+		"still running, so nothing is lost",
 		"spov stop keep-alive --sync",
 		"spov stop keep-alive",
 	} {
@@ -329,7 +382,7 @@ repos:
 		if err == nil {
 			t.Fatal("expected stopped session error")
 		}
-		if strings.Contains(stderr, "The sandbox was NOT terminated") {
+		if strings.Contains(stderr, "nothing is lost") {
 			t.Errorf("unexpected keep-alive hint on stopped session:\n%s", stderr)
 		}
 	})

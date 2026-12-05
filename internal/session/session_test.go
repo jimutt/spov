@@ -787,3 +787,33 @@ func TestLaunchWritesTheModelIntoTheSandboxConfig(t *testing.T) {
 		t.Errorf("the entrypoint carries no model:\n%s", script)
 	}
 }
+
+// warnReporter records notes and warnings apart.
+type warnReporter struct{ notes, warnings []string }
+
+func (r *warnReporter) Start(Step)        {}
+func (r *warnReporter) Done(Step)         {}
+func (r *warnReporter) Note(m string)     { r.notes = append(r.notes, m) }
+func (r *warnReporter) Warning(m string)  { r.warnings = append(r.warnings, m) }
+func (r *noteOnlyReporter) Start(Step)    {}
+func (r *noteOnlyReporter) Done(Step)     {}
+func (r *noteOnlyReporter) Note(m string) { r.notes = append(r.notes, m) }
+
+type noteOnlyReporter struct{ notes []string }
+
+// A launcher's warning reaches a reporter that tells warnings apart as
+// one, and any other as a note.
+//
+// @decision(DL-245)
+func TestTheLaunchersWarningsAreWarnings(t *testing.T) {
+	w := &warnReporter{}
+	(&Launcher{Steps: w}).warn("could not revoke git tokens")
+	if len(w.warnings) != 1 || len(w.notes) != 0 {
+		t.Errorf("a warner got notes %q and warnings %q", w.notes, w.warnings)
+	}
+	n := &noteOnlyReporter{}
+	(&Launcher{Steps: n}).warn("could not revoke git tokens")
+	if len(n.notes) != 1 {
+		t.Errorf("a plain reporter got %q", n.notes)
+	}
+}

@@ -3,8 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"sync"
 	"time"
 
@@ -107,10 +105,22 @@ func (b *heartbeat) beat(ctx context.Context, timeout time.Duration) bool {
 		return true
 	}
 	err = c.Heartbeat(ctx, view.ID)
+	// A local server that exited is started again, as the connector
+	// does, and asked by name, since it knows the session under a new ID.
+	//
+	// @decision(DL-002) @decision(DL-216)
+	byName := false
+	if lostServer(ctx, err) {
+		fresh, rerr := e.reconnect(ctx, c)
+		if rerr != nil {
+			return true
+		}
+		c, err, byName = fresh, fresh.Heartbeat(ctx, viewName(view)), true
+	}
 	// A replacement local server knows the session under a new ID.
 	//
 	// @decision(DL-002)
-	if client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
+	if !byName && client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
 		err = c.Heartbeat(ctx, view.Name)
 	}
 	switch {
@@ -168,26 +178,4 @@ func (b *heartbeat) finish(ctx context.Context) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.stopped
-}
-
-// sayStoppedUnderTUI says, once the TUI has exited, that the session
-// stopped while it was attached, in the server's words, and how to
-// resume it when that can. It reports whether it did, in which case the
-// caller has nothing left to do with the session: there is no sandbox to
-// sync from or to stop.
-//
-// @decision(DL-217)
-func sayStoppedUnderTUI(ctx context.Context, env *Env, sess *liveSession) bool {
-	what := sess.beat.finish(ctx)
-	if what == "" {
-		return false
-	}
-	name := printableLine(sess.Name())
-	line := "\nspov: " + name + " " + printableLine(what)
-	if strings.HasPrefix(what, "stopped") || strings.HasPrefix(what, "failed") {
-		line += "; resume it with `spov resume " + name + "`"
-	}
-	_, _ = fmt.Fprintln(env.Err, line)
-	detach(env, sess)
-	return true
 }

@@ -322,16 +322,20 @@ func (e *Env) verifyCheckoutOf(ctx context.Context, cfg config.Config, view serv
 // Ctrl-C, and the landing by nothing once it writes.
 //
 // @decision(DL-027) @decision(DL-178)
-func (e *Env) syncSessionBack(ctx context.Context, c *client.Client, cfg config.Config, view server.SessionView) error {
+func (e *Env) syncSessionBack(ctx context.Context, c *client.Client, cfg config.Config, view server.SessionView) (git.SyncResult, error) {
 	detached := context.WithoutCancel(ctx)
 	verifyCtx, cancel := context.WithTimeout(detached, syncTimeout)
 	checkout, err := e.verifySyncCheckout(verifyCtx, cfg, view)
 	cancel()
 	if err != nil {
-		return err
+		return git.SyncResult{}, err
 	}
 	repoRef, _ := singleViewRepo(view)
-	_, _ = fmt.Fprintf(e.Err, "Syncing %s/%s from the sandbox...\n", repoRef.Owner, repoRef.Name)
+	// @decision(DL-244)
+	p := e.progress()
+	defer p.Close()
+	p.Stage("Syncing "+repoRef.Owner+"/"+repoRef.Name, fmt.Sprintf("Syncing %s/%s from the sandbox...", repoRef.Owner, repoRef.Name))
+	p.Detail("measuring and packing")
 
 	// The ID first, then after a lost server a fresh client, then the
 	// name, which survives a restart that gave the session a new ID.
@@ -340,6 +344,9 @@ func (e *Env) syncSessionBack(ctx context.Context, c *client.Client, cfg config.
 		if lostServer(ctx, err) && view.Name != "" {
 			if fresh, rerr := e.reconnect(ctx, c); rerr == nil {
 				err = ask(fresh, view.Name)
+			} else {
+				// @decision(DL-238)
+				err = afterReconnect(err, rerr)
 			}
 		}
 		if client.IsNotFound(err) && !client.IsUnservedRoute(err) && view.Name != "" {
@@ -364,14 +371,10 @@ func (e *Env) syncSessionBack(ctx context.Context, c *client.Client, cfg config.
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("exporting sandbox state: %w", err)
+		return git.SyncResult{}, fmt.Errorf("exporting sandbox state: %w", err)
 	}
-	res, err := e.landSpool(detached, checkout, view, spool)
-	if err != nil {
-		return err
-	}
-	printSyncResult(e, res)
-	return nil
+	p.Detail("writing into the checkout")
+	return e.landSpool(detached, checkout, view, spool)
 }
 
 // landSpool applies a spooled sync-back to the local checkout, in place
@@ -398,29 +401,11 @@ func (e *Env) landSpool(ctx context.Context, checkout git.LocalCheckout, view se
 			spool.BaseCommit = strings.ToLower(localHead)
 		}
 	}
-	return git.ApplySync(ctx, checkout.Root, displayName(view), startBranch, spool)
-}
-
-// printSyncResult reports how the sandbox's repository state landed
-// locally.
-//
-// @decision(DL-027)
-func printSyncResult(env *Env, res git.SyncResult) {
-	if res.NoChanges {
-		_, _ = fmt.Fprintln(env.Err, "No repository changes to sync.")
-		return
-	}
-	if res.InPlace {
-		_, _ = fmt.Fprintf(env.Err, "Synced to %s (%s).\n", printableLine(res.Branch), syncCountsSummary(res.Commits, res.FilesChanged, false))
-	} else {
-		_, _ = fmt.Fprintf(env.Err, "Synced to branch %s (%s; %s).\n",
-			printableLine(res.FallbackBranch), syncCountsSummary(res.Commits, res.FilesChanged, res.DirtyCommitted), printableLine(res.Reason))
-		_, _ = fmt.Fprintf(env.Err, "  checkout: git checkout %s\n", printableLine(res.FallbackBranch))
-		_, _ = fmt.Fprintf(env.Err, "  merge:    git merge %s\n", printableLine(res.FallbackBranch))
-	}
-	for _, line := range syncChangeLines(res) {
-		_, _ = fmt.Fprintln(env.Err, line)
-	}
+	// The session's name, never its display form, names the fallback
+	// branch.
+	//
+	// @decision(DL-237)
+	return git.ApplySync(ctx, checkout.Root, viewName(view), startBranch, spool)
 }
 
 // maxSyncPaths caps the paths a sync-back lists.
@@ -428,33 +413,7 @@ func printSyncResult(env *Env, res git.SyncResult) {
 // @decision(DL-136)
 const maxSyncPaths = 30
 
-// syncChangeLines says what a sync-back changed in the checkout: the
-// commits it added (count and short range), then each changed (M),
-// added (A) and deleted (D) path, at most maxSyncPaths of them, then
-// how many more there were. The paths are the sandbox's own words, so
-// each is printed with its control characters made visible.
-//
-// @decision(DL-136)
-func syncChangeLines(res git.SyncResult) []string {
-	var lines []string
-	if res.Commits > 0 && res.RangeFrom != "" && res.RangeTo != "" {
-		word := "commits"
-		if res.Commits == 1 {
-			word = "commit"
-		}
-		lines = append(lines, fmt.Sprintf("  %d %s added: %s..%s", res.Commits, word, printableLine(res.RangeFrom), printableLine(res.RangeTo)))
-	}
-	for i, c := range res.Changes {
-		if i == maxSyncPaths {
-			lines = append(lines, fmt.Sprintf("  and %d more", len(res.Changes)-maxSyncPaths))
-			break
-		}
-		lines = append(lines, fmt.Sprintf("  %c %s", c.Status, printableLine(c.Path)))
-	}
-	return lines
-}
-
-func syncCountsSummary(commits, files int, dirtyCommitted bool) string {
+func syncCountsSummary(commits, files int) string {
 	var parts []string
 	if commits > 0 {
 		word := "commits"
@@ -468,28 +427,12 @@ func syncCountsSummary(commits, files int, dirtyCommitted bool) string {
 		if files == 1 {
 			word = "file"
 		}
-		if dirtyCommitted {
-			parts = append(parts, fmt.Sprintf("%d uncommitted %s committed", files, word))
-		} else {
-			parts = append(parts, fmt.Sprintf("%d uncommitted %s", files, word))
-		}
+		parts = append(parts, fmt.Sprintf("%d uncommitted %s", files, word))
 	}
 	if len(parts) == 0 {
 		return "updated"
 	}
 	return strings.Join(parts, ", ")
-}
-
-// printSyncFailureHint explains that the sandbox was left running after
-// a failed sync-back so no work is lost, and prints how to retry or
-// discard.
-//
-// @decision(DL-027)
-func printSyncFailureHint(env *Env, name string) {
-	_, _ = fmt.Fprintf(env.Err, "\nThe sandbox was NOT terminated and is still running so your work is not lost.\n")
-	_, _ = fmt.Fprintf(env.Err, "  retry sync and stop: spov stop %s --sync\n", name)
-	_, _ = fmt.Fprintf(env.Err, "  attach:              spov attach %s --sync\n", name)
-	_, _ = fmt.Fprintf(env.Err, "  discard and stop:    spov stop %s\n", name)
 }
 
 func platformKindsByHost(cfg config.Config) map[string]string {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jimutt/spov/internal/selfupdate"
+	"runtime"
 	"strings"
 
 	"github.com/jimutt/spov/internal/config"
@@ -287,6 +289,30 @@ func indexOf(list []string, s string) int {
 		}
 	}
 	return -1
+}
+
+// fixClient installs the pinned OpenCode client as an update does:
+// npm's package for this platform, checked against spov's recorded
+// integrity, into spov's data directory.
+//
+// @decision(DL-258) @decision(DL-124)
+func fixClient(ctx context.Context, r *initRun) error {
+	pin := r.cfg.OpenCode.Version
+	check := "npm's own integrity, since spov records none for this version"
+	if target, ok := selfupdate.OpenCodeTarget(runtime.GOOS, runtime.GOARCH); ok {
+		if _, _, integrity := sandbox.OpenCodeRelease(pin, target); integrity != "" {
+			check = "the integrity spov records"
+		}
+	}
+	if !r.confirm(ctx, fmt.Sprintf("Install OpenCode %s from npm, checked against %s, into %s?", pin, check, r.env.dataDir())) {
+		return nil
+	}
+	step := r.env.finishClient(ctx, pin)
+	if step.State == "failed" {
+		return errors.New(step.Detail)
+	}
+	r.say("%s.", upperFirst(step.Detail))
+	return nil
 }
 
 // fixImage builds the base image, as `spov serve image build` does.
