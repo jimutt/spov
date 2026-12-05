@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-259 | A sandbox's egress reaches Modal as a route-based OutboundPolicy, from Modal Go SDK 0.12.0 | proposed | sandbox | sandbox, egress, security, modal |
 | DL-258 | spov init grades the OpenCode client against the pin and installs the pinned one | accepted | cli | command-surface, init |
 | DL-257 | Every resource group lists with ls | accepted | cli | command-surface, naming |
 | DL-256 | Tab completion covers models, repositories, credentials and fixed choices | accepted | cli | command-surface, completion |
