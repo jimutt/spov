@@ -1942,6 +1942,10 @@ func (s memJobs) Create(_ context.Context, j Job) error {
 	if err := j.Validate(); err != nil {
 		return err
 	}
+	// Only ExpireFiles writes it.
+	//
+	// @decision(DL-234)
+	j.FilesExpiredAt = nil
 	defer s.m.lock()()
 	// What the composite foreign key enforces in Postgres: a job's
 	// session must exist and must be the same org's, or the job would
@@ -2056,6 +2060,10 @@ func (s memJobs) Update(_ context.Context, j Job) error {
 	//
 	// @decision(DL-102)
 	j.SyncAppliedAt = cur.SyncAppliedAt
+	// Only ExpireFiles writes it.
+	//
+	// @decision(DL-234)
+	j.FilesExpiredAt = cur.FilesExpiredAt
 	j.UpdatedAt = now
 	StampJobTimes(&j, cur, now)
 	s.m.jobs[j.ID] = copyJob(j)
@@ -2135,6 +2143,7 @@ func copyJob(j Job) Job {
 	j.ClockStartedAt = copyTime(j.ClockStartedAt)
 	j.SyncAppliedAt = copyTime(j.SyncAppliedAt)
 	j.ScheduledFor = copyTime(j.ScheduledFor)
+	j.FilesExpiredAt = copyTime(j.FilesExpiredAt)
 	return j
 }
 
@@ -2281,6 +2290,48 @@ func (s memJobs) SetSyncApplied(_ context.Context, orgID, jobID string, at time.
 	j.UpdatedAt = s.m.now()
 	s.m.jobs[jobID] = copyJob(j)
 	return nil
+}
+
+// ExpireFiles mirrors the Postgres statement: finished report jobs not
+// yet expired, by when they stopped (else their last update), oldest
+// first.
+//
+// @decision(DL-234)
+func (s memJobs) ExpireFiles(_ context.Context, stoppedBefore time.Time, limit int) (FileExpiry, error) {
+	defer s.m.lock()()
+	stopped := func(j Job) time.Time {
+		if j.StoppedAt != nil {
+			return *j.StoppedAt
+		}
+		return j.UpdatedAt
+	}
+	var due []Job
+	for _, j := range s.m.jobs {
+		if j.Kind == JobKindReport && j.FilesExpiredAt == nil && j.State.Terminal() && stopped(j).Before(stoppedBefore) {
+			due = append(due, j)
+		}
+	}
+	slices.SortFunc(due, func(a, b Job) int {
+		if c := stopped(a).Compare(stopped(b)); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	due = due[:min(len(due), max(limit, 0))]
+	var out FileExpiry
+	now := s.m.now()
+	for _, j := range due {
+		for _, f := range s.m.jobFiles[j.ID] {
+			out.Files++
+			out.Bytes += f.Size
+		}
+		delete(s.m.jobFiles, j.ID)
+		j.FilesExpiredAt = &now
+		j.UpdatedAt = now
+		s.m.jobs[j.ID] = copyJob(j)
+		out.Jobs++
+	}
+	return out, nil
 }
 
 type memOrgCredentials struct{ m *Memory }

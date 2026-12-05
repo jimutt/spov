@@ -217,7 +217,7 @@ func TestAnyVersionOfTheServiceAddons(t *testing.T) {
 	}
 	for name, want := range map[string][]string{
 		"postgres": {"postgresql-14", "trixie-pgdg main", "--export " + pgdg.fingerprint, "/etc/postgresql/14/main/pg_hba.conf"},
-		"php":      {"php8.1-cli", "php8.1-pgsql", "packages.sury.org/php/ trixie main", "--export " + suryPHP.fingerprint, "download/2.10.3/composer.phar", "'PHP 8.1.'"},
+		"php":      {"php8.1-cli", "php8.1-pgsql", "packages.sury.org/php/ trixie main", "--export " + suryPHP.fingerprint, "download/2.11.3/composer.phar", "'PHP 8.1.'"},
 		"redis":    {"'redis-server=6:7.2.*'", "'redis-tools=6:7.2.*'", "packages.redis.io/deb trixie main", "--export " + redisIO.fingerprint},
 	} {
 		for _, w := range want {
@@ -242,10 +242,10 @@ func TestAnyVersionOfTheServiceAddons(t *testing.T) {
 	if redisPin("7.2.16") != "6:7.2.16-*" || redisPin("8.0") != "6:8.0.*" {
 		t.Errorf("redisPin = %q, %q", redisPin("7.2.16"), redisPin("8.0"))
 	}
-	if c, _ := composerFor("7.1"); c != "2.2.30" {
+	if c, _ := composerFor("7.1"); c != "2.2.33" {
 		t.Errorf("PHP 7.1 gets Composer %s, want the 2.2 LTS line", c)
 	}
-	if c, _ := composerFor("8.10"); c != "2.10.3" {
+	if c, _ := composerFor("8.10"); c != "2.11.3" {
 		t.Errorf("PHP 8.10 gets Composer %s", c)
 	}
 	if _, err := Parse([]string{"redis@7.2.16", "postgres@18", "php@5.6"}); err != nil {

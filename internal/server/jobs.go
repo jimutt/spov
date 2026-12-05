@@ -678,15 +678,37 @@ func (s *Service) syncJobSessions(ctx context.Context, p auth.Principal, ids []s
 	return sessions, runs, nil
 }
 
-// GetJobFile reads one file a job delivered, under the same rules as
-// reading the job.
+// FilesExpiredError is a read of a file of a job whose collected files
+// were deleted under the report retention.
 //
-// @decision(DL-051)
+// @decision(DL-235)
+type FilesExpiredError struct{ At time.Time }
+
+func (e FilesExpiredError) Error() string {
+	return "this job's files expired on " + e.At.UTC().Format(time.DateOnly) + " under the server's report retention"
+}
+
+// GetJobFile reads one file a job delivered, under the same rules as
+// reading the job. Every path of a job whose files expired is a
+// FilesExpiredError.
+//
+// @decision(DL-051) @decision(DL-235)
 func (s *Service) GetJobFile(ctx context.Context, p auth.Principal, jobID, path string) (store.JobFile, error) {
-	if _, err := s.GetJob(ctx, p, jobID); err != nil {
+	j, err := s.GetJob(ctx, p, jobID)
+	if err != nil {
 		return store.JobFile{}, err
 	}
-	return s.deps.Store.Jobs().JobFile(ctx, p.OrgID, jobID, path)
+	if j.FilesExpiredAt != nil {
+		return store.JobFile{}, FilesExpiredError{At: *j.FilesExpiredAt}
+	}
+	f, err := s.deps.Store.Jobs().JobFile(ctx, p.OrgID, jobID, path)
+	// The pass may have run between the two reads.
+	if errors.Is(err, store.ErrNotFound) {
+		if again, gerr := s.GetJob(ctx, p, jobID); gerr == nil && again.FilesExpiredAt != nil {
+			return store.JobFile{}, FilesExpiredError{At: *again.FilesExpiredAt}
+		}
+	}
+	return f, err
 }
 
 // ReportImages lists, without bodies, the collected images a report
