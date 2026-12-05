@@ -51,7 +51,7 @@ If a pipeline chooses the branch itself — or asks a follow-up job to push more
 |---|---|
 | `spov jobs` (`list`) | List jobs newest first: 5 per page (`-n`, `--page`), plus any older unfinished jobs |
 | `spov jobs show <id>` | Show full job details, verdict, and deliverables |
-| `spov jobs report <id> [<path>]` | Print a report (`--save <dir>` downloads it with linked images). Raw when piped/redirected; terminal control characters escaped on a TTY. |
+| `spov jobs report <id> [<path>]` | Print a report (`--save <dir>` downloads it with linked images). Raw when piped/redirected; terminal control characters escaped on a TTY. Fails with the date once the server's `reports.retention` has deleted the job's files. |
 | `spov attach <session>` | Join the job's session (waits automatically while queued or starting) |
 | `spov jobs wait <id>` | Wait until the job finishes and exit with an outcome code ([From a script](#from-a-script)) |
 | `spov jobs interrupt <id>` | Stop the current turn and take over (`steered` state) |
@@ -146,6 +146,8 @@ Cadence flags:
 - `--hourly`, `--daily HH:MM`, `--weekly "DAY HH:MM"`, or `--monthly "DAY HH:MM"` (days `1`–`28`; use `--cron` for later days)
 - `--cron "<expr>"` (5-field cron or `@hourly`, `@daily`, `@weekly`, `@monthly`)
 - `--tz <IANA zone>` (defaults to your local machine's timezone, else `UTC`)
+
+A server keeps collected reports forever unless its operator sets `reports.retention` ([Configuration](configuration.md)); after that long, a finished report job's files are deleted. The job, its verdict and its list of reports stay, marked as expired on the session page, in `spov jobs show` and as `files_expired_at` in the API, whose file endpoint then answers `410 Gone`. A schedule's runs follow the same rule, so set a retention longer than its period to keep its latest report.
 
 Schedules can run at most once per hour. A scheduled slot is skipped if the previous run is still unfinished or you are at your job quota, and three failed triggers in a row automatically pause the schedule.
 

@@ -695,6 +695,10 @@ func writeJobDetail(env *Env, j server.JobView) error {
 	if j.StoppedAt != nil {
 		_, _ = fmt.Fprintf(w, "Stopped\t%s\n", j.StoppedAt.Format(time.RFC3339))
 	}
+	// @decision(DL-235)
+	if j.FilesExpiredAt != nil {
+		_, _ = fmt.Fprintf(w, "Files expired\t%s\n", j.FilesExpiredAt.Format(time.RFC3339))
+	}
 	// When the clock runs out while it counts, and what is left while a
 	// person steers.
 	//
@@ -864,6 +868,10 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return jobError(err)
 			}
+			// @decision(DL-235)
+			if job.FilesExpiredAt != nil {
+				return reportsExpired(job.ID, job.FilesExpiredAt)
+			}
 			var reports []server.DeliverableView
 			for _, d := range job.Deliverables {
 				if d.Kind == store.DeliverableReport && d.Status == store.DeliverableVerified {
@@ -890,6 +898,12 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 				return nil
 			}
 			body, _, err := c.GetJobFile(ctx, job.ID, path)
+			// The files expired between the two reads.
+			//
+			// @decision(DL-235)
+			if client.StatusOf(err) == http.StatusGone {
+				return reportsExpired(job.ID, nil)
+			}
 			if err != nil {
 				return jobError(err)
 			}
@@ -909,6 +923,17 @@ func newJobsReportCmd(env *Env) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&saveDir, "save", "", "Write the report and its images into this directory")
 	return cmd
+}
+
+// reportsExpired is the error of a report read from a job whose
+// collected files expired, with the date when it is known.
+//
+// @decision(DL-235)
+func reportsExpired(jobID string, at *time.Time) error {
+	if at == nil {
+		return fmt.Errorf("the reports of job %s expired under the server's report retention", jobID)
+	}
+	return fmt.Errorf("the reports of job %s expired on %s under the server's report retention", jobID, at.Format(time.DateOnly))
 }
 
 // saveReport writes a report and every collected image it links under

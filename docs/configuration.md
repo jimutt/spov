@@ -120,6 +120,9 @@ history:                            # session history retention and storage limi
   retention: 720h                   # local server only: delete stopped sessions after this duration; 0 keeps forever
   max_session_mib: 1024             # any server: max stored events/messages per session before recording stops
 
+reports:                            # collected report files of finished report jobs
+  retention: 0s                     # delete them this long after the job finished; 0 keeps forever, else at least 1h
+
 metrics:                            # see docs/metrics.md; OTLP uses OTEL_EXPORTER_OTLP_* env vars
   prometheus_listen: 127.0.0.1:9464 # serves unauthenticated GET /metrics on its own listener; empty disables
 
@@ -136,7 +139,7 @@ prep:                               # control-plane model call that prepares a j
 | `repos`, `landing`, `server.url`, `updates` | CLI |
 | `platforms`, `opencode` | CLI and `spov serve` |
 | `sandbox`, `git.name`, `git.email` | CLI (sent with each request); `spov serve` uses its own as defaults |
-| `modal`, `quotas`, `snapshots`, `history`, `metrics`, `prep`, `git.allow_all`, `server.trusted_proxies` | `spov serve` only |
+| `modal`, `quotas`, `snapshots`, `history`, `reports`, `metrics`, `prep`, `git.allow_all`, `server.trusted_proxies` | `spov serve` only |
 
 The server's own `sandbox.addons` and `sandbox.apt` apply whenever a launch doesn't specify them (such as sessions started from the web dashboard).
 
