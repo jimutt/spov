@@ -150,7 +150,7 @@ func (p *ModalProvider) bakeProxyImage(ctx context.Context, binary []byte, name 
 	if err != nil {
 		return "", fmt.Errorf("sandbox: build the proxy base image: %w", err)
 	}
-	sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, base, &modal.SandboxCreateParams{
+	sb, err := p.client.Sandboxes.Create(ctx, p.app, base, &modal.SandboxCreateParams{
 		Command: []string{"sleep", "infinity"},
 		Timeout: 10 * time.Minute,
 		Tags:    map[string]string{"spov-bake": name},

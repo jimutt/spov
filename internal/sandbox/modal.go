@@ -87,9 +87,10 @@ func (c ModalCredentials) Set() bool { return c.TokenID != "" && c.TokenSecret !
 const ModalMaxThrottleWait = 30 * time.Second
 
 // NewModalProvider connects to Modal and resolves the app. Credentials
-// come from cfg when set, otherwise from the ambient profile.
+// come from cfg when set, otherwise from the ambient profile; the
+// sandbox backend is always V2 (v2Client).
 //
-// @decision(DL-029) @decision(DL-010)
+// @decision(DL-029) @decision(DL-010) @decision(DL-259)
 func NewModalProvider(ctx context.Context, cfg ModalConfig) (*ModalProvider, error) {
 	if cfg.AppName == "" {
 		return nil, fmt.Errorf("sandbox: modal provider needs an app name")
@@ -104,7 +105,7 @@ func NewModalProvider(ctx context.Context, cfg ModalConfig) (*ModalProvider, err
 		params.TokenID = cfg.Credentials.TokenID
 		params.TokenSecret = cfg.Credentials.TokenSecret
 	}
-	client, err := modal.NewClientWithOptions(params)
+	client, err := v2Client(params)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: connect to modal: %w", err)
 	}
@@ -137,10 +138,10 @@ func (p *ModalProvider) Close() error {
 	return nil
 }
 
-// Create starts a sandbox on the Sandbox v2 backend and waits for
-// readiness.
+// Create starts a sandbox on the Sandbox v2 backend, which v2Client
+// chose for the client, and waits for readiness.
 //
-// @decision(DL-029)
+// @decision(DL-029) @decision(DL-259)
 func (p *ModalProvider) Create(ctx context.Context, spec Spec) (Handle, error) {
 	if err := spec.Validate(); err != nil {
 		return nil, err
@@ -154,7 +155,7 @@ func (p *ModalProvider) Create(ctx context.Context, spec Spec) (Handle, error) {
 		return nil, err
 	}
 
-	sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+	sb, err := p.client.Sandboxes.Create(ctx, p.app, image, params)
 	// An experimental option Modal no longer takes must not block a
 	// launch: create once more without it, and never ask again.
 	//
@@ -164,7 +165,7 @@ func (p *ModalProvider) Create(ctx context.Context, spec Spec) (Handle, error) {
 			p.warn(fmt.Sprintf("Modal refused exit snapshots (%s); sandboxes are created without them until this server restarts, so sessions resume from their transcripts", err))
 		}
 		delete(params.ExperimentalOptions, exitSnapshotOption)
-		sb, err = p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+		sb, err = p.client.Sandboxes.Create(ctx, p.app, image, params)
 	}
 	if err != nil {
 		var exists modal.AlreadyExistsError
@@ -311,13 +312,8 @@ func (p *ModalProvider) createParams(ctx context.Context, spec Spec) (*modal.San
 		Tags:           maps.Clone(spec.Tags),
 	}
 
-	// Both allowlists are always sent. Modal refuses to restrict a sandbox
-	// created with open (nil) network access, and an empty allowlist
-	// blocks everything, so "open" is sent as the allow-all entries.
-	//
-	// @decision(DL-031)
-	params.OutboundCIDRAllowlist = &modal.Allowlist{Entries: slices.Clone(spec.Egress.CIDRs)}
-	params.OutboundDomainAllowlist = &modal.Allowlist{Entries: slices.Clone(spec.Egress.Domains)}
+	// @decision(DL-031) @decision(DL-259)
+	params.OutboundPolicy = outboundPolicy(spec.Egress)
 	params.InboundCIDRAllowlist = slices.Clone(spec.InboundCIDRs)
 	params.CPULimit = spec.CPULimit
 	params.MemoryLimitMiB = spec.MemoryLimitMiB
@@ -421,8 +417,8 @@ func (p *ModalProvider) Get(ctx context.Context, ref string) (Handle, error) {
 	if byID {
 		sb, err = p.client.Sandboxes.FromID(ctx, ref, nil)
 	} else {
-		sb, err = p.client.Sandboxes.ExperimentalFromName(ctx, p.app.Name, ref,
-			&modal.SandboxExperimentalFromNameParams{Environment: p.env})
+		sb, err = p.client.Sandboxes.FromName(ctx, p.app.Name, ref,
+			&modal.SandboxFromNameParams{Environment: p.env})
 	}
 	if err != nil {
 		return nil, p.resolveErr(ref, byID, err)
@@ -454,12 +450,12 @@ func (p *ModalProvider) resolveErr(ref string, byID bool, err error) error {
 	return fmt.Errorf("sandbox: resolve %q: %w", ref, err)
 }
 
-// List returns v2 sandboxes in the app carrying all the given tags. v2
-// sandboxes are invisible to the v1 List call.
+// List returns the app's sandboxes carrying all the given tags, from the
+// v2 backend v2Client chose.
 //
-// @decision(DL-029)
+// @decision(DL-029) @decision(DL-259)
 func (p *ModalProvider) List(ctx context.Context, tags map[string]string) ([]Info, error) {
-	seq, err := p.client.Sandboxes.ExperimentalList(ctx, &modal.SandboxExperimentalListParams{
+	seq, err := p.client.Sandboxes.List(ctx, &modal.SandboxListParams{
 		AppID: p.app.AppID,
 		Tags:  tags,
 	})
@@ -549,17 +545,14 @@ func (h *modalHandle) ConnectToken(ctx context.Context, port int, metadata strin
 	return Connect{URL: creds.URL, Token: creds.Token}, nil
 }
 
-// SetEgress narrows a running sandbox's egress.
+// SetEgress replaces a running sandbox's egress.
 //
-// @decision(DL-031)
+// @decision(DL-031) @decision(DL-259)
 func (h *modalHandle) SetEgress(ctx context.Context, policy EgressPolicy) error {
 	if err := policy.Validate(); err != nil {
 		return err
 	}
-	err := h.sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-		OutboundCIDRAllowlist:   &modal.Allowlist{Entries: slices.Clone(policy.CIDRs)},
-		OutboundDomainAllowlist: &modal.Allowlist{Entries: slices.Clone(policy.Domains)},
-	})
+	err := h.sb.SetOutboundPolicy(ctx, outboundPolicy(policy))
 	if err != nil {
 		return fmt.Errorf("sandbox: set egress on %s: %w", h.sb.SandboxID, err)
 	}

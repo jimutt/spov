@@ -245,7 +245,11 @@ func (p EgressPolicy) Validate() error {
 
 // validDomain accepts a hostname or a leading-wildcard pattern. It is
 // deliberately strict: a domain with a scheme or a path silently matches
-// nothing, which reads as an egress rule that is not working.
+// nothing, which reads as an egress rule that is not working. It refuses
+// everything Modal's own check refuses, so a launch never reaches Modal
+// with a policy it will not take.
+//
+// @decision(DL-031) @decision(DL-259)
 func validDomain(d string) error {
 	if d == AllowAllDomains {
 		return nil
@@ -258,7 +262,10 @@ func validDomain(d string) error {
 		return fmt.Errorf("sandbox: egress domain %q must be a hostname, not a URL or pattern", d)
 	}
 	labels := strings.Split(rest, ".")
-	if len(labels) < 2 && !wildcard {
+	switch {
+	case len(labels) < 2 && wildcard:
+		return fmt.Errorf("sandbox: egress domain %q is a wildcard over a whole top-level domain; name a domain under it", d)
+	case len(labels) < 2:
 		return fmt.Errorf("sandbox: egress domain %q is not a fully qualified name", d)
 	}
 	// An IP belongs in the CIDR list: domains are matched by SNI, so an
@@ -279,13 +286,17 @@ func validLabel(label, domain string) error {
 	if label == "" {
 		return fmt.Errorf("sandbox: egress domain %q has an empty label", domain)
 	}
+	if len(label) > 63 {
+		return fmt.Errorf("sandbox: egress domain %q has a label over 63 characters", domain)
+	}
 	if strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
 		return fmt.Errorf("sandbox: egress domain %q has a label starting or ending with a hyphen", domain)
 	}
 	for _, r := range label {
 		switch {
 		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '-':
-		case r > 127: // an internationalised name, punycode or not
+		case r > 127:
+			return fmt.Errorf("sandbox: egress domain %q is an internationalised name; write it in punycode (xn--…)", domain)
 		default:
 			return fmt.Errorf("sandbox: egress domain %q contains %q, which is not valid in a hostname", domain, r)
 		}

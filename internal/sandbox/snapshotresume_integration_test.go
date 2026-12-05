@@ -53,7 +53,7 @@ func TestIntegrationSSR1SnapshotResume(t *testing.T) {
 			t.Fatal(err)
 		}
 		params.ExperimentalOptions = options
-		sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+		sb, err := p.client.Sandboxes.Create(ctx, p.app, image, params)
 		if err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}

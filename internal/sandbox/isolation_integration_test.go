@@ -219,10 +219,7 @@ func TestIntegrationSidecarProxy(t *testing.T) {
 		t.Logf("RESULT sidecar up; its view:\n%s", out)
 	}
 
-	if err := sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-		OutboundCIDRAllowlist:   &modal.Allowlist{},
-		OutboundDomainAllowlist: &modal.Allowlist{},
-	}); err != nil {
+	if err := sb.SetOutboundPolicy(ctx, outboundPolicy(EgressPolicy{Preset: PresetCustom})); err != nil {
 		t.Fatalf("block main's egress: %v", err)
 	}
 	time.Sleep(3 * time.Second)

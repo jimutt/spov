@@ -74,7 +74,7 @@ func TestIntegrationConnectToken(t *testing.T) {
 	params.EncryptedPorts = nil
 
 	start := time.Now()
-	sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+	sb, err := p.client.Sandboxes.Create(ctx, p.app, image, params)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

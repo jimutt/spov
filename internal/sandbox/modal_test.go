@@ -60,76 +60,26 @@ func TestCreateParamsTranslatesSpec(t *testing.T) {
 	}
 }
 
-// TestCreateParamsAlwaysSendsAllowlists covers the thing that cannot be
-// retrofitted. Modal refuses to restrict a sandbox created with open
-// network access, and an empty allowlist blocks all traffic rather than
-// allowing it, so both allowlists must always be sent and "open" must be
-// spelled as the allow-all entries.
-func TestCreateParamsAlwaysSendsAllowlists(t *testing.T) {
+// A narrowed policy keeps its inbound addresses beside the outbound
+// policy, and the network is never blocked outright.
+func TestCreateParamsCarryANarrowedPolicy(t *testing.T) {
 	p := newTestProvider()
-
-	t.Run("no policy sends allow-all, not empty", func(t *testing.T) {
-		params, err := p.createParams(context.Background(), validSpec())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if params.OutboundCIDRAllowlist == nil || params.OutboundDomainAllowlist == nil {
-			t.Fatal("allowlists must always be sent so the policy stays adjustable")
-		}
-		if got := params.OutboundCIDRAllowlist.Entries; len(got) != 1 || got[0] != AllowAllCIDRs {
-			t.Errorf("cidrs = %v, want [%s]; an empty allowlist blocks all egress", got, AllowAllCIDRs)
-		}
-		if got := params.OutboundDomainAllowlist.Entries; len(got) != 1 || got[0] != AllowAllDomains {
-			t.Errorf("domains = %v, want [%s]", got, AllowAllDomains)
-		}
-	})
-
-	t.Run("an open policy is sent as the allow-all entries", func(t *testing.T) {
-		params, err := p.createParams(context.Background(), validSpec())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := params.OutboundCIDRAllowlist.Entries; len(got) != 1 || got[0] != AllowAllCIDRs {
-			t.Errorf("cidrs = %v; an open policy must not produce a blocking allowlist", got)
-		}
-		if got := params.OutboundDomainAllowlist.Entries; len(got) != 1 || got[0] != AllowAllDomains {
-			t.Errorf("domains = %v", got)
-		}
-	})
-
-	t.Run("a narrowed policy is carried through", func(t *testing.T) {
-		spec := validSpec()
-		spec.Egress = EgressAgent()
-		spec.InboundCIDRs = []string{"203.0.113.0/24"}
-		params, err := p.createParams(context.Background(), spec)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(params.OutboundDomainAllowlist.Entries) != len(EgressAgent().Domains) {
-			t.Errorf("domains = %v", params.OutboundDomainAllowlist.Entries)
-		}
-		// The agent preset allows nothing by IP, and an empty list is
-		// what blocks it — not a nil one, which would mean open.
-		if params.OutboundCIDRAllowlist == nil {
-			t.Fatal("a nil cidr allowlist leaves the sandbox open")
-		}
-		if got := params.OutboundCIDRAllowlist.Entries; len(got) != 0 {
-			t.Errorf("cidrs = %v, want none for the agent preset", got)
-		}
-		if len(params.InboundCIDRAllowlist) != 1 {
-			t.Errorf("inbound = %v", params.InboundCIDRAllowlist)
-		}
-	})
-
-	t.Run("network is never blocked outright", func(t *testing.T) {
-		params, err := p.createParams(context.Background(), validSpec())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if params.BlockNetwork {
-			t.Error("BlockNetwork must stay false; the sandbox needs the model API and git")
-		}
-	})
+	spec := validSpec()
+	spec.Egress = EgressAgent()
+	spec.InboundCIDRs = []string{"203.0.113.0/24"}
+	params, err := p.createParams(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params.OutboundPolicy == nil || len(params.OutboundPolicy.Routes) != 2 {
+		t.Fatalf("policy = %+v", params.OutboundPolicy)
+	}
+	if len(params.InboundCIDRAllowlist) != 1 {
+		t.Errorf("inbound = %v", params.InboundCIDRAllowlist)
+	}
+	if params.BlockNetwork {
+		t.Error("BlockNetwork must stay false; the sandbox needs the model API and git")
+	}
 }
 
 func TestCreateParamsWithoutReadinessProbe(t *testing.T) {

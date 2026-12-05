@@ -64,6 +64,8 @@ A code comment says what the code does, plus anything local and non-obvious, the
 
 The Modal SDK is pre-1.0 and ships breaking minor releases. Keep its exact pin in `go.mod` and keep its types behind `internal/sandbox` (DL-029).
 
+A sandbox's egress reaches Modal only through `outboundPolicy` (`internal/sandbox/outbound.go`): open is one allow-all route, anything else its CIDRs, its domains by SNI, then a block. No route decrypts, so Modal's header replacement stays unused and credentials stay in the sidecar (DL-034). `EgressPolicy.Validate` refuses every domain Modal's own check refuses. The SDK's `Create`, `FromName` and `List` choose the V2 or V1 backend from the user's Modal profile; `NewModalProvider` makes its client through `v2Client`, which sets `MODAL_SANDBOX_V2=1` for that call, so make no other `modal.Client` in shipped code (DL-259; `TestEveryEgressPolicyIsOneModalAccepts`, `TestTheClientStaysOnV2WhateverTheProfileSays`; on Modal, `-run 'TestIntegrationEgressOutboundPolicy$'`, re-run on a Modal SDK bump).
+
 ## The web app
 
 <!-- @decision(DL-055) -->

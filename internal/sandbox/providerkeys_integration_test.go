@@ -88,9 +88,7 @@ func TestIntegrationSKModelCallsThroughTheProxy(t *testing.T) {
 	}
 	// With main's own egress closed, a call that reaches a provider went
 	// through the proxy.
-	if err := sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-		OutboundCIDRAllowlist: &modal.Allowlist{}, OutboundDomainAllowlist: &modal.Allowlist{},
-	}); err != nil {
+	if err := sb.SetOutboundPolicy(ctx, outboundPolicy(EgressPolicy{Preset: PresetCustom})); err != nil {
 		t.Fatalf("close main's egress: %v", err)
 	}
 	time.Sleep(3 * time.Second)
@@ -243,9 +241,7 @@ func TestIntegrationSKARunningOpenCodeAndANewCA(t *testing.T) {
 	if code, _, errOut := execIn(ctx, t, sb, "bash", "-c", "cat "+credproxy.MainCAFile+" >> "+credproxy.SystemBundle); code != 0 {
 		t.Fatalf("trust the CA: %s", errOut)
 	}
-	if err := sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-		OutboundCIDRAllowlist: &modal.Allowlist{}, OutboundDomainAllowlist: &modal.Allowlist{},
-	}); err != nil {
+	if err := sb.SetOutboundPolicy(ctx, outboundPolicy(EgressPolicy{Preset: PresetCustom})); err != nil {
 		t.Fatalf("close main's egress: %v", err)
 	}
 	time.Sleep(3 * time.Second)

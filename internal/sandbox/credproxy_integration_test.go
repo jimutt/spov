@@ -148,9 +148,7 @@ func TestIntegrationCredentialProxyThroughASidecar(t *testing.T) {
 	}
 	// With main's own egress closed, anything that works below went
 	// through the proxy.
-	if err := sb.UpdateNetworkPolicy(ctx, &modal.SandboxUpdateNetworkPolicyParams{
-		OutboundCIDRAllowlist: &modal.Allowlist{}, OutboundDomainAllowlist: &modal.Allowlist{},
-	}); err != nil {
+	if err := sb.SetOutboundPolicy(ctx, outboundPolicy(EgressPolicy{Preset: PresetCustom})); err != nil {
 		t.Fatalf("close main's egress: %v", err)
 	}
 	time.Sleep(3 * time.Second)

@@ -248,7 +248,7 @@ func startOpenCodeSandboxOn(t *testing.T, ctx context.Context, p *ModalProvider,
 	params.EncryptedPorts = nil
 	params.ExperimentalOptions = options
 
-	sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+	sb, err := p.client.Sandboxes.Create(ctx, p.app, image, params)
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -292,7 +292,7 @@ func TestIntegrationSnapshotPublish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, image, params)
+		sb, err := p.client.Sandboxes.Create(ctx, p.app, image, params)
 		if err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}
@@ -401,7 +401,7 @@ func TestIntegrationSnapshotPublish(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, stale, params)
+		sb, err := p.client.Sandboxes.Create(ctx, p.app, stale, params)
 		if err != nil {
 			t.Logf("RESULT booting the deleted image's name fails: %v", err)
 			return
