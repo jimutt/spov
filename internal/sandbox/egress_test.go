@@ -280,13 +280,15 @@ func TestDomainsAreFoldedAndDeduplicated(t *testing.T) {
 //
 // @decision(DL-031)
 func TestValidDomainChecksEachLabel(t *testing.T) {
-	bad := []string{"a..b.com", "-bad.example.com", "bad-.example.com", "exa_mple.com", "1.2.3.4", "::1"}
+	bad := []string{"a..b.com", "-bad.example.com", "bad-.example.com", "exa_mple.com", "1.2.3.4", "::1",
+		// What Modal's own check refuses (DL-259).
+		"*.com", "münchen.de", strings.Repeat("a", 64) + ".example.com"}
 	for _, d := range bad {
 		if err := (EgressPolicy{Preset: PresetCustom, Domains: []string{d}}).Validate(); err == nil {
 			t.Errorf("%q validated", d)
 		}
 	}
-	good := []string{"*.com", "example.com", "*.example.com", "a-b.example.com", "xn--mnchen-3ya.de", "münchen.de"}
+	good := []string{"example.com", "*.example.com", "a-b.example.com", "xn--mnchen-3ya.de", strings.Repeat("a", 63) + ".example.com"}
 	for _, d := range good {
 		if err := (EgressPolicy{Preset: PresetCustom, Domains: []string{d}}).Validate(); err != nil {
 			t.Errorf("%q was refused: %v", d, err)

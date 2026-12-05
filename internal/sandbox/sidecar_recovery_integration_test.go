@@ -115,7 +115,7 @@ func TestIntegrationSidecarRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reused, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, base, &modal.SandboxCreateParams{
+	reused, err := p.client.Sandboxes.Create(ctx, p.app, base, &modal.SandboxCreateParams{
 		Name: name, Command: []string{"sleep", "infinity"}, Timeout: 5 * time.Minute,
 	})
 	if err != nil {
@@ -123,7 +123,7 @@ func TestIntegrationSidecarRecovery(t *testing.T) {
 		start := time.Now()
 		for time.Since(start) < 3*time.Minute {
 			time.Sleep(2 * time.Second)
-			reused, err = p.client.Sandboxes.ExperimentalCreate(ctx, p.app, base, &modal.SandboxCreateParams{
+			reused, err = p.client.Sandboxes.Create(ctx, p.app, base, &modal.SandboxCreateParams{
 				Name: name, Command: []string{"sleep", "infinity"}, Timeout: 5 * time.Minute,
 			})
 			if err == nil {

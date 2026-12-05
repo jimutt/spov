@@ -47,7 +47,7 @@ func TestIntegrationImageDeleteSpike(t *testing.T) {
 	}
 	t.Logf("RESULT FromName gives %s (same as the build: %v)", byName.ImageID, byName.ImageID == built.ImageID)
 
-	sb, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, byName, &modal.SandboxCreateParams{
+	sb, err := p.client.Sandboxes.Create(ctx, p.app, byName, &modal.SandboxCreateParams{
 		Command: []string{"sleep", "infinity"}, Timeout: 10 * time.Minute,
 		Tags: map[string]string{"spov-prune-spike": stamp},
 	})
@@ -87,7 +87,7 @@ func TestIntegrationImageDeleteSpike(t *testing.T) {
 		t.Logf("RESULT a second delete: %v", err)
 	}
 
-	sb2, err := p.client.Sandboxes.ExperimentalCreate(ctx, p.app, byName, &modal.SandboxCreateParams{
+	sb2, err := p.client.Sandboxes.Create(ctx, p.app, byName, &modal.SandboxCreateParams{
 		Command: []string{"sleep", "infinity"}, Timeout: 5 * time.Minute,
 		Tags: map[string]string{"spov-prune-spike": stamp + "-2"},
 	})

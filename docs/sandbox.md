@@ -70,8 +70,9 @@ Sandboxes have open internet access by default unless `sandbox.egress` restricts
 | `install` | Everything in `agent`, plus package registries and toolchain downloads |
 | `agent` | GitHub and the session's forges; Anthropic, OpenAI, Gemini, OpenRouter, and OpenCode APIs; OpenCode web search (`mcp.exa.ai`) |
 
-- `install` and `agent` allow TLS (HTTPS) only — plain HTTP registries and `git://` fail.
-- Add extra hosts to `install` or `agent` via `sandbox.egress_extra_domains` (not valid with `open`) — for example, for other model providers like Groq, xAI, DeepSeek, or Mistral.
+- `install` and `agent` allow TLS (HTTPS) on port 443 only — plain HTTP registries, `git://`, SSH and a forge on another port fail.
+- Add extra hosts to `install` or `agent` via `sandbox.egress_extra_domains` (not valid with `open`) — for example, for other model providers like Groq, xAI, DeepSeek, or Mistral. `*.example.com` covers subdomains at any depth but not `example.com` itself; a wildcard over a whole top-level domain (`*.com`) is refused, and an internationalised name must be written in punycode (`xn--…`).
+- Under `install` and `agent`, a host the policy does not allow does not resolve inside the sandbox, so a blocked request fails as an unknown host.
 - Routed credential hosts are allowed automatically, and sessions with `sandbox.plugins` automatically get `registry.npmjs.org` under `agent`.
 
 ## Sandbox templates
