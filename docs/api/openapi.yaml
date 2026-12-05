@@ -1064,6 +1064,10 @@ components:
             - "null"
         error:
           type: string
+        files_expired_at:
+          description: When the job's collected report files were deleted under the server's report retention; absent while they are kept. The deliverables still list them.
+          format: date-time
+          type: string
         gates:
           description: Each completion gate's finding
           items:
@@ -3976,6 +3980,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorModel"
           description: Forbidden
+        "410":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Gone
         "422":
           content:
             application/problem+json:

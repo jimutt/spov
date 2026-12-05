@@ -110,6 +110,10 @@ var unscopedQueries = map[string]map[string]string{
 	"Due": {
 		"internal/server/schedules.go": "background: the firing loop on the reconciler's replica, which acts as each schedule's owner",
 	},
+	// @decision(DL-234)
+	"ExpireFiles": {
+		"internal/server/jobfileexpiry.go": "background: the report retention's pass on the reconciler's replica",
+	},
 }
 
 // TestUnscopedStoreQueriesAreOnlyCalledFromBackgroundPasses scans the

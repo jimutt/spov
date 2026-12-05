@@ -82,7 +82,9 @@ type shownConfig struct {
 	// @decision(DL-086)
 	Snapshots shownSnapshots `json:"snapshots" yaml:"snapshots"`
 	// @decision(DL-093)
-	History shownHistory   `json:"history" yaml:"history"`
+	History shownHistory `json:"history" yaml:"history"`
+	// @decision(DL-234)
+	Reports shownReports   `json:"reports" yaml:"reports"`
 	Prep    prep.Config    `json:"prep" yaml:"prep"`
 	Metrics config.Metrics `json:"metrics" yaml:"metrics"`
 	// @decision(DL-198)
@@ -181,6 +183,13 @@ type shownHistory struct {
 	MaxSessionMiB int    `json:"max_session_mib" yaml:"max_session_mib"`
 }
 
+// shownReports is config.Reports with its retention as a string.
+//
+// @decision(DL-234)
+type shownReports struct {
+	Retention string `json:"retention" yaml:"retention"`
+}
+
 type shownSources struct {
 	UserFile       string   `json:"user_file,omitempty" yaml:"user_file,omitempty"`
 	UserFileError  string   `json:"user_file_error,omitempty" yaml:"user_file_error,omitempty"`
@@ -246,6 +255,7 @@ func newShownConfig(res config.Result, credentialBackend string, stored *shownSt
 			MaxMemoryMiB:          c.Quotas.MaxMemoryMiB,
 		},
 		History: shownHistory{Retention: c.History.Retention.String(), MaxSessionMiB: c.History.MaxSessionMiB},
+		Reports: shownReports{Retention: c.Reports.Retention.String()},
 		Snapshots: shownSnapshots{
 			Enabled: c.Snapshots.Enabled, Retention: c.Snapshots.Retention.String(), MaxPerUser: c.Snapshots.MaxPerUser,
 		},

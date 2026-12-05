@@ -781,12 +781,93 @@
     ],
     "type": "object"
    },
-   "Blob.ID": {
-    "description": "A stored blob, such as a generated video, which outlives the job that made it",
-    "pattern": "^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$",
-    "type": "string"
+   "Blob.Audio": {
+    "additionalProperties": false,
+    "properties": {
+     "bytes": {
+      "type": "number"
+     },
+     "durationMs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Length in milliseconds, read from the bytes when stored. Missing when the headers don't say."
+     },
+     "id": {
+      "$ref": "#/components/schemas/Blob.ID"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Metadata"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mime": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sessionID": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Session.ID"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The session the blob was made in. A label only: deleting the session keeps the blob."
+     },
+     "time": {
+      "additionalProperties": false,
+      "properties": {
+       "created": {
+        "type": "number"
+       },
+       "updated": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "created",
+       "updated"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "audio"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "id",
+     "mime",
+     "bytes",
+     "time"
+    ],
+    "type": "object"
    },
-   "Blob.Info": {
+   "Blob.File": {
     "additionalProperties": false,
     "properties": {
      "bytes": {
@@ -795,14 +876,366 @@
      "id": {
       "$ref": "#/components/schemas/Blob.ID"
      },
+     "metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Metadata"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "mime": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sessionID": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Session.ID"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The session the blob was made in. A label only: deleting the session keeps the blob."
+     },
+     "time": {
+      "additionalProperties": false,
+      "properties": {
+       "created": {
+        "type": "number"
+       },
+       "updated": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "created",
+       "updated"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "file"
+      ],
       "type": "string"
      }
     },
     "required": [
+     "type",
      "id",
      "mime",
-     "bytes"
+     "bytes",
+     "time"
+    ],
+    "type": "object"
+   },
+   "Blob.ID": {
+    "description": "A stored blob, such as a generated video or an uploaded image",
+    "pattern": "^blob_[0-9a-f]{12}[0-9A-Za-z]{14}$",
+    "type": "string"
+   },
+   "Blob.Image": {
+    "additionalProperties": false,
+    "properties": {
+     "bytes": {
+      "type": "number"
+     },
+     "id": {
+      "$ref": "#/components/schemas/Blob.ID"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Metadata"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mime": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sessionID": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Session.ID"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The session the blob was made in. A label only: deleting the session keeps the blob."
+     },
+     "size": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Size"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Missing when the headers don't say."
+     },
+     "time": {
+      "additionalProperties": false,
+      "properties": {
+       "created": {
+        "type": "number"
+       },
+       "updated": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "created",
+       "updated"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "image"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "id",
+     "mime",
+     "bytes",
+     "time"
+    ],
+    "type": "object"
+   },
+   "Blob.Info": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Blob.Image"
+     },
+     {
+      "$ref": "#/components/schemas/Blob.Video"
+     },
+     {
+      "$ref": "#/components/schemas/Blob.Audio"
+     },
+     {
+      "$ref": "#/components/schemas/Blob.File"
+     }
+    ]
+   },
+   "Blob.ListCursor": {
+    "description": "Opaque pagination cursor returned as cursor.previous or cursor.next in the previous response.",
+    "type": "string"
+   },
+   "Blob.ListResponse": {
+    "additionalProperties": false,
+    "properties": {
+     "cursor": {
+      "additionalProperties": false,
+      "properties": {
+       "next": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/Blob.ListCursor"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       },
+       "previous": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/Blob.ListCursor"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "type": "object"
+     },
+     "data": {
+      "items": {
+       "$ref": "#/components/schemas/Blob.Info"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "data",
+     "cursor"
+    ],
+    "type": "object"
+   },
+   "Blob.Metadata": {
+    "type": "object"
+   },
+   "Blob.Size": {
+    "additionalProperties": false,
+    "description": "Display size in pixels, rotation applied, read from the bytes when stored",
+    "properties": {
+     "height": {
+      "type": "number"
+     },
+     "width": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "width",
+     "height"
+    ],
+    "type": "object"
+   },
+   "Blob.UpdatePayload": {
+    "additionalProperties": false,
+    "properties": {
+     "metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Metadata"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Replaces the blob's metadata. At most 100 KB as JSON."
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "Blob.Video": {
+    "additionalProperties": false,
+    "properties": {
+     "bytes": {
+      "type": "number"
+     },
+     "durationMs": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Length in milliseconds, read from the bytes when stored. Missing when the headers don't say."
+     },
+     "id": {
+      "$ref": "#/components/schemas/Blob.ID"
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Metadata"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "mime": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "sessionID": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Session.ID"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The session the blob was made in. A label only: deleting the session keeps the blob."
+     },
+     "size": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Blob.Size"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Missing when the headers don't say."
+     },
+     "time": {
+      "additionalProperties": false,
+      "properties": {
+       "created": {
+        "type": "number"
+       },
+       "updated": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "created",
+       "updated"
+      ],
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "video"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "id",
+     "mime",
+     "bytes",
+     "time"
     ],
     "type": "object"
    },
@@ -917,8 +1350,7 @@
      "model": {
       "anyOf": [
        {
-        "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
-        "type": "string"
+        "$ref": "#/components/schemas/Config.ModelShort"
        },
        {
         "additionalProperties": false,
@@ -985,8 +1417,7 @@
      "model": {
       "anyOf": [
        {
-        "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
-        "type": "string"
+        "$ref": "#/components/schemas/Config.ModelShort"
        },
        {
         "additionalProperties": false,
@@ -1187,6 +1618,12 @@
        "artifacts": {
         "type": "boolean"
        },
+       "browser_stream_tunnel": {
+        "type": "boolean"
+       },
+       "codemode_agents": {
+        "type": "boolean"
+       },
        "codemode_vm": {
         "type": "boolean"
        },
@@ -1197,6 +1634,9 @@
         "type": "boolean"
        },
        "full_codemode": {
+        "type": "boolean"
+       },
+       "google_ai_plan": {
         "type": "boolean"
        },
        "home_memory": {
@@ -1213,8 +1653,7 @@
            "model": {
             "anyOf": [
              {
-              "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
-              "type": "string"
+              "$ref": "#/components/schemas/Config.ModelShort"
              },
              {
               "additionalProperties": false,
@@ -1261,6 +1700,9 @@
        "machines": {
         "type": "boolean"
        },
+       "mcp_resilience": {
+        "type": "boolean"
+       },
        "mcp_skills": {
         "type": "boolean"
        },
@@ -1284,6 +1726,8 @@
            "enum": [
             "provider.use",
             "tool.use",
+            "experimental.tool.auto",
+            "experimental.permission.save",
             "integration.connect",
             "integration.use",
             "mcp.use",
@@ -1319,9 +1763,6 @@
        "project_overlay": {
         "type": "boolean"
        },
-       "recommended_api": {
-        "type": "boolean"
-       },
        "sqlite_fts": {
         "type": "boolean"
        },
@@ -1344,8 +1785,7 @@
            "model": {
             "anyOf": [
              {
-              "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
-              "type": "string"
+              "$ref": "#/components/schemas/Config.ModelShort"
              },
              {
               "additionalProperties": false,
@@ -1503,8 +1943,7 @@
      "model": {
       "anyOf": [
        {
-        "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
-        "type": "string"
+        "$ref": "#/components/schemas/Config.ModelShort"
        },
        {
         "additionalProperties": false,
@@ -1554,6 +1993,8 @@
          "enum": [
           "provider.use",
           "tool.use",
+          "experimental.tool.auto",
+          "experimental.permission.save",
           "integration.connect",
           "integration.use",
           "mcp.use",
@@ -2029,9 +2470,35 @@
     },
     "type": "object"
    },
+   "Config.ModelShort": {
+    "pattern": "^[^/#]+\\/[^#]+(?:#[^#]+)?$",
+    "type": "string"
+   },
    "Config.Patch": {
     "additionalProperties": false,
     "properties": {
+     "agents": {
+      "additionalProperties": false,
+      "properties": {
+       "title": {
+        "additionalProperties": false,
+        "properties": {
+         "model": {
+          "anyOf": [
+           {
+            "$ref": "#/components/schemas/Config.ModelShort"
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "type": "object"
+       }
+      },
+      "type": "object"
+     },
      "shell": {
       "anyOf": [
        {
@@ -2043,9 +2510,6 @@
       ]
      }
     },
-    "required": [
-     "shell"
-    ],
     "type": "object"
    },
    "Config.Plugin.EntryEncoded": {
@@ -4572,7 +5036,7 @@
     "additionalProperties": false,
     "properties": {
      "blobs": {
-      "description": "The finished videos, usually one. Read each with GET /api/experimental/blob/:id",
+      "description": "The finished videos, usually one. Read each with GET /api/experimental/blob/:blobID/content",
       "items": {
        "$ref": "#/components/schemas/Blob.Info"
       },
@@ -6165,64 +6629,16 @@
    "Machine.Info": {
     "additionalProperties": false,
     "properties": {
-     "arch": {
-      "type": "string"
-     },
-     "connection": {
-      "additionalProperties": false,
-      "properties": {
-       "kind": {
-        "enum": [
-         "websocket",
-         "iroh"
-        ],
-        "type": "string"
-       },
-       "path": {
-        "enum": [
-         "direct",
-         "relayed"
-        ],
-        "type": "string"
-       },
-       "rtt": {
-        "anyOf": [
-         {
-          "type": "number"
-         },
-         {
-          "enum": [
-           "Infinity",
-           "-Infinity",
-           "NaN"
-          ],
-          "type": "string"
-         }
-        ]
-       }
-      },
-      "required": [
-       "kind"
-      ],
-      "type": "object"
-     },
      "id": {
       "type": "string"
      },
-     "online": {
-      "type": "boolean"
-     },
-     "os": {
-      "type": "string"
-     },
-     "paired": {
-      "type": "boolean"
+     "status": {
+      "$ref": "#/components/schemas/Machine.Status"
      }
     },
     "required": [
      "id",
-     "online",
-     "paired"
+     "status"
     ],
     "type": "object"
    },
@@ -6292,6 +6708,261 @@
      "url"
     ],
     "type": "object"
+   },
+   "Machine.Refusal": {
+    "anyOf": [
+     {
+      "additionalProperties": false,
+      "properties": {
+       "server": {
+        "maximum": 9007199254740991,
+        "minimum": -9007199254740991,
+        "type": "integer"
+       },
+       "type": {
+        "enum": [
+         "protocol-mismatch"
+        ],
+        "type": "string"
+       },
+       "worker": {
+        "maximum": 9007199254740991,
+        "minimum": -9007199254740991,
+        "type": "integer"
+       }
+      },
+      "required": [
+       "type",
+       "worker",
+       "server"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "type": {
+        "enum": [
+         "protocol-error"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "Machine.Status": {
+    "anyOf": [
+     {
+      "additionalProperties": false,
+      "properties": {
+       "type": {
+        "enum": [
+         "unpaired"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "type": {
+        "enum": [
+         "offline"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "arch": {
+        "type": "string"
+       },
+       "connection": {
+        "$ref": "#/components/schemas/Machine.Transport"
+       },
+       "os": {
+        "type": "string"
+       },
+       "type": {
+        "enum": [
+         "online"
+        ],
+        "type": "string"
+       },
+       "version": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "os",
+       "arch"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "reason": {
+        "$ref": "#/components/schemas/Machine.Refusal"
+       },
+       "type": {
+        "enum": [
+         "incompatible"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "reason"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "Machine.Transport": {
+    "anyOf": [
+     {
+      "additionalProperties": false,
+      "properties": {
+       "type": {
+        "enum": [
+         "websocket"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     },
+     {
+      "additionalProperties": false,
+      "properties": {
+       "route": {
+        "additionalProperties": false,
+        "properties": {
+         "path": {
+          "enum": [
+           "direct",
+           "relayed"
+          ],
+          "type": "string"
+         },
+         "rtt": {
+          "anyOf": [
+           {
+            "type": "number"
+           },
+           {
+            "enum": [
+             "Infinity",
+             "-Infinity",
+             "NaN"
+            ],
+            "type": "string"
+           }
+          ]
+         }
+        },
+        "required": [
+         "path",
+         "rtt"
+        ],
+        "type": "object"
+       },
+       "type": {
+        "enum": [
+         "iroh"
+        ],
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     }
+    ]
+   },
+   "Machine.UpdateMode": {
+    "enum": [
+     "drain",
+     "force"
+    ],
+    "type": "string"
+   },
+   "Machine.UpdatePayload": {
+    "additionalProperties": false,
+    "properties": {
+     "mode": {
+      "$ref": "#/components/schemas/Machine.UpdateMode"
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "Machine.UpdateResult": {
+    "additionalProperties": false,
+    "properties": {
+     "activeForwards": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+     },
+     "machine": {
+      "type": "string"
+     },
+     "runningProcesses": {
+      "maximum": 9007199254740991,
+      "minimum": -9007199254740991,
+      "type": "integer"
+     },
+     "state": {
+      "$ref": "#/components/schemas/Machine.UpdateState"
+     },
+     "version": {
+      "$ref": "#/components/schemas/Machine.Version"
+     }
+    },
+    "required": [
+     "machine",
+     "version",
+     "state"
+    ],
+    "type": "object"
+   },
+   "Machine.UpdateState": {
+    "enum": [
+     "downloading",
+     "draining",
+     "restarting",
+     "up-to-date"
+    ],
+    "type": "string"
+   },
+   "Machine.Version": {
+    "type": "string"
    },
    "MachineNotFoundErrorEncoded": {
     "additionalProperties": false,
@@ -6810,6 +7481,9 @@
      "supportsPromptCacheKey": {
       "type": "boolean"
      },
+     "supportsSystemUpdates": {
+      "type": "boolean"
+     },
      "supportsThinkingBlockBinding": {
       "type": "boolean"
      }
@@ -7097,7 +7771,10 @@
        "chat",
        "decision",
        "image",
-       "video"
+       "video",
+       "realtime",
+       "embedding",
+       "transcription"
       ],
       "type": "string"
      },
@@ -12358,6 +13035,180 @@
    "Snapshot.ID": {
     "type": "string"
    },
+   "Space.Change": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "$ref": "#/components/schemas/Space.Key"
+     },
+     "space": {
+      "$ref": "#/components/schemas/Space.Name"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Space.Value"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "space",
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "Space.Cursor": {
+    "description": "Covers this write and every change of the space before it.",
+    "type": "string"
+   },
+   "Space.Cursor_1": {
+    "type": "string"
+   },
+   "Space.Cursor_2": {
+    "description": "Covers every change up to this page; save it to subscribe or sync from.",
+    "type": "string"
+   },
+   "Space.Delta": {
+    "additionalProperties": false,
+    "properties": {
+     "cursor": {
+      "$ref": "#/components/schemas/Space.Cursor_2"
+     },
+     "deleted": {
+      "items": {
+       "$ref": "#/components/schemas/Space.Key"
+      },
+      "type": "array"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/Space.Entry"
+      },
+      "type": "array"
+     },
+     "epoch": {
+      "$ref": "#/components/schemas/Space.Epoch"
+     },
+     "next": {
+      "$ref": "#/components/schemas/Space.Cursor_1"
+     },
+     "revision": {
+      "$ref": "#/components/schemas/Space.Revision"
+     },
+     "space": {
+      "$ref": "#/components/schemas/Space.Name"
+     },
+     "type": {
+      "enum": [
+       "delta"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "space",
+     "epoch",
+     "revision",
+     "entries",
+     "cursor",
+     "deleted"
+    ],
+    "type": "object"
+   },
+   "Space.Entry": {
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "$ref": "#/components/schemas/Space.Key"
+     },
+     "value": {
+      "$ref": "#/components/schemas/Space.Value"
+     }
+    },
+    "required": [
+     "key",
+     "value"
+    ],
+    "type": "object"
+   },
+   "Space.Epoch": {
+    "type": "string"
+   },
+   "Space.Key": {
+    "maxLength": 1024,
+    "minLength": 1,
+    "type": "string"
+   },
+   "Space.Name": {
+    "description": "Client-chosen namespace: 1-128 letters, digits, '.', '_' or '-'.",
+    "pattern": "^[A-Za-z0-9._-]{1,128}$",
+    "type": "string"
+   },
+   "Space.Page": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Space.Snapshot"
+     },
+     {
+      "$ref": "#/components/schemas/Space.Delta"
+     }
+    ]
+   },
+   "Space.Revision": {
+    "maximum": 9007199254740991,
+    "minimum": 0,
+    "type": "integer"
+   },
+   "Space.Snapshot": {
+    "additionalProperties": false,
+    "properties": {
+     "cursor": {
+      "$ref": "#/components/schemas/Space.Cursor_2"
+     },
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/Space.Entry"
+      },
+      "type": "array"
+     },
+     "epoch": {
+      "$ref": "#/components/schemas/Space.Epoch"
+     },
+     "next": {
+      "$ref": "#/components/schemas/Space.Cursor_1"
+     },
+     "revision": {
+      "$ref": "#/components/schemas/Space.Revision"
+     },
+     "space": {
+      "$ref": "#/components/schemas/Space.Name"
+     },
+     "type": {
+      "enum": [
+       "snapshot"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "space",
+     "epoch",
+     "revision",
+     "entries",
+     "cursor"
+    ],
+    "type": "object"
+   },
+   "Space.Value": {
+    "type": "string"
+   },
    "TokenUsage.Info": {
     "additionalProperties": false,
     "properties": {
@@ -13068,6 +13919,15 @@
       "$ref": "#/components/schemas/experimental.mcp.event"
      },
      {
+      "$ref": "#/components/schemas/experimental.space.resync"
+     },
+     {
+      "$ref": "#/components/schemas/experimental.space.updated"
+     },
+     {
+      "$ref": "#/components/schemas/experimental.space.deleted"
+     },
+     {
       "$ref": "#/components/schemas/V2Event.rpc"
      },
      {
@@ -13118,9 +13978,21 @@
     "additionalProperties": false,
     "properties": {
      "data": {
-      "not": {
-       "type": "null"
-      }
+      "additionalProperties": false,
+      "properties": {
+       "stream": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "description": "This stream's random ID, which addresses it, e.g. in experimental.space.subscribe."
+       }
+      },
+      "type": "object"
      },
      "id": {
       "$ref": "#/components/schemas/Event.ID"
@@ -13611,7 +14483,7 @@
     "type": "object"
    },
    "Workspace.ID": {
-    "pattern": "^wrk",
+    "pattern": "^wrk_[A-Za-z0-9_-]+$",
     "type": "string"
    },
    "Worktree.CreateInput": {
@@ -14121,6 +14993,152 @@
      "type": {
       "enum": [
        "experimental.push.updated"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "created",
+     "type",
+     "data"
+    ],
+    "type": "object"
+   },
+   "experimental.space.deleted": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "type": "number"
+     },
+     "data": {
+      "additionalProperties": false,
+      "properties": {
+       "key": {
+        "$ref": "#/components/schemas/Space.Key"
+       },
+       "revision": {
+        "$ref": "#/components/schemas/Space.Revision"
+       },
+       "space": {
+        "$ref": "#/components/schemas/Space.Name"
+       }
+      },
+      "required": [
+       "space",
+       "key",
+       "revision"
+      ],
+      "type": "object"
+     },
+     "id": {
+      "$ref": "#/components/schemas/Event.ID"
+     },
+     "location": {
+      "$ref": "#/components/schemas/Location.Ref"
+     },
+     "metadata": {
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "experimental.space.deleted"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "created",
+     "type",
+     "data"
+    ],
+    "type": "object"
+   },
+   "experimental.space.resync": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "type": "number"
+     },
+     "data": {
+      "additionalProperties": false,
+      "properties": {
+       "space": {
+        "$ref": "#/components/schemas/Space.Name"
+       }
+      },
+      "required": [
+       "space"
+      ],
+      "type": "object"
+     },
+     "id": {
+      "$ref": "#/components/schemas/Event.ID"
+     },
+     "location": {
+      "$ref": "#/components/schemas/Location.Ref"
+     },
+     "metadata": {
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "experimental.space.resync"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "created",
+     "type",
+     "data"
+    ],
+    "type": "object"
+   },
+   "experimental.space.updated": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "type": "number"
+     },
+     "data": {
+      "additionalProperties": false,
+      "properties": {
+       "key": {
+        "$ref": "#/components/schemas/Space.Key"
+       },
+       "revision": {
+        "$ref": "#/components/schemas/Space.Revision"
+       },
+       "space": {
+        "$ref": "#/components/schemas/Space.Name"
+       },
+       "value": {
+        "$ref": "#/components/schemas/Space.Value"
+       }
+      },
+      "required": [
+       "space",
+       "key",
+       "value",
+       "revision"
+      ],
+      "type": "object"
+     },
+     "id": {
+      "$ref": "#/components/schemas/Event.ID"
+     },
+     "location": {
+      "$ref": "#/components/schemas/Location.Ref"
+     },
+     "metadata": {
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "experimental.space.updated"
       ],
       "type": "string"
      }
@@ -22609,14 +23627,420 @@
     ]
    }
   },
-  "/api/experimental/blob/{id}": {
+  "/api/experimental/blob": {
    "get": {
-    "description": "Stream a stored blob's bytes, such as a generated video, with single byte Range, ETag and 304 Not Modified support. A blob is deleted a week after it was stored. Experimental: may change without compatibility guarantees.",
+    "description": "List stored blobs newest first, one session's or every blob. Use cursor.next or cursor.previous to move through the pages. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.blob.list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sessionID",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Session.ID"
+        }
+       ],
+       "description": "Only blobs made in this session."
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        }
+       ],
+       "description": "Maximum number of blobs to return. Defaults to 50."
+      }
+     },
+     {
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Blob.ListCursor"
+        }
+       ],
+       "description": "Opaque cursor from a previous page's cursor.next or cursor.previous. It carries that page's filter, so sessionID is ignored."
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Blob.ListResponse"
+        }
+       }
+      },
+      "description": "Blob.ListResponse"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/InvalidCursorErrorEncoded"
+          },
+          {
+           "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+          }
+         ]
+        }
+       }
+      },
+      "description": "InvalidCursorError | InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "List blobs",
+    "tags": [
+     "experimental"
+    ]
+   },
+   "post": {
+    "description": "Store the raw request body as a new blob. Its type is read from its first bytes, falling back to the request's content-type; an image's or video's size and a video's length are read from its headers. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.blob.create",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        }
+       ],
+       "description": "A display name, such as the file name."
+      }
+     },
+     {
+      "in": "query",
+      "name": "sessionID",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/Session.ID"
+        }
+       ],
+       "description": "The session the blob belongs with. A label only: deleting the session keeps the blob."
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Blob.Info"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "SessionNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
+     }
+    },
+    "security": [],
+    "summary": "Create blob",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/blob/{blobID}": {
+   "delete": {
+    "description": "Delete a blob and its bytes. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.blob.remove",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "blobID",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Blob.ID"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "<No Content>"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlobNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "BlobNotFoundError"
+     }
+    },
+    "security": [],
+    "summary": "Delete blob",
+    "tags": [
+     "experimental"
+    ]
+   },
+   "get": {
+    "description": "Read a stored blob's info. Its bytes are at /content. Experimental: may change without compatibility guarantees.",
     "operationId": "experimental.blob.get",
     "parameters": [
      {
       "in": "path",
-      "name": "id",
+      "name": "blobID",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Blob.ID"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Blob.Info"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlobNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "BlobNotFoundError"
+     }
+    },
+    "security": [],
+    "summary": "Get blob",
+    "tags": [
+     "experimental"
+    ]
+   },
+   "patch": {
+    "description": "Change a blob's name or metadata. Its bytes, and what was read from them, never change. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.blob.update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "blobID",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Blob.ID"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Blob.UpdatePayload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Blob.Info"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BlobNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "BlobNotFoundError"
+     }
+    },
+    "security": [],
+    "summary": "Update blob",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/blob/{blobID}/content": {
+   "get": {
+    "description": "Stream a stored blob's bytes, such as a generated video, with single byte Range, ETag and 304 Not Modified support. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.blob.content",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "blobID",
       "required": true,
       "schema": {
        "$ref": "#/components/schemas/Blob.ID"
@@ -22667,10 +24091,65 @@
      }
     },
     "security": [],
-    "summary": "Read a blob",
+    "summary": "Read blob content",
     "tags": [
      "experimental"
     ]
+   }
+  },
+  "/api/experimental/browser/tunnel": {
+   "get": {
+    "description": "Upgrade to a binary WebSocket carrying multiplexed TCP streams for one live desktop browser attachment. Requires a short-lived, single-use attachment-bound ticket in the x-opencode-browser-ticket header minted through authenticated browser RPC. Never accepts a session ID or browser cookie alone. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.browser.tunnel",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "boolean"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     }
+    },
+    "security": [],
+    "summary": "Open a browser attachment binary stream tunnel",
+    "tags": [
+     "experimental"
+    ],
+    "x-websocket": true
    }
   },
   "/api/experimental/client-mcp": {
@@ -22979,6 +24458,106 @@
     "summary": "Update global configuration",
     "tags": [
      "config"
+    ]
+   }
+  },
+  "/api/experimental/flag": {
+   "get": {
+    "description": "Experimental. Return the resolved feature flags the location's clients may act on, keyed by flag name. Flags not listed are off.",
+    "operationId": "experimental.flag.get",
+    "parameters": [
+     {
+      "explode": true,
+      "in": "query",
+      "name": "location",
+      "required": false,
+      "schema": {
+       "additionalProperties": false,
+       "allOf": [
+        {
+         "description": "Location to run the request in, sent as location[directory]. Omit to use the server's default location."
+        }
+       ],
+       "properties": {
+        "directory": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "description": "Absolute path of the directory."
+        }
+       },
+       "type": "object"
+      },
+      "style": "deepObject"
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "additionalProperties": {
+            "type": "boolean"
+           },
+           "type": "object"
+          },
+          "location": {
+           "$ref": "#/components/schemas/Location.PublicRef"
+          }
+         },
+         "required": [
+          "location",
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "LocationNotFoundError"
+     }
+    },
+    "security": [],
+    "summary": "Get feature flags",
+    "tags": [
+     "flag"
     ]
    }
   },
@@ -23299,6 +24878,16 @@
        }
       },
       "description": "LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -23765,7 +25354,7 @@
   },
   "/api/experimental/generate/video": {
    "post": {
-    "description": "Submit a video job to a video model using the server's base configuration and return its ID once the provider accepted it. The server polls the job and stores the finished videos as blobs; read the job with GET /api/experimental/generate/video/:id and the video with GET /api/experimental/blob/:id. Experimental: may change without compatibility guarantees.",
+    "description": "Submit a video job to a video model using the server's base configuration and return its ID once the provider accepted it. The server polls the job and stores the finished videos as blobs; read the job with GET /api/experimental/generate/video/:id and the video with GET /api/experimental/blob/:blobID/content. Experimental: may change without compatibility guarantees.",
     "operationId": "experimental.generate.video.create",
     "parameters": [],
     "requestBody": {
@@ -24204,7 +25793,7 @@
   },
   "/api/experimental/machine": {
    "get": {
-    "description": "List known machines and whether each is paired and online. Behind the machines flag. Experimental: may change without compatibility guarantees.",
+    "description": "List known machines and the status of each. Behind the machines flag. Experimental: may change without compatibility guarantees.",
     "operationId": "experimental.machine.list",
     "parameters": [],
     "responses": {
@@ -24465,6 +26054,118 @@
     },
     "security": [],
     "summary": "Remove a machine",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/machine/{name}/update": {
+   "post": {
+    "description": "Ask an online machine's worker to update itself to a version, fetched and verified from its own update source, and return its first answer. `drain` (the default) waits for running commands and port forwards to finish; `force` stops them. The machine lists the new version once it reconnects. An invalid version is a 400 InvalidRequestError, a worker that refuses is a 409 ConflictError, and an offline machine or one that does not answer is a 503 ServiceUnavailableError. Behind the machines flag. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.machine.update",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Machine.UpdatePayload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Machine.UpdateResult"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MachineNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "MachineNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
+     }
+    },
+    "security": [],
+    "summary": "Update a machine's worker",
     "tags": [
      "experimental"
     ]
@@ -27045,7 +28746,7 @@
   },
   "/api/experimental/session/{sessionID}/skill": {
    "post": {
-    "description": "Activate a skill for a session by appending a skill message and resuming execution. An archived session is unarchived.",
+    "description": "Activate a skill for a session by appending a skill message and resuming execution.",
     "operationId": "experimental.session.skill",
     "parameters": [
      {
@@ -27129,6 +28830,16 @@
        }
       },
       "description": "SessionNotFoundError | SkillNotFoundError | LocationNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
      },
      "502": {
       "content": {
@@ -27563,6 +29274,377 @@
     },
     "security": [],
     "summary": "Read skill file",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/space/reset": {
+   "post": {
+    "description": "Replace the epoch, so every client's saved cursor becomes unusable and its next sync starts from a snapshot. A restored backup brings back its old epoch, and cursors issued after the backup would then get wrong deltas: after restoring one, call this before clients reconnect, and do not serve writes or subscribers until it has run. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.space.reset",
+    "parameters": [],
+    "responses": {
+     "204": {
+      "description": "<No Content>"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "Reset revisions",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/space/subscribe": {
+   "post": {
+    "description": "Send 1 to 100 distinct spaces' changes to an open event stream, replacing any earlier subscription of those spaces on it: first the changes since each cursor as experimental.space.updated and experimental.space.deleted events in revision order, then every later change the same way, none missed or repeated. The catch-ups read at most 500 changes together, in request order: a space whose changes do not fit what is left, every space after they are used up, and one whose cursor is unusable get experimental.space.resync instead. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.space.subscribe",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "spaces": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "cursor": {
+             "$ref": "#/components/schemas/Space.Cursor_1"
+            },
+            "space": {
+             "$ref": "#/components/schemas/Space.Name"
+            }
+           },
+           "required": [
+            "space",
+            "cursor"
+           ],
+           "type": "object"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         },
+         "stream": {
+          "description": "The stream ID from the stream's server.connected event.",
+          "type": "string"
+         }
+        },
+        "required": [
+         "stream",
+         "spaces"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "<No Content>"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "Subscribe stream",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/space/sync": {
+   "post": {
+    "description": "Read one page for each of 1 to 100 distinct spaces, in request order, with at most 500 keys across all pages: a snapshot page, or a delta of the keys changed and deleted since the cursor. A delta whose deletions were purged comes back as a snapshot. Apply a delta page at once; apply a snapshot page's entries at once, and remove the keys none of the snapshot's pages held after its last one, the page without `next` or the one before a delta. Once the 500 keys are used up, the remaining spaces get no page: sync them again with the same cursor, together with the `next` of the pages that have one. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.space.sync",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "spaces": {
+          "items": {
+           "additionalProperties": false,
+           "properties": {
+            "cursor": {
+             "$ref": "#/components/schemas/Space.Cursor_1"
+            },
+            "space": {
+             "$ref": "#/components/schemas/Space.Name"
+            }
+           },
+           "required": [
+            "space"
+           ],
+           "type": "object"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "spaces"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "pages": {
+           "items": {
+            "$ref": "#/components/schemas/Space.Page"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "pages"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "Sync spaces",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/space/unsubscribe": {
+   "post": {
+    "description": "Stop sending these 1 to 100 distinct spaces' changes to an open event stream, including a catch-up still going out. Spaces it does not follow are ignored. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.space.unsubscribe",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "spaces": {
+          "items": {
+           "$ref": "#/components/schemas/Space.Name"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "type": "array"
+         },
+         "stream": {
+          "description": "The stream ID from the stream's server.connected event.",
+          "type": "string"
+         }
+        },
+        "required": [
+         "stream",
+         "spaces"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "<No Content>"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "Unsubscribe stream",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/space/write": {
+   "post": {
+    "description": "Commit 1 to 1024 changes, across any spaces, in one transaction, their values at most 1 MiB of UTF-8 in total. A string value sets the space's key, replacing any previous value; null deletes it, and deleting an unset key changes nothing. In request order, each change that changes a key takes its space's next revision and goes to that space's subscribers as its own experimental.space.updated or experimental.space.deleted event, so a key that appears twice keeps its last value. Values are client-defined, such as JSON text, and sent back unchanged. Returns each space's revision after the write, in the order the spaces first appear. To follow a space, a client opens /api/event and reads its stream ID from server.connected, syncs with experimental.space.sync until no space has a `next` or is left without a page, then subscribes the stream with the saved cursor through experimental.space.subscribe and applies the stream's events in order. On experimental.space.resync it syncs and subscribes that space again; after a reconnect it subscribes again with its latest cursor. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.space.write",
+    "parameters": [],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": false,
+        "properties": {
+         "changes": {
+          "items": {
+           "$ref": "#/components/schemas/Space.Change"
+          },
+          "maxItems": 1024,
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "required": [
+         "changes"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "spaces": {
+           "items": {
+            "additionalProperties": false,
+            "properties": {
+             "cursor": {
+              "$ref": "#/components/schemas/Space.Cursor"
+             },
+             "revision": {
+              "$ref": "#/components/schemas/Space.Revision"
+             },
+             "space": {
+              "$ref": "#/components/schemas/Space.Name"
+             }
+            },
+            "required": [
+             "space",
+             "revision",
+             "cursor"
+            ],
+            "type": "object"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "spaces"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     }
+    },
+    "security": [],
+    "summary": "Write values",
     "tags": [
      "experimental"
     ]
@@ -28062,6 +30144,16 @@
        }
       },
       "description": "LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -28182,6 +30274,16 @@
        }
       },
       "description": "FileNotFoundError | LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -28274,6 +30376,16 @@
        }
       },
       "description": "FileNotFoundError | LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -31648,6 +33760,16 @@
        }
       },
       "description": "LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -33248,7 +35370,7 @@
   },
   "/api/session/{sessionID}/command": {
    "post": {
-    "description": "Run a named command in the session. Most commands send a prompt, so like session.prompt this returns before the agent finishes. An archived session is unarchived.",
+    "description": "Run a named command in the session. Most commands send a prompt, so like session.prompt this returns before the agent finishes.",
     "operationId": "session.command",
     "parameters": [
      {
@@ -35579,7 +37701,7 @@
   },
   "/api/session/{sessionID}/prompt": {
    "post": {
-    "description": "Send a user message and start the agent unless resume is false. Returns once the message is queued, not when the agent finishes: wait with POST /api/experimental/session/:sessionID/wait or the session.execution.* events, then read the reply with GET /api/session/:sessionID/message. An archived session is unarchived.",
+    "description": "Send a user message and start the agent unless resume is false. Returns once the message is queued, not when the agent finishes: wait with POST /api/experimental/session/:sessionID/wait or the session.execution.* events, then read the reply with GET /api/session/:sessionID/message.",
     "operationId": "session.prompt",
     "parameters": [
      {
@@ -36029,7 +38151,7 @@
   },
   "/api/session/{sessionID}/shell": {
    "post": {
-    "description": "Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after. An archived session is unarchived.",
+    "description": "Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after.",
     "operationId": "session.shell",
     "parameters": [
      {
@@ -36110,6 +38232,26 @@
        }
       },
       "description": "SessionNotFoundError | LocationNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -36558,6 +38700,16 @@
        }
       },
       "description": "LocationNotFoundError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
      }
     },
     "security": [],
@@ -38392,6 +40544,10 @@
   {
    "description": "Experimental usage limit routes.",
    "name": "usage"
+  },
+  {
+   "description": "Experimental feature flag routes.",
+   "name": "flag"
   },
   {
    "description": "Location-scoped configuration routes.",

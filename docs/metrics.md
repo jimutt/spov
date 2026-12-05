@@ -54,6 +54,8 @@ Names below are Prometheus scrape names (over OTLP, `_total` and unit suffixes a
 | `spov_image_builds_total` | counter | `outcome` | per process | Sandbox image builds (`ok`, `error`). |
 | `spov_snapshot_collections_total` | counter | `outcome` | per process | Exit snapshots finalized after a run (`kept`, `failed`, `none`). |
 | `spov_snapshot_prunes_total` | counter | `reason` | per process | Exit snapshots pruned by reason (`retention`, `cap`, `superseded`, `unused`). |
+| `spov_job_files_expired_total` | counter | none | per process | Collected report files deleted under `reports.retention`. |
+| `spov_job_files_expired_bytes_total` | counter | none | per process | Bytes of collected report files deleted under `reports.retention`. |
 
 Any unexpected label value is bucketed as `other`. `TestEveryMetricIsDocumented` in `internal/telemetry` keeps this table in sync with the code.
 

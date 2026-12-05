@@ -341,7 +341,7 @@ func (d *Document) checkBody(op operation, body []byte) error {
 // TestTheValidatorKnowsEveryKeywordTheDocumentUses.
 var (
 	Keywords = []string{"$ref", "type", "enum", "pattern", "properties", "patternProperties", "required", "additionalProperties",
-		"items", "prefixItems", "minItems", "anyOf", "allOf", "not", "minimum", "maximum", "exclusiveMinimum", "minLength"}
+		"items", "prefixItems", "minItems", "maxItems", "anyOf", "allOf", "not", "minimum", "maximum", "exclusiveMinimum", "minLength", "maxLength"}
 	Ignored = []string{"description", "format", "contentEncoding", "contentMediaType", "contentSchema", "title", "default", "examples"}
 )
 
@@ -430,6 +430,11 @@ func (d *Document) validate(v any, schema map[string]any, at string) error {
 		// JSON Schema counts a string's length in code points.
 		if s, ok := v.(string); ok && float64(utf8.RuneCountInString(s)) < min {
 			return fmt.Errorf("%s: %q is shorter than %v", at, s, min)
+		}
+	}
+	if max, ok := number(schema["maxLength"]); ok {
+		if s, ok := v.(string); ok && float64(utf8.RuneCountInString(s)) > max {
+			return fmt.Errorf("%s: %q is longer than %v", at, s, max)
 		}
 	}
 	if err := checkBounds(v, schema, at); err != nil {
@@ -524,6 +529,9 @@ func (d *Document) validatePatterned(name string, v any, patterned map[string]an
 func (d *Document) validateArray(v []any, schema map[string]any, at string) error {
 	if n, ok := number(schema["minItems"]); ok && float64(len(v)) < n {
 		return fmt.Errorf("%s: %d items, want at least %v", at, len(v), n)
+	}
+	if n, ok := number(schema["maxItems"]); ok && float64(len(v)) > n {
+		return fmt.Errorf("%s: %d items, want at most %v", at, len(v), n)
 	}
 	prefix, _ := schema["prefixItems"].([]any)
 	for i, item := range v {
