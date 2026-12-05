@@ -541,6 +541,10 @@ func runServe(ctx context.Context, env *Env, opts serveOptions) error {
 			//
 			// @decision(DL-085) @decision(DL-086)
 			loop("snapshots", func() { srv.Service().RunSnapshots(ctx) })
+			// Expiring report files is a deployment-wide delete too.
+			//
+			// @decision(DL-234)
+			loop("report file expiry", func() { srv.Service().RunJobFileExpiry(ctx) })
 			// Shared state is reported only while this replica holds
 			// the lock, and withdrawn when it stops holding it.
 			//
@@ -737,6 +741,11 @@ func (e *Env) serverDeps(ctx context.Context, cfg config.Config, provider sandbo
 		closeStore()
 		return server.Deps{}, nil, err
 	}
+	// @decision(DL-234)
+	if err := server.CheckReportRetention(cfg.Reports.Retention); err != nil {
+		closeStore()
+		return server.Deps{}, nil, err
+	}
 	// @decision(DL-133)
 	trusted, err := config.TrustedProxyPrefixes(cfg.Server.TrustedProxies)
 	if err != nil {
@@ -748,6 +757,8 @@ func (e *Env) serverDeps(ctx context.Context, cfg config.Config, provider sandbo
 		TrustedProxies: trusted,
 		// @decision(DL-084) @decision(DL-086)
 		Snapshots: snapshots,
+		// @decision(DL-234)
+		ReportRetention: cfg.Reports.Retention,
 		// @decision(DL-087) @decision(DL-091)
 		Persistent: journaled,
 		// @decision(DL-033) @decision(DL-016)

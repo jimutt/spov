@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { changeNounOf, deliveredSummary, fileURL, missingImage, outRelative, pullRequestName, syncState, type Deliverable } from "./deliverables";
+import {
+  changeNounOf,
+  deliveredSummary,
+  expiredLine,
+  fileURL,
+  missingImage,
+  outRelative,
+  pullRequestName,
+  reportsExpired,
+  syncState,
+  type Deliverable,
+} from "./deliverables";
 import type { Job } from "./format";
 
 describe("where a job's files are read", () => {
@@ -90,5 +101,23 @@ describe("a sync job's deliverable", () => {
     expect(syncState(job)).toBe(member);
     expect(deliveredSummary(job)).toBe("Repository changes");
     expect(syncState({ kind: "report", deliverables: [] } as unknown as Job)).toBeUndefined();
+  });
+});
+
+describe("a report job whose files expired", () => {
+  const job = (extra: Partial<Job> = {}) => ({ id: "j1", kind: "report", state: "succeeded", ...extra }) as Job;
+
+  // @decision(DL-236)
+  it("is expired only once the job carries the stamp", () => {
+    expect(reportsExpired(undefined)).toBe(false);
+    expect(reportsExpired(job())).toBe(false);
+    expect(reportsExpired(job({ files_expired_at: "2026-12-03T10:00:00Z" }))).toBe(true);
+  });
+
+  // @decision(DL-236)
+  it("says when, or just that, it expired", () => {
+    expect(expiredLine(job({ files_expired_at: "2026-12-03T10:00:00Z" }), "en-GB")).toBe("Expired 3 Dec 2026");
+    expect(expiredLine(job(), "en-GB")).toBe("Expired");
+    expect(expiredLine(job({ files_expired_at: "not a date" }), "en-GB")).toBe("Expired");
   });
 });

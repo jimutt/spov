@@ -1662,6 +1662,12 @@ type Job struct {
 	//
 	// @decision(DL-101) @decision(DL-102)
 	SyncAppliedAt *time.Time
+	// FilesExpiredAt is when a finished report job's collected files
+	// were deleted under the server's report retention; nil while they
+	// are kept. Only ExpireFiles writes it.
+	//
+	// @decision(DL-234)
+	FilesExpiredAt *time.Time
 }
 
 // ClockCounts reports whether a job in this state uses its wall clock.
@@ -1907,6 +1913,22 @@ type JobStore interface {
 	//
 	// @decision(DL-102)
 	SetSyncApplied(ctx context.Context, orgID, jobID string, at time.Time) error
+	// ExpireFiles deletes the collected files of up to limit finished
+	// report jobs that stopped before stoppedBefore and are not yet
+	// expired, oldest first, and stamps each FilesExpiredAt in the same
+	// write. It takes no org: it is the expiry pass's own query, and
+	// request handlers never call it.
+	//
+	// @decision(DL-234)
+	ExpireFiles(ctx context.Context, stoppedBefore time.Time, limit int) (FileExpiry, error)
+}
+
+// FileExpiry is what one ExpireFiles call removed.
+//
+// @decision(DL-234)
+type FileExpiry struct {
+	Jobs, Files int
+	Bytes       int64
 }
 
 // SyncHeld reports whether a sync job is held: finished, with its

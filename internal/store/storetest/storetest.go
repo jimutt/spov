@@ -4312,6 +4312,128 @@ var cases = map[string]func(t *testing.T, s store.Store){
 		}
 	},
 
+	// @decision(DL-234)
+	"jobs: a finished report job's files expire, oldest first, and the job says when": func(t *testing.T, s store.Store) {
+		ctx := context.Background()
+		cutoff := t0.Add(10 * time.Hour)
+		at := func(h int) *time.Time { v := t0.Add(time.Duration(h) * time.Hour); return &v }
+		mk := func(name string, kind store.JobKind, state store.JobState, stopped *time.Time, files ...string) store.Job {
+			t.Helper()
+			sess := runningSession(t, s, "org", "u1", name)
+			j := job(store.NewID(t0), "org", "u1", sess.ID, state)
+			j.Kind, j.StoppedAt = kind, stopped
+			if err := s.Jobs().Create(ctx, j); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range files {
+				if _, err := s.Jobs().PutJobFile(ctx, "org", store.JobFile{JobID: j.ID, Path: p, ContentType: "text/markdown", Size: 10, Body: []byte("0123456789")}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return j
+		}
+		// A create never carries a stamp; only ExpireFiles writes one.
+		stamped := job(store.NewID(t0), "org", "u1", runningSession(t, s, "org", "u1", "stamped").ID, store.JobSucceeded)
+		stamped.Kind, stamped.FilesExpiredAt = store.JobKindReport, at(0)
+		if err := s.Jobs().Create(ctx, stamped); err != nil {
+			t.Fatal(err)
+		}
+		if back, err := s.Jobs().Get(ctx, "org", stamped.ID); err != nil || back.FilesExpiredAt != nil {
+			t.Errorf("a created job kept a caller's stamp: %v, %v", back.FilesExpiredAt, err)
+		}
+		oldest := mk("oldest", store.JobKindReport, store.JobSucceeded, at(1), "a.md", "images/a.png")
+		older := mk("older", store.JobKindReport, store.JobFailed, at(2), "b.md")
+		recent := mk("recent", store.JobKindReport, store.JobSucceeded, at(11), "c.md")
+		running := mk("running", store.JobKindReport, store.JobRunning, nil, "d.md")
+		pr := mk("pr", store.JobKindPR, store.JobSucceeded, at(1))
+		if _, err := s.Jobs().PutDeliverable(ctx, "org", store.Deliverable{
+			JobID: oldest.ID, Key: store.ReportKey("a.md"), Kind: store.DeliverableReport,
+			Status: store.DeliverableVerified, Path: "a.md", Title: "A", Size: 10,
+		}); err != nil {
+			t.Fatal(err)
+		}
+
+		// A rolled-back batch removes nothing.
+		boom := errors.New("roll back")
+		if err := s.Tx(ctx, func(tx store.Store) error {
+			if _, err := tx.Jobs().ExpireFiles(ctx, cutoff, 100); err != nil {
+				return err
+			}
+			return boom
+		}); !errors.Is(err, boom) {
+			t.Fatalf("a rolled-back expiry: %v", err)
+		}
+		if _, err := s.Jobs().JobFile(ctx, "org", oldest.ID, "a.md"); err != nil {
+			t.Fatalf("a rolled-back expiry removed a file: %v", err)
+		}
+
+		got, err := s.Jobs().ExpireFiles(ctx, cutoff, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != (store.FileExpiry{Jobs: 1, Files: 2, Bytes: 20}) {
+			t.Errorf("the first batch = %+v, want the oldest job's two files", got)
+		}
+		if got, err = s.Jobs().ExpireFiles(ctx, cutoff, 100); err != nil || got != (store.FileExpiry{Jobs: 1, Files: 1, Bytes: 10}) {
+			t.Errorf("the second batch = %+v, %v; want the older job's file", got, err)
+		}
+		if got, err = s.Jobs().ExpireFiles(ctx, cutoff, 100); err != nil || got != (store.FileExpiry{}) {
+			t.Errorf("a third batch = %+v, %v; want nothing left", got, err)
+		}
+
+		for _, j := range []store.Job{oldest, older} {
+			back, err := s.Jobs().Get(ctx, "org", j.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if back.FilesExpiredAt == nil {
+				t.Errorf("job %s expired with no stamp", j.ID)
+			} else if !back.UpdatedAt.Equal(*back.FilesExpiredAt) {
+				t.Errorf("job %s: the stamp did not move updated_at (%v, stamped %v)", j.ID, back.UpdatedAt, *back.FilesExpiredAt)
+			}
+			if files, err := s.Jobs().JobFiles(ctx, "org", j.ID); err != nil || len(files) != 0 {
+				t.Errorf("job %s still lists %v, %v", j.ID, files, err)
+			}
+		}
+		if _, err := s.Jobs().JobFile(ctx, "org", oldest.ID, "a.md"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("an expired file = %v, want ErrNotFound", err)
+		}
+		inv, err := s.Jobs().Deliverables(ctx, "org", []string{oldest.ID})
+		if err != nil || len(inv[oldest.ID]) != 1 || inv[oldest.ID][0].Status != store.DeliverableVerified {
+			t.Errorf("the inventory after expiry = %v, %v; want it kept", inv, err)
+		}
+		for _, j := range []store.Job{recent, running, pr} {
+			back, err := s.Jobs().Get(ctx, "org", j.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if back.FilesExpiredAt != nil {
+				t.Errorf("job %s (%s, %s) was stamped", j.ID, j.Kind, j.State)
+			}
+		}
+		if _, err := s.Jobs().JobFile(ctx, "org", recent.ID, "c.md"); err != nil {
+			t.Errorf("a recent job's file: %v", err)
+		}
+		if _, err := s.Jobs().JobFile(ctx, "org", running.ID, "d.md"); err != nil {
+			t.Errorf("a running job's file: %v", err)
+		}
+
+		// An update never clears the stamp.
+		back, err := s.Jobs().Get(ctx, "org", oldest.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stamp := *back.FilesExpiredAt
+		back.FilesExpiredAt = nil
+		back.Verdict = "rewritten"
+		if err := s.Jobs().Update(ctx, back); err != nil {
+			t.Fatal(err)
+		}
+		if again, err := s.Jobs().Get(ctx, "org", oldest.ID); err != nil || again.FilesExpiredAt == nil || !again.FilesExpiredAt.Equal(stamp) {
+			t.Errorf("an update changed the stamp: %v, %v", again.FilesExpiredAt, err)
+		}
+	},
+
 	"jobs: every field of a job survives a round trip": func(t *testing.T, s store.Store) {
 		ctx := context.Background()
 		sess := runningSession(t, s, "org", "u1", "s1")

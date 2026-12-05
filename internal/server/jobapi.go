@@ -216,6 +216,11 @@ type JobView struct {
 	//
 	// @decision(DL-101)
 	Sync *JobSyncView `json:"sync,omitempty" doc:"A sync job's repository state and its hold"`
+	// FilesExpiredAt is when the job's collected files were deleted
+	// under the server's report retention.
+	//
+	// @decision(DL-235)
+	FilesExpiredAt *time.Time `json:"files_expired_at,omitempty" doc:"When the job's collected report files were deleted under the server's report retention; absent while they are kept. The deliverables still list them."`
 }
 
 // JobSyncView is a sync job's delivered state and its hold.
@@ -315,6 +320,8 @@ func jobViewOf(j store.Job, members []store.Deliverable) JobView {
 		ClockStartedAt: j.ClockStartedAt,
 		// @decision(DL-138)
 		SkipPrep: j.SkipPrep,
+		// @decision(DL-235)
+		FilesExpiredAt: j.FilesExpiredAt,
 	}
 	// @decision(DL-137)
 	if j.PRPolicy.Goal() {
@@ -501,6 +508,11 @@ func toJobHumaError(err error) error {
 	case errors.Is(err, ErrJobNotResumable):
 		return huma.Error409Conflict(err.Error())
 	}
+	// @decision(DL-235)
+	var expired FilesExpiredError
+	if errors.As(err, &expired) {
+		return huma.Error410Gone(expired.Error())
+	}
 	return toHumaError(err)
 }
 
@@ -592,6 +604,8 @@ func (s *Server) registerJobs() {
 	register(s.api, huma.Operation{
 		OperationID: "get-job-file", Method: http.MethodGet, Path: "/api/v1/jobs/{id}/file",
 		Summary: "Read a file a job delivered", Tags: []string{"jobs"},
+		// @decision(DL-235)
+		Errors: []int{http.StatusGone},
 	}, func(ctx context.Context, in *jobFileInput) (*huma.StreamResponse, error) {
 		p := principal(ctx)
 		f, err := s.svc.GetJobFile(ctx, p, in.ID, in.Path)

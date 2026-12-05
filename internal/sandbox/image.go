@@ -95,6 +95,12 @@ var openCodeTargets = []struct{ Arch, Target string }{
 //
 // @decision(DL-032) @decision(DL-200)
 var openCodeReleases = map[string]openCodeRelease{
+	"2.4.4": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
+		"linux-x64-baseline": "sha512-EdeFjxgx6zEzMdFj2Q30Xo/EpDz8C39KYltiCQahbnuo/JiUWl7ykmVHeqVtHBB4/u+W4fAvCQXYj6CBNUJcxg==",
+		"linux-arm64":        "sha512-gPmiO1m5jQS7efiF8x+3PfwueW6HCS94uC1cN5VLgTjH8GsQG3C5SbVdVZFFoZ704sV8Xjhj8xT3NdHeNDiPLQ==",
+		"darwin-x64":         "sha512-5IDzfo90/5q5I5hNK7imwEpblVyigdS1y0rk2FHemlgKfNxWnB8wAEQa5RwNCVmxsFFftVUUeozSpPD/iaXwhg==",
+		"darwin-arm64":       "sha512-byY+VGC4mANHudXNcEqlqh9AIXoZahlf+FcfAIPF59JLSw+rwjn1U8tTIzusQg0FgnZ5C2qRnLeMvqkSMgpGpw==",
+	}},
 	"2.4.2": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-MrvUZ8Utg/kKpsIIRu7NrShw20CLbibw482lprMHwJtTLLJfoRqrq9n12eV4LFe7iTtD35GkA/q4pn4/zIpWzw==",
 		"linux-arm64":        "sha512-OCK0FwedJUQyY2oafpnSau6Fmd9KkLvkq6f2h2Lh6DFiRSh6FIutbbBicQbgJVlzgWJxG9B33sjmE4TBuw/xYQ==",
@@ -159,9 +165,9 @@ const (
 	// TeaVersion is the Forgejo/Gitea CLI.
 	TeaVersion = "0.16.0"
 	// GhVersion is the GitHub CLI.
-	GhVersion = "2.106.0"
+	GhVersion = "2.106.1"
 	// GlabVersion is the GitLab CLI.
-	GlabVersion = "1.133.0"
+	GlabVersion = "1.135.0"
 )
 
 // cliSHA256 is each CLI's release artefact's sha256 per Debian
@@ -176,12 +182,12 @@ var cliSHA256 = map[string]map[string]string{
 		"arm64": "0e14a036322eeb1fc55e266acafeb8490e523ed99f9232034ae74861e2339879",
 	},
 	"gh": {
-		"amd64": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
-		"arm64": "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67",
+		"amd64": "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+		"arm64": "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
 	},
 	"glab": {
-		"amd64": "b17f858b8d700f1607f8ec02fe092a455da6a8dd18dac3eb6ccb09db1befd4bf",
-		"arm64": "a529fd254824b0f3f8d2350080c9b46633b67ff3e2b11455836d7a680c498b09",
+		"amd64": "45d86ac243d76370c5c9e0bcd7766e4fe3096b842a871acf0736d94c8a9a6536",
+		"arm64": "00420e2354523f5e587e45ee3b396a545d4cca3ab9f1c04b35b2ef5117c271e9",
 	},
 }
 

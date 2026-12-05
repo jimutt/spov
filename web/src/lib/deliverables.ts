@@ -101,6 +101,31 @@ export function pullRequests(job: Job | undefined): Deliverable[] {
 export function reports(job: Job | undefined): Deliverable[] {
   return (job?.deliverables ?? []).filter((d) => d.kind === "report");
 }
+/**
+ * reportsExpired says whether a job's collected files were deleted under
+ * the server's report retention. Its reports stay listed; only reading
+ * and downloading them cannot work.
+ *
+ * @decision(DL-236)
+ */
+export function reportsExpired(job: Job | undefined): boolean {
+  return Boolean(job?.files_expired_at);
+}
+
+/**
+ * expiredLine is what an expired report's row says in place of Read and
+ * Download: "Expired" and the date, or "Expired" alone when the page has
+ * not yet read when.
+ *
+ * @decision(DL-236)
+ */
+export function expiredLine(job: Job | undefined, locale?: string): string {
+  const at = job?.files_expired_at;
+  const d = at ? new Date(at) : undefined;
+  if (!d || Number.isNaN(d.getTime())) return "Expired";
+  return `Expired ${d.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
 /** syncState is a sync job's one member, its measured repository. @decision(DL-101) */
 export function syncState(job: Job | undefined): Deliverable | undefined {
   return (job?.deliverables ?? []).find((d) => d.kind === "sync");

@@ -40,6 +40,7 @@ func recordEverything(m *Metrics) {
 	m.ImageBuilt(ctx, nil)
 	m.SnapshotCollected(ctx, "kept")
 	m.SnapshotPruned(ctx, "retention")
+	m.JobFilesExpired(ctx, 2, 2048)
 	m.SetShared(Snapshot{
 		Jobs:         map[store.JobState]int64{store.JobQueued: 2},
 		Sessions:     map[SessionKey]int64{{State: store.StateRunning, Kind: KindJob}: 1},

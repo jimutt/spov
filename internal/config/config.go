@@ -68,6 +68,11 @@ type Config struct {
 	//
 	// @decision(DL-093)
 	History History `koanf:"history"`
+	// Reports is how long a server keeps a finished report job's
+	// collected files. It means nothing to the CLI.
+	//
+	// @decision(DL-234)
+	Reports Reports `koanf:"reports"`
 	// Prep configures the control plane's own model call, which
 	// prepares a job's goal before its sandbox exists. Empty means the
 	// provider is detected from the environment, which is what a
@@ -162,6 +167,16 @@ type History struct {
 	//
 	// @decision(DL-131)
 	MaxSessionMiB int `koanf:"max_session_mib" json:"max_session_mib" yaml:"max_session_mib"`
+}
+
+// Reports configures what a server keeps of a report job's collected
+// files.
+//
+// @decision(DL-234)
+type Reports struct {
+	// Retention is how long after its job finished a collected file is
+	// kept; 0 keeps it forever, and anything else is at least an hour.
+	Retention time.Duration `koanf:"retention" json:"retention" yaml:"retention"`
 }
 
 // Server is where the CLI finds its spov server. Empty means none is
