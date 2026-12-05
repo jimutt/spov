@@ -444,7 +444,8 @@ type CreateJobParams struct {
 // created with. A column left out of this insert silently takes its
 // default, because cursor, verdict, branch and assessment all default to
 // a zero value rather than refusing. The one production caller sets none
-// of them; the contract test is what checks them.
+// of them; the contract test is what checks them. files_expired_at is the
+// one column left out on purpose: only ExpireJobFiles writes it (DL-234).
 func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) error {
 	_, err := q.db.Exec(ctx, createJob,
 		arg.ID,
@@ -1026,6 +1027,52 @@ func (q *Queries) EndCurrentRun(ctx context.Context, arg EndCurrentRunParams) er
 	return err
 }
 
+const expireJobFiles = `-- name: ExpireJobFiles :one
+with expiring as (
+    select x.id from jobs x
+    where x.kind = 'report' and x.files_expired_at is null
+      and x.state in ('succeeded', 'failed', 'cancelled')
+      and coalesce(x.stopped_at, x.updated_at) < $1
+    order by coalesce(x.stopped_at, x.updated_at), x.id
+    limit $2
+    for update skip locked
+), removed as (
+    delete from job_files f using expiring e where f.job_id = e.id
+    returning f.size
+), stamped as (
+    update jobs j set files_expired_at = $3, updated_at = $3
+    from expiring e where j.id = e.id
+    returning j.id
+)
+select (select count(*) from stamped)::bigint as jobs,
+       (select count(*) from removed)::bigint as files,
+       (select coalesce(sum(size), 0) from removed)::bigint as bytes
+`
+
+type ExpireJobFilesParams struct {
+	StoppedBefore pgtype.Timestamptz
+	Lim           int32
+	Now           pgtype.Timestamptz
+}
+
+type ExpireJobFilesRow struct {
+	Jobs  int64
+	Files int64
+	Bytes int64
+}
+
+// Up to @lim finished report jobs that stopped before @stopped_before and
+// are not yet expired, oldest first: their collected files are deleted and
+// the job stamped, in one statement. Across orgs: the expiry pass's own
+// query. SKIP LOCKED leaves a row another writer holds to the next batch.
+// @decision(DL-234)
+func (q *Queries) ExpireJobFiles(ctx context.Context, arg ExpireJobFilesParams) (ExpireJobFilesRow, error) {
+	row := q.db.QueryRow(ctx, expireJobFiles, arg.StoppedBefore, arg.Lim, arg.Now)
+	var i ExpireJobFilesRow
+	err := row.Scan(&i.Jobs, &i.Files, &i.Bytes)
+	return i, err
+}
+
 const findEvent = `-- name: FindEvent :one
 select id, org_id, session_id, conversation_id, source, seq, pos, name, text, at, raw, created_at from events where org_id = $1 and session_id = $2 and name = $3
   and position($4::bytea in raw) > 0
@@ -1245,7 +1292,7 @@ func (q *Queries) GetImagePrune(ctx context.Context) (pgtype.Timestamptz, error)
 }
 
 const getJob = `-- name: GetJob :one
-select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs where org_id = $1 and id = $2
+select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs where org_id = $1 and id = $2
 `
 
 type GetJobParams struct {
@@ -1286,12 +1333,13 @@ func (q *Queries) GetJob(ctx context.Context, arg GetJobParams) (Job, error) {
 		&i.Title,
 		&i.ScheduleID,
 		&i.ScheduledFor,
+		&i.FilesExpiredAt,
 	)
 	return i, err
 }
 
 const getJobBySession = `-- name: GetJobBySession :one
-select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs where org_id = $1 and session_id = $2
+select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs where org_id = $1 and session_id = $2
 `
 
 type GetJobBySessionParams struct {
@@ -1332,6 +1380,7 @@ func (q *Queries) GetJobBySession(ctx context.Context, arg GetJobBySessionParams
 		&i.Title,
 		&i.ScheduleID,
 		&i.ScheduledFor,
+		&i.FilesExpiredAt,
 	)
 	return i, err
 }
@@ -1362,7 +1411,7 @@ func (q *Queries) GetJobFile(ctx context.Context, arg GetJobFileParams) (JobFile
 }
 
 const getJobForUpdate = `-- name: GetJobForUpdate :one
-select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs where org_id = $1 and id = $2 for update
+select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs where org_id = $1 and id = $2 for update
 `
 
 type GetJobForUpdateParams struct {
@@ -1407,6 +1456,7 @@ func (q *Queries) GetJobForUpdate(ctx context.Context, arg GetJobForUpdateParams
 		&i.Title,
 		&i.ScheduleID,
 		&i.ScheduledFor,
+		&i.FilesExpiredAt,
 	)
 	return i, err
 }
@@ -1988,7 +2038,7 @@ func (q *Queries) JobExists(ctx context.Context, arg JobExistsParams) (bool, err
 }
 
 const jobsBySessions = `-- name: JobsBySessions :many
-select distinct on (session_id) id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs
+select distinct on (session_id) id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs
 where org_id = $1 and session_id = any($2::text[])
 order by session_id, id desc
 `
@@ -2044,6 +2094,7 @@ func (q *Queries) JobsBySessions(ctx context.Context, arg JobsBySessionsParams) 
 			&i.Title,
 			&i.ScheduleID,
 			&i.ScheduledFor,
+			&i.FilesExpiredAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2637,7 +2688,7 @@ func (q *Queries) ListJobFiles(ctx context.Context, arg ListJobFilesParams) ([]L
 }
 
 const listJobs = `-- name: ListJobs :many
-select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs
+select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs
 where org_id = $1
   and ($2::text is null or session_id = $2::text)
   and ($3::text is null or owner_id = $3::text)
@@ -2707,6 +2758,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Job, erro
 			&i.Title,
 			&i.ScheduleID,
 			&i.ScheduledFor,
+			&i.FilesExpiredAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2719,7 +2771,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Job, erro
 }
 
 const listLiveJobs = `-- name: ListLiveJobs :many
-select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for from jobs
+select id, org_id, owner_id, session_id, kind, state, goal, error, attempt, created_at, updated_at, started_at, stopped_at, cursor, check_command, verdict, check_proposed, assessment, model, max_duration_seconds, clock_started_at, clock_used_seconds, unfinished, sync_applied_at, pr_policy, skip_prep, title, schedule_id, scheduled_for, files_expired_at from jobs
 where state not in ('succeeded', 'failed', 'cancelled')
 order by id desc
 `
@@ -2765,6 +2817,7 @@ func (q *Queries) ListLiveJobs(ctx context.Context) ([]Job, error) {
 			&i.Title,
 			&i.ScheduleID,
 			&i.ScheduledFor,
+			&i.FilesExpiredAt,
 		); err != nil {
 			return nil, err
 		}
