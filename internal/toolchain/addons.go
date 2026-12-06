@@ -236,10 +236,12 @@ var addons = append([]Addon{
 	},
 	{
 		Name:    "java",
-		Default: "21.0.13+9.0.LTS",
+		Default: "21.0.13.1+2.0.LTS",
 		// A Temurin version: a major, or a full release with its build.
-		versions: regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(\+[0-9]+(\.[0-9]+)*(\.LTS)?)?$`),
-		exact:    regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}\+[0-9]+(\.[0-9]+)*(\.LTS)?$`),
+		// Four dotted components before the build, for a release such
+		// as 21.0.13.1.
+		versions: regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}(\+[0-9]+(\.[0-9]+)*(\.LTS)?)?$`),
+		exact:    regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}\+[0-9]+(\.[0-9]+)*(\.LTS)?$`),
 		// Temurin's JDK builds; its JRE builds are `temurin-jre-…`.
 		index: func(string) Index { return Index{Mise: "java", Prefix: "temurin-"} },
 		layer: func(s Selection) []string {

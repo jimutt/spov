@@ -22,7 +22,7 @@ type Tool struct {
 // @decision(DL-032)
 var Defaults = []Tool{
 	{"python", "3.14.10"},
-	{"uv", "0.13.12"},
+	{"uv", "0.13.13"},
 	{"node", "24.23.0"},
 	{"bun", "1.4.5"},
 	{"go", "1.27.4"},
@@ -32,7 +32,7 @@ var Defaults = []Tool{
 // longer bundle it.
 //
 // @decision(DL-032)
-const CorepackVersion = "0.36.0"
+const CorepackVersion = "0.37.0"
 
 // MiseVersion is the pinned mise release.
 //

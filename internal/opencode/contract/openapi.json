@@ -1700,9 +1700,6 @@
        "machines": {
         "type": "boolean"
        },
-       "mcp_resilience": {
-        "type": "boolean"
-       },
        "mcp_skills": {
         "type": "boolean"
        },
@@ -3040,13 +3037,13 @@
     "minimum": 0,
     "type": "integer"
    },
-   "Event.VersionEncoded_38": {
+   "Event.VersionEncoded_39": {
     "enum": [
      2
     ],
     "type": "number"
    },
-   "Event.VersionEncoded_48": {
+   "Event.VersionEncoded_49": {
     "enum": [
      1
     ],
@@ -6626,6 +6623,53 @@
     ],
     "type": "object"
    },
+   "Machine.FileEntry": {
+    "additionalProperties": false,
+    "properties": {
+     "path": {
+      "description": "The entry's machine path; Windows drive paths use forward slashes.",
+      "type": "string"
+     },
+     "type": {
+      "enum": [
+       "file",
+       "directory"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "type"
+    ],
+    "type": "object"
+   },
+   "Machine.FileTicket": {
+    "additionalProperties": false,
+    "properties": {
+     "expires": {
+      "anyOf": [
+       {
+        "maximum": 9007199254740991,
+        "minimum": -9007199254740991,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When the ticket expires, in milliseconds."
+     },
+     "url": {
+      "description": "The server-relative read URL, carrying the ticket when the server has a password.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
    "Machine.Info": {
     "additionalProperties": false,
     "properties": {
@@ -7470,6 +7514,9 @@
       "type": "boolean"
      },
      "requireReasoning": {
+      "type": "boolean"
+     },
+     "requireSignature": {
       "type": "boolean"
      },
      "streamUsage": {
@@ -9081,6 +9128,9 @@
      "requireReasoning": {
       "type": "boolean"
      },
+     "requireSignature": {
+      "type": "boolean"
+     },
      "streamUsage": {
       "type": "boolean"
      },
@@ -10078,6 +10128,9 @@
      },
      {
       "$ref": "#/components/schemas/session.tool.called"
+     },
+     {
+      "$ref": "#/components/schemas/session.tool.durable"
      },
      {
       "$ref": "#/components/schemas/session.tool.success"
@@ -11925,6 +11978,7 @@
    "Session.Message.ToolState.Running": {
     "additionalProperties": false,
     "properties": {
+     "data": {},
      "input": {
       "type": "object"
      },
@@ -11948,6 +12002,7 @@
    "Session.Message.ToolState.Running_1": {
     "additionalProperties": false,
     "properties": {
+     "data": {},
      "input": {
       "type": "object"
      },
@@ -13764,6 +13819,9 @@
      },
      {
       "$ref": "#/components/schemas/session.tool.called"
+     },
+     {
+      "$ref": "#/components/schemas/session.tool.durable"
      },
      {
       "$ref": "#/components/schemas/session.tool.progress"
@@ -16291,7 +16349,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16354,7 +16412,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16487,7 +16545,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16571,7 +16629,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16645,7 +16703,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16745,7 +16803,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16808,7 +16866,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_38"
+        "$ref": "#/components/schemas/Event.VersionEncoded_39"
        }
       },
       "required": [
@@ -16875,7 +16933,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -16948,7 +17006,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17011,7 +17069,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17074,7 +17132,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17157,7 +17215,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_38"
+        "$ref": "#/components/schemas/Event.VersionEncoded_39"
        }
       },
       "required": [
@@ -17266,7 +17324,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17333,7 +17391,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17404,7 +17462,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17475,7 +17533,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17558,7 +17616,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_38"
+        "$ref": "#/components/schemas/Event.VersionEncoded_39"
        }
       },
       "required": [
@@ -17632,7 +17690,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17699,7 +17757,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17769,7 +17827,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17843,7 +17901,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -17910,7 +17968,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18046,7 +18104,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18122,7 +18180,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18189,7 +18247,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18272,7 +18330,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18335,7 +18393,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18402,7 +18460,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18469,7 +18527,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18565,7 +18623,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18632,7 +18690,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18707,7 +18765,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18809,7 +18867,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18911,7 +18969,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -18978,7 +19036,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19062,7 +19120,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19129,7 +19187,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19202,7 +19260,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19338,7 +19396,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19411,7 +19469,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19493,7 +19551,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19515,6 +19573,79 @@
      "type": {
       "enum": [
        "session.tool.called"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "created",
+     "type",
+     "durable",
+     "data"
+    ],
+    "type": "object"
+   },
+   "session.tool.durable": {
+    "additionalProperties": false,
+    "properties": {
+     "created": {
+      "type": "number"
+     },
+     "data": {
+      "additionalProperties": false,
+      "properties": {
+       "assistantMessageID": {
+        "$ref": "#/components/schemas/Session.Message.ID"
+       },
+       "data": {},
+       "id": {
+        "type": "string"
+       },
+       "sessionID": {
+        "$ref": "#/components/schemas/Session.ID"
+       }
+      },
+      "required": [
+       "sessionID",
+       "assistantMessageID",
+       "id",
+       "data"
+      ],
+      "type": "object"
+     },
+     "durable": {
+      "additionalProperties": false,
+      "properties": {
+       "aggregateID": {
+        "type": "string"
+       },
+       "seq": {
+        "$ref": "#/components/schemas/Event.Seq"
+       },
+       "version": {
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
+       }
+      },
+      "required": [
+       "aggregateID",
+       "seq",
+       "version"
+      ],
+      "type": "object"
+     },
+     "id": {
+      "$ref": "#/components/schemas/Event.ID"
+     },
+     "location": {
+      "$ref": "#/components/schemas/Location.Ref"
+     },
+     "metadata": {
+      "type": "object"
+     },
+     "type": {
+      "enum": [
+       "session.tool.durable"
       ],
       "type": "string"
      }
@@ -19590,7 +19721,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_38"
+        "$ref": "#/components/schemas/Event.VersionEncoded_39"
        }
       },
       "required": [
@@ -19719,7 +19850,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19794,7 +19925,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -19942,7 +20073,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_38"
+        "$ref": "#/components/schemas/Event.VersionEncoded_39"
        }
       },
       "required": [
@@ -20005,7 +20136,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -20085,7 +20216,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -20202,7 +20333,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -20752,7 +20883,7 @@
         "$ref": "#/components/schemas/Event.Seq"
        },
        "version": {
-        "$ref": "#/components/schemas/Event.VersionEncoded_48"
+        "$ref": "#/components/schemas/Event.VersionEncoded_49"
        }
       },
       "required": [
@@ -21924,6 +22055,7 @@
           "session.tool.input.delta",
           "session.tool.input.ended",
           "session.tool.called",
+          "session.tool.durable",
           "session.tool.progress",
           "session.tool.success",
           "session.tool.failed",
@@ -22036,6 +22168,7 @@
              "session.tool.input.delta",
              "session.tool.input.ended",
              "session.tool.called",
+             "session.tool.durable",
              "session.tool.progress",
              "session.tool.success",
              "session.tool.failed",
@@ -23627,9 +23760,91 @@
     ]
    }
   },
+  "/api/experimental/automation/{automationID}/run": {
+   "post": {
+    "description": "Run an active timer automation once now. Its schedule stays as it was, so it still runs at its next slot. Event automations run only when their event arrives. Experimental: may change without compatibility guarantees. Set automations to false in the directory's config to disable access.",
+    "operationId": "experimental.automation.run",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "automationID",
+      "required": true,
+      "schema": {
+       "$ref": "#/components/schemas/Automation.ID"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Automation.Info"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+        }
+       }
+      },
+      "description": "AutomationNotFoundError"
+     }
+    },
+    "security": [],
+    "summary": "Run automation now",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
   "/api/experimental/blob": {
    "get": {
-    "description": "List stored blobs newest first, one session's or every blob. Use cursor.next or cursor.previous to move through the pages. Experimental: may change without compatibility guarantees.",
+    "description": "List stored blobs newest first, one session's or every blob, or those whose mime type starts with a prefix. Use cursor.next or cursor.previous to move through the pages. Experimental: may change without compatibility guarantees.",
     "operationId": "experimental.blob.list",
     "parameters": [
      {
@@ -23643,6 +23858,19 @@
         }
        ],
        "description": "Only blobs made in this session."
+      }
+     },
+     {
+      "in": "query",
+      "name": "mime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        }
+       ],
+       "description": "Only blobs whose mime type starts with this, matched case-sensitively: video/ for every video, image/png for PNGs."
       }
      },
      {
@@ -23668,7 +23896,7 @@
          "$ref": "#/components/schemas/Blob.ListCursor"
         }
        ],
-       "description": "Opaque cursor from a previous page's cursor.next or cursor.previous. It carries that page's filter, so sessionID is ignored."
+       "description": "Opaque cursor from a previous page's cursor.next or cursor.previous. It carries that page's filter, so sessionID and mime are ignored."
       }
      }
     ],
@@ -25943,6 +26171,307 @@
     },
     "security": [],
     "summary": "Add or invite a machine",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/machine/file/list": {
+   "get": {
+    "description": "List the files and directories directly in a directory on a paired machine or in a workspace, directories first. A symlink is listed as what it points to, and a dangling one is left out. Errors as in file.read. Behind the machines flag. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.machine.file.list",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "description": "A machine or workspace path, absolute or from its home: `gpu:/work/a.png`, `gpu:~/a.png`, `win:C:/Users/a.png`, `wrk_\u2026:/workspace/a.png`.",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "items": {
+            "$ref": "#/components/schemas/Machine.FileEntry"
+           },
+           "type": "array"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MachineNotFoundErrorEncoded"
+          },
+          {
+           "$ref": "#/components/schemas/FileNotFoundErrorEncoded"
+          }
+         ]
+        }
+       }
+      },
+      "description": "MachineNotFoundError | FileNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
+     }
+    },
+    "security": [],
+    "summary": "List a machine directory",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/machine/file/read": {
+   "get": {
+    "description": "Stream one file on a paired machine or in a workspace with the same ETag, Last-Modified and single-range support as fs.read. A workspace is woken by the read. A relative path is a 400 InvalidRequestError, a ticket that is invalid, expired or for another path a 401 UnauthorizedError, a file the machine may not open a 403 ForbiddenError, an unknown machine or workspace or a missing file a 404, any other refusal by the machine a 409 ConflictError with its reason, and an offline machine or a workspace that cannot be woken a 503 ServiceUnavailableError. Behind the machines flag. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.machine.file.read",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "description": "A machine or workspace path, absolute or from its home: `gpu:/work/a.png`, `gpu:~/a.png`, `win:C:/Users/a.png`, `wrk_\u2026:/workspace/a.png`.",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ticket",
+      "required": false,
+      "schema": {
+       "allOf": [
+        {
+         "description": "A ticket from experimental.machine.file.ticket for this exact path, which authorizes the read without the usual credentials."
+        }
+       ],
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/octet-stream": {
+        "schema": {
+         "format": "binary",
+         "type": "string"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     },
+     "404": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "$ref": "#/components/schemas/MachineNotFoundErrorEncoded"
+          },
+          {
+           "$ref": "#/components/schemas/FileNotFoundErrorEncoded"
+          }
+         ]
+        }
+       }
+      },
+      "description": "MachineNotFoundError | FileNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
+     },
+     "503": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+        }
+       }
+      },
+      "description": "ServiceUnavailableError"
+     }
+    },
+    "security": [],
+    "summary": "Read a machine file",
+    "tags": [
+     "experimental"
+    ]
+   }
+  },
+  "/api/experimental/machine/file/ticket": {
+   "post": {
+    "description": "Create a read URL for one machine path that media elements can load without credentials. With a server password it carries a ticket valid for an hour, across any number of range requests, for that exact path only; changing the password revokes it. A path that is not a machine path is a 400 InvalidRequestError; the machine need not be online. Behind the machines flag. Experimental: may change without compatibility guarantees.",
+    "operationId": "experimental.machine.file.ticket",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "description": "A machine or workspace path, absolute or from its home: `gpu:/work/a.png`, `gpu:~/a.png`, `win:C:/Users/a.png`, `wrk_\u2026:/workspace/a.png`.",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": false,
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Machine.FileTicket"
+          }
+         },
+         "required": [
+          "data"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "400": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+        }
+       }
+      },
+      "description": "InvalidRequestError"
+     },
+     "401": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+        }
+       }
+      },
+      "description": "UnauthorizedError"
+     },
+     "403": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
+        }
+       }
+      },
+      "description": "ForbiddenError"
+     }
+    },
+    "security": [],
+    "summary": "Create a machine file URL",
     "tags": [
      "experimental"
     ]
@@ -37497,6 +38026,16 @@
        }
       },
       "description": "SessionNotFoundError | LocationNotFoundError"
+     },
+     "409": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConflictErrorEncoded"
+        }
+       }
+      },
+      "description": "ConflictError"
      }
     },
     "security": [],
