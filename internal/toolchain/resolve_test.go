@@ -34,6 +34,8 @@ func TestResolveAcceptsOnlyAnExactReleaseOfTheRequest(t *testing.T) {
 		{"rust@stable", "1.99.0", true},
 		{"rust@stable", "nightly", false},
 		{"java@21", "21.0.12+101.0.LTS", true},
+		{"java@21", "21.0.13.1+2.0.LTS", true}, // four dotted components
+		{"java@21.0.13.1", "21.0.13.1+2.0.LTS", true},
 		{"java@21", "jre-21.0.12+101.0.LTS", false},
 		{"java@21.0.12", "21.0.12+101.0.LTS", true},
 		{"postgres@14", "14.24", true},
@@ -78,7 +80,7 @@ func TestOnlyAPartialVersionHasAnIndex(t *testing.T) {
 			t.Errorf("%s: %+v, %v", entry, got, ok)
 		}
 	}
-	for _, entry := range []string{"node@22.23.3", "redis@7.4.6", "playwright", "dotnet", "java@21.0.12+101.0.LTS"} {
+	for _, entry := range []string{"node@22.23.3", "redis@7.4.6", "playwright", "dotnet", "java@21.0.12+101.0.LTS", "java@21.0.13.1+2.0.LTS"} {
 		if _, ok := parse(t, entry)[0].Index(); ok {
 			t.Errorf("%s needs no resolving", entry)
 		}

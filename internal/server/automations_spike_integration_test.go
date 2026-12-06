@@ -20,7 +20,10 @@ import (
 // model, under the config a job and an interactive session are given.
 // A job's offers no automation tool in its Code Mode catalog; an
 // interactive session's still does, so the check would notice a build
-// that renamed the catalog's entry.
+// that renamed the catalog's entry. From 2.4.5 the catalog is partial:
+// the automation namespace is listed ("- automation (5 tools, none
+// shown)") but its tools' signatures are found by search, so the entry
+// is the namespace, not tools.automation.create.
 //
 //	SPOV_PROBE=1 go test -tags integration ./internal/server/ -run SAU1 -v
 //
@@ -30,7 +33,7 @@ func TestIntegrationSAU1AJobIsOfferedNoAutomation(t *testing.T) {
 		t.Skip("set SPOV_PROBE=1 to run the spike")
 	}
 	bin := probeBinary(context.Background(), t)
-	const catalog = "tools.automation.create("
+	const catalog = "- automation ("
 	for name, cfg := range map[string]string{
 		"job":         opencode.JobConfigJSON("", false, nil),
 		"interactive": opencode.SandboxConfigJSON("", false, nil, nil),

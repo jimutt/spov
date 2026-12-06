@@ -607,7 +607,7 @@ const (
 //	go test -tags integration ./internal/sandbox/ -run ActionVocabulary
 //
 // @decision(DL-040)
-const ActionVocabularyVersion = "2.4.4"
+const ActionVocabularyVersion = "2.4.5"
 
 // PermissionsForKind is the allowlist a job of this kind runs under.
 //

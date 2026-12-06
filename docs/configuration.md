@@ -78,7 +78,7 @@ sandbox:
 
 # --- OpenCode ------------------------------------------------------------------
 opencode:
-  version: 2.4.4                    # pinned OpenCode version: sandbox must match exactly, local client is graded against it
+  version: 2.4.5                    # pinned OpenCode version: sandbox must match exactly, local client is graded against it
   port: 4096
 
 # --- Modal -----------------------------------------------------------------------
