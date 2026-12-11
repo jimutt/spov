@@ -213,6 +213,9 @@ func (e Entrypoint) Script() (string, error) {
 	if err := e.writePlugin(&b); err != nil {
 		return "", err
 	}
+	if err := e.writeSkillsPlugin(&b); err != nil {
+		return "", err
+	}
 	e.writeLogins(&b)
 
 	fmt.Fprintf(&b, "cd %s\n", shellQuote(e.WorkingDir()))

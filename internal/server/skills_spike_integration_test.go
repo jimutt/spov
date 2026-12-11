@@ -44,6 +44,7 @@ func TestIntegrationSSK1Skills(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) { runSSK1(t, bin, job) })
 	}
+	t.Run("multi-repo", func(t *testing.T) { runSSK1MultiRepo(t, bin) })
 }
 
 // skillLocations are where a repository may keep a skill; the spike
@@ -221,6 +222,112 @@ func runSSK1(t *testing.T, bin string, job bool) {
 	_ = json.Unmarshal(out, &refusal)
 	if code != http.StatusBadRequest || refusal.Tag != "InvalidRequestError" || refusal.Field != "skills" {
 		t.Errorf("an unknown skill id is not refused as readRefusal reads it (DL-210): %d %s", code, out)
+	}
+}
+
+// runSSK1MultiRepo verifies DL-263's spov-skills plugin against the
+// pinned OpenCode build when working from a parent workspace containing
+// two repositories with both unique and colliding skill names.
+//
+// @decision(DL-263)
+func runSSK1MultiRepo(t *testing.T, bin string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	work := t.TempDir()
+	writeSkill := func(repo, rel, body string) {
+		p := filepath.Join(work, repo, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSkill("repo-a", ".agents/skills/alpha/SKILL.md", "---\nname: Alpha\ndescription: Unique alpha.\n---\n\nSKILL-BODY-ALPHA\n")
+	writeSkill("repo-a", ".opencode/skills/deploy/SKILL.md", "---\nname: Deploy\ndescription: Deploy A.\n---\n\nSKILL-BODY-DEPLOY-A\n")
+	writeSkill("repo-b", ".claude/skills/deploy/SKILL.md", "---\nname: Deploy\ndescription: Deploy B.\n---\n\nSKILL-BODY-DEPLOY-B\n")
+	for _, repo := range []string{"repo-a", "repo-b"} {
+		if out, err := git.Command(ctx, filepath.Join(work, repo), nil, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v %s", repo, err, out)
+		}
+	}
+
+	source, err := (opencode.Entrypoint{
+		Clones: []opencode.Clone{
+			{URL: "https://example.com/a.git", Dir: "repo-a"},
+			{URL: "https://example.com/b.git", Dir: "repo-b"},
+		},
+	}).SkillsPluginSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source = strings.ReplaceAll(source, opencode.WorkspaceRoot, work)
+
+	model := newSkillModel(t)
+	conn := startProbeServerWith(ctx, t, bin, model.URL, work, source)
+	if _, err := opencode.NewClient(conn.URL, conn.Password).WaitHealthy(ctx, 100*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	frames := captureFrames(ctx, t, conn)
+	run := &spikeRun{t: t, ctx: ctx, conn: conn, start: time.Now()}
+
+	// Before a conversation exists at /workspace, GET /api/skill does
+	// not yet include the workspace's skills (DL-209).
+	_, rawBefore := run.doRoot(http.MethodGet, "/api/skill?"+url.Values{"location[directory]": {work}}.Encode())
+	t.Logf("RESULT before conv at /workspace: %s", clip(string(rawBefore), 200))
+
+	id, err := createConversation(ctx, conn, work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := setConversationModel(ctx, conn, id, "probe/m"); err != nil {
+		t.Fatal(err)
+	}
+	run.id = id
+
+	type listedSkill struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	found := map[string]listedSkill{}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		code, raw := run.doRoot(http.MethodGet, "/api/skill?"+url.Values{"location[directory]": {work}}.Encode())
+		var got struct {
+			Data []listedSkill `json:"data"`
+		}
+		if code == http.StatusOK && json.Unmarshal(raw, &got) == nil {
+			for _, s := range got.Data {
+				found[s.ID] = s
+			}
+			if _, ok := found["repo-a:deploy"]; ok {
+				break
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	for _, want := range []string{"alpha", "repo-a:deploy", "repo-b:deploy"} {
+		if _, ok := found[want]; !ok {
+			t.Errorf("multi-repo list missing %q; got %v", want, found)
+		}
+	}
+	if _, ok := found["deploy"]; ok {
+		t.Errorf("colliding skill should not be registered bare as %q", "deploy")
+	}
+
+	code, out := run.do(http.MethodPost, "/prompt", map[string]any{
+		"id": spikeMsgID(), "text": "/repo-a:deploy now", "resume": true, "delivery": "steer",
+		"skills": []map[string]any{{"id": "repo-a:deploy", "mention": map[string]any{"start": 0, "end": len("/repo-a:deploy"), "text": "/repo-a:deploy"}}},
+	})
+	if code >= 300 {
+		t.Fatalf("prompt with repo-a:deploy refused: %d %s", code, out)
+	}
+	if !probeWait(ctx, func() bool { return frames.count(id, "session.execution.succeeded") >= 1 }) {
+		t.Fatalf("turn never ended:\n%s", frames.summary())
+	}
+	if !model.sawAny("SKILL-BODY-DEPLOY-A") {
+		t.Error("repo-a:deploy body never reached the model")
 	}
 }
 

@@ -675,6 +675,8 @@ var denyPatterns = []string{
 	SandboxHome + "/.config/opencode/auth",
 	SandboxHome + "/.local/share/opencode/auth",
 	resolvedPluginFile,
+	// @decision(DL-263)
+	resolvedSkillsPluginFile,
 }
 
 // retryDelaysMs is TurnRetryDelays as the plugin reads them.
