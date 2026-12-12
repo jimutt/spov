@@ -921,8 +921,8 @@
             >
               <span class="flex items-baseline gap-1.5">
                 <span class="min-w-0 truncate font-medium text-ink">{shown.name}</span>
+                {#if shown.repo}<span class="shrink-0 text-xs text-faint" data-testid="composer-skill-repo">{shown.repo}</span>{/if}
                 {#if shown.id}<span class="min-w-0 truncate font-mono text-xs text-faint">/{shown.id}</span>{/if}
-                {#if shown.repo}<span class="ml-auto shrink-0 pl-3 text-xs text-faint" data-testid="composer-skill-repo">{shown.repo}</span>{/if}
               </span>
               {#if skill.description}<span class="block truncate text-sm text-soft">{skill.description}</span>{/if}
             </li>
