@@ -1560,6 +1560,15 @@ describe("/compact", () => {
     c.done();
   });
 
+  it("still sends a message while the context is being compacted", async () => {
+    const c = draw(undefined, { sandbox: "sb-1", inFlight: true, compacting: true });
+    await typeIn(c, "and then check the tests");
+    await submit(c);
+    expect(stub.urls().at(-1)).toBe("/api/v1/sessions/ses_1/messages");
+    expect(stub.bodies().at(-1)!.delivery).toBe("steer");
+    c.done();
+  });
+
   it("says when the context is being compacted", async () => {
     const c = draw(undefined, { sandbox: "sb-1", inFlight: true, compacting: true });
     expect(c.target.querySelector('[data-testid="composer-status"]')?.textContent).toContain("Compacting context");

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,6 +32,24 @@ const probeSummary = "## Objective\n- Say hello.\n\n## Requirements\n- (none)\n\
 type compactModel struct {
 	*httptest.Server
 	summarise atomic.Bool
+	// slow holds a compaction's answer back, so a message can be sent
+	// while it runs.
+	slow atomic.Bool
+	mu   sync.Mutex
+	// asked is every request's body, in order.
+	asked []string
+}
+
+// carrying is the last request whose body holds want, or "".
+func (m *compactModel) carrying(want string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := len(m.asked) - 1; i >= 0; i-- {
+		if strings.Contains(m.asked[i], want) {
+			return m.asked[i]
+		}
+	}
+	return ""
 }
 
 func newCompactModel(t *testing.T) *compactModel {
@@ -42,9 +61,15 @@ func newCompactModel(t *testing.T) *compactModel {
 			return
 		}
 		raw, _ := io.ReadAll(r.Body)
+		m.mu.Lock()
+		m.asked = append(m.asked, string(raw))
+		m.mu.Unlock()
 		reply := "ok"
 		if m.summarise.Load() && strings.Contains(string(raw), "<template>") {
 			reply = probeSummary
+			if m.slow.Load() {
+				time.Sleep(2 * time.Second)
+			}
 		}
 		content, _ := json.Marshal(reply)
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -207,6 +232,92 @@ func TestIntegrationSCP1Compact(t *testing.T) {
 		if json.Unmarshal(f.Raw, &frame) != nil || strings.TrimSpace(frame.Data.Text) != strings.TrimSpace(summary) {
 			t.Errorf("the ended frame's text is not the stored summary: %q", clip(frame.Data.Text, 200))
 		}
+	}
+
+	// A person's message sent while a compaction runs, as the composer
+	// sends one (steer): OpenCode holds it until the compaction ends,
+	// then delivers it in the same execution and answers it from the
+	// compacted context.
+	// A turn first, so the compaction has something new to summarise.
+	turnsSoFar := frames.count(id, "session.execution.succeeded")
+	if code, out := run.do(http.MethodPost, "/prompt", map[string]any{
+		"id": spikeMsgID(), "text": "say more", "resume": true, "delivery": "steer",
+	}); code >= 300 {
+		t.Fatalf("prompt: %d %s", code, out)
+	}
+	if !probeWait(ctx, func() bool { return frames.count(id, "session.execution.succeeded") > turnsSoFar }) {
+		t.Fatalf("the turn before the slow compaction never ended:\n%s", frames.summary())
+	}
+	model.slow.Store(true)
+	startedBefore := frames.count(id, "session.compaction.started")
+	endedBefore := frames.count(id, "session.compaction.ended")
+	turnsBefore := frames.count(id, "session.execution.succeeded")
+	held := spikeMsgID()
+	slowBody, err := json.Marshal(compactBody(spikeMsgID(), DeliverySteer))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sandboxPostJSON(ctx, conn, compactURL(conn, id), slowBody); err != nil {
+		t.Fatalf("compact: %v", err)
+	}
+	if !probeWait(ctx, func() bool { return frames.count(id, "session.compaction.started") > startedBefore }) {
+		t.Fatalf("the slow compaction never started:\n%s", frames.summary())
+	}
+	code, out := run.do(http.MethodPost, "/prompt", map[string]any{
+		"id": held, "text": "PROBE-HELD-MESSAGE", "resume": true, "delivery": DeliverySteer,
+	})
+	t.Logf("RESULT a message during the compaction: %d %s", code, clip(string(out), 200))
+	if code >= 300 {
+		t.Fatalf("the message was refused")
+	}
+	if !probeWait(ctx, func() bool {
+		return frames.count(id, "session.compaction.ended") > endedBefore && frames.count(id, "session.execution.succeeded") > turnsBefore
+	}) {
+		for _, f := range frames.snapshot() {
+			if f.Session == id && f.Name == "session.compaction.failed" {
+				t.Logf("failed: %s", clip(string(f.Raw), 400))
+			}
+		}
+		t.Fatalf("the compaction or the message's turn never ended:\n%s", frames.summary())
+	}
+	var order []string
+	for _, f := range frames.snapshot() {
+		if f.Session != id {
+			continue
+		}
+		var frame struct {
+			Data struct {
+				InboxID string `json:"inboxID"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(f.Raw, &frame)
+		switch {
+		case frame.Data.InboxID == held:
+			order = append(order, f.Name+"(message)")
+		case f.Name == "session.compaction.started" || f.Name == "session.compaction.ended" || f.Name == "session.execution.succeeded":
+			order = append(order, f.Name)
+		}
+	}
+	t.Logf("RESULT order: %s", strings.Join(order[len(order)-min(len(order), 8):], " -> "))
+	delivered, ended := -1, -1
+	for i, n := range order {
+		if n == "session.inbox.delivered(message)" && delivered < 0 {
+			delivered = i
+		}
+		if n == "session.compaction.ended" {
+			ended = i
+		}
+	}
+	if delivered < 0 || delivered < ended {
+		t.Errorf("the held message was delivered at %d, the compaction ended at %d", delivered, ended)
+	}
+	asked := model.carrying("PROBE-HELD-MESSAGE")
+	if !strings.Contains(asked, "PROBE-SUMMARY") {
+		t.Error("the held message did not reach the model with the compacted context")
+	}
+	t.Logf("RESULT the held message's request still quotes the turn before the compaction: %v", strings.Contains(asked, "say more"))
+	if code, raw := run.do(http.MethodGet, "/message", nil); code == http.StatusOK {
+		t.Logf("RESULT the held message is stored: %v", strings.Contains(string(raw), held))
 	}
 }
 
