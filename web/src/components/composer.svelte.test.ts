@@ -1132,6 +1132,31 @@ describe("the skill autocomplete", () => {
     c.done();
   });
 
+  /** @decision(DL-264) */
+  it("names each skill's repository when they come from several, and writes the prefixed id", async () => {
+    const repos = (c: ReturnType<typeof draw>) =>
+      [...c.target.querySelectorAll('[data-testid="composer-skill-repo"]')].map((o) => o.textContent?.trim());
+    stub.offerSkills([
+      { id: "opencode", name: "OpenCode" },
+      { id: "lookup", name: "lookup", repo: "dld-kit" },
+      { id: "spov:lookup", name: "spov:lookup", repo: "spov" },
+    ]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/look");
+    expect(options(c).map((o) => o.replace(/\s+/g, " "))).toEqual(["lookup dld-kit", "lookup spov"]);
+    expect(repos(c)).toEqual(["dld-kit", "spov"]);
+    await key(c, "ArrowDown");
+    await key(c, "Enter");
+    expect(c.box()!.value).toBe("/spov:lookup ");
+    c.done();
+
+    stub.offerSkills([{ id: "lookup", name: "lookup", repo: "spov" }, { id: "opencode", name: "OpenCode" }]);
+    const one = draw(undefined, { sandbox: "sb-2" });
+    await typeIn(one, "/");
+    expect(repos(one)).toEqual([]);
+    one.done();
+  });
+
   it("sends no skill once its token is edited away, and closes on Escape", async () => {
     stub.offerSkills([{ id: "review", name: "review" }]);
     const c = draw(undefined, { sandbox: "sb-1" });

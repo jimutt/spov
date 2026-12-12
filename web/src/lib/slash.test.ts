@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MaxShown, attached, listNote, matches, pick, slashQuery, type Skill } from "./slash";
+import { MaxShown, attached, labelled, listNote, matches, pick, row, slashQuery, type Skill } from "./slash";
 
 /** @decision(DL-211) */
 describe("the skill autocomplete", () => {
@@ -54,5 +54,38 @@ describe("the skill autocomplete", () => {
     expect(listNote("ready", [], "")).toBe("Skills are listed once the conversation has started");
     expect(listNote("ready", skills, "zzz")).toBe("No skill named zzz");
     expect(listNote("ready", skills, "rev")).toBe("");
+  });
+});
+
+/** @decision(DL-264) */
+describe("a skill's repository in the list", () => {
+  const multi: Skill[] = [
+    { id: "opencode", name: "OpenCode" },
+    { id: "lookup", name: "lookup", repo: "dld-kit" },
+    { id: "spov:lookup", name: "spov:lookup", repo: "spov" },
+    { id: "spov:deploy", name: "spov:Deploy", repo: "spov" },
+  ];
+
+  it("labels the rows only when the skills come from two repositories or more", () => {
+    expect(labelled(multi)).toBe(true);
+    expect(labelled([{ id: "a", name: "a", repo: "spov" }, { id: "b", name: "b", repo: "spov" }, { id: "opencode", name: "OpenCode" }])).toBe(false);
+    expect(labelled([])).toBe(false);
+  });
+
+  it("draws the name without its repository's prefix and the id only when they do not say it", () => {
+    expect(row(multi[0], true)).toEqual({ name: "OpenCode", id: "opencode", repo: null });
+    expect(row(multi[1], true)).toEqual({ name: "lookup", id: null, repo: "dld-kit" });
+    expect(row(multi[2], true)).toEqual({ name: "lookup", id: null, repo: "spov" });
+    expect(row(multi[3], true)).toEqual({ name: "Deploy", id: "spov:deploy", repo: "spov" });
+  });
+
+  it("draws an unlabelled list as before", () => {
+    expect(row(multi[2], false)).toEqual({ name: "spov:lookup", id: null, repo: null });
+    expect(row(multi[3], false)).toEqual({ name: "spov:Deploy", id: "spov:deploy", repo: null });
+  });
+
+  it("ranks a prefixed skill with the bare ones by its shown name", () => {
+    expect(matches(multi, "look").map((s) => s.id)).toEqual(["lookup", "spov:lookup"]);
+    expect(matches(multi, "spov:").map((s) => s.id)).toEqual(["spov:lookup", "spov:deploy"]);
   });
 });

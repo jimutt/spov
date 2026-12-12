@@ -2,6 +2,11 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-264 | The skill list names each skill's repository, and the browser's list shows it only when there are several | accepted | web | multi-repo-skills |
+| DL-263 | A server plugin discovers sibling repository skills in /workspace and names each by its repository | accepted | opencode | multi-repo-skills |
+| DL-262 | Compaction events and stored summaries render as quiet timeline entries | proposed | web | compact-command |
+| DL-261 | The composer offers /compact in its slash menu and dispatches compaction | proposed | web | compact-command |
+| DL-260 | POST /api/v1/sessions/{ref}/compact relays manual compaction to the sandbox | proposed | server | compact-command |
 | DL-259 | A sandbox's egress reaches Modal as a route-based OutboundPolicy, and its sandboxes stay on the V2 backend, from Modal Go SDK 0.12.0 | accepted | sandbox | sandbox, egress, security, modal |
 | DL-258 | spov init grades the OpenCode client against the pin and installs the pinned one | accepted | cli | command-surface, init |
 | DL-257 | Every resource group lists with ls | accepted | cli | command-surface, naming |

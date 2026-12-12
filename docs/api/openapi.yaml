@@ -3035,6 +3035,9 @@ components:
           type: string
         name:
           type: string
+        repo:
+          description: The workspace directory of the repository the skill's file is in; absent for OpenCode's own skills and global ones
+          type: string
       required:
         - id
         - name

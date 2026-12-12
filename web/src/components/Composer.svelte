@@ -12,7 +12,7 @@
   // @decision(DL-207) @decision(DL-208)
   import { tick, untrack } from 'svelte';
   import { api, unwrap } from '../lib/api/client';
-  import { type Picked, type Skill, attached, listNote, matches, pick, slashQuery } from '../lib/slash';
+  import { type Picked, type Skill, attached, labelled, listNote, matches, pick, row, slashQuery } from '../lib/slash';
   import {
     type DraftImage,
     type Offered,
@@ -212,6 +212,9 @@
   const skillsOn = $derived(!compact && sandbox !== '');
   const query = $derived(skillsOn ? slashQuery(text, caret) : null);
   const listOpen = $derived(query !== null && !dismissed);
+  // Each row names its repository only when the list's skills come
+  // from two or more. @decision(DL-264)
+  const skillLabels = $derived(labelled(skillList));
   const offered = $derived(query !== null && listState === 'ready' ? matches(skillList, query) : []);
   // The highlighted option, never past the end of a narrowed list.
   const current = $derived(Math.min(active, Math.max(offered.length - 1, 0)));
@@ -902,6 +905,7 @@
       {#if offered.length > 0}
         <ul id="composer-skills" role="listbox" aria-label="Skills" class="m-0 list-none p-0">
           {#each offered as skill, i (skill.id)}
+            {@const shown = row(skill, skillLabels)}
             <!-- Picked by a press; the keyboard is the box's, through
                  aria-activedescendant. -->
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -915,8 +919,11 @@
               onmousedown={keepBoxFocus}
               onclick={() => void choose(skill)}
             >
-              <span class="font-medium text-ink">{skill.name}</span>
-              {#if skill.name !== skill.id}<span class="ml-1.5 font-mono text-xs text-faint">/{skill.id}</span>{/if}
+              <span class="flex items-baseline gap-1.5">
+                <span class="min-w-0 truncate font-medium text-ink">{shown.name}</span>
+                {#if shown.repo}<span class="shrink-0 text-xs text-faint" data-testid="composer-skill-repo">{shown.repo}</span>{/if}
+                {#if shown.id}<span class="min-w-0 truncate font-mono text-xs text-faint">/{shown.id}</span>{/if}
+              </span>
               {#if skill.description}<span class="block truncate text-sm text-soft">{skill.description}</span>{/if}
             </li>
           {/each}

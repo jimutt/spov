@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -16,7 +18,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/jimutt/spov/internal/auth"
+	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/jobs"
+	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/redact"
 	"github.com/jimutt/spov/internal/store"
 )
@@ -55,13 +59,15 @@ var ErrTooManySkillReads = errors.New("too many reads of this session's skills; 
 var ErrSkillNotLoaded = errors.New("the sandbox could not load that skill")
 
 // SkillView is one skill a running session's sandbox offers. Its
-// SKILL.md body never leaves the server.
+// SKILL.md body never leaves the server, and nor does its path: Repo is
+// all the path says.
 //
-// @decision(DL-209)
+// @decision(DL-209) @decision(DL-264)
 type SkillView struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Repo        string `json:"repo,omitempty" doc:"The workspace directory of the repository the skill's file is in; absent for OpenCode's own skills and global ones"`
 }
 
 // SkillList is the answer to a session's skill list.
@@ -122,6 +128,7 @@ func skillsOf(raw []byte) (SkillList, error) {
 			ID          string `json:"id"`
 			Name        string `json:"name"`
 			Description string `json:"description"`
+			Path        string `json:"path"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &answer); err != nil {
@@ -137,9 +144,30 @@ func skillsOf(raw []byte) (SkillList, error) {
 			continue
 		}
 		seen[sk.ID] = true
-		list.Skills = append(list.Skills, SkillView{ID: sk.ID, Name: sk.Name, Description: clipRunes(strings.TrimSpace(sk.Description), MaxSkillDescription)})
+		list.Skills = append(list.Skills, SkillView{ID: sk.ID, Name: sk.Name, Description: clipRunes(strings.TrimSpace(sk.Description), MaxSkillDescription), Repo: skillRepo(sk.Path)})
 	}
 	return list, nil
+}
+
+// skillRepo names the workspace directory a skill's file lies in, the
+// repository it comes from, or "" for a file outside the workspace
+// (OpenCode's own skills, global ones), at its top, or in a directory
+// spov owns.
+//
+// @decision(DL-264)
+func skillRepo(p string) string {
+	if !path.IsAbs(p) {
+		return ""
+	}
+	rest, ok := strings.CutPrefix(path.Clean(p), opencode.WorkspaceRoot+"/")
+	if !ok {
+		return ""
+	}
+	dir, _, ok := strings.Cut(rest, "/")
+	if !ok || strings.HasPrefix(dir, ".") || slices.Contains(git.ReservedDirs, dir) || !skillField(dir) {
+		return ""
+	}
+	return dir
 }
 
 // skillField is an id or a name the list may carry: present, valid

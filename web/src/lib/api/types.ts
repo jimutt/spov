@@ -2613,6 +2613,8 @@ export interface components {
             description?: string;
             id: string;
             name: string;
+            /** @description The workspace directory of the repository the skill's file is in; absent for OpenCode's own skills and global ones */
+            repo?: string;
         };
         SteerImage: {
             /** @description The file's bytes, standard base64; PNG, JPEG, GIF or WebP */
