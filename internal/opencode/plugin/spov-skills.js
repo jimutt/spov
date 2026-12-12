@@ -235,6 +235,39 @@ function scanSource(sourceDir, outMap) {
   walk(sourceDir, 0)
 }
 
+// The global folders a skill may come from besides a location's own.
+const GLOBAL_SOURCES = [
+  ".config/opencode/skills",
+  ".config/opencode/skill",
+  ".claude/skills",
+  ".agents/skills",
+  ".opencode/skills",
+  ".opencode/skill",
+]
+
+// nativeIds names the skills OpenCode finds on its own: those under the
+// location and each folder above it, and the global ones. The transform
+// can run before OpenCode has added them, so editor.list() alone may
+// miss them, and a sibling's skill registered under a bare id that one
+// of them also uses would be replaced by it.
+function nativeIds(loc) {
+  const found = new Map()
+  if (loc && path.isAbsolute(loc)) {
+    let dir = path.resolve(loc)
+    for (;;) {
+      for (const rel of SKILL_SOURCES) scanSource(path.join(dir, rel), found)
+      const parent = path.dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  }
+  const home = process.env.HOME
+  if (home && path.isAbsolute(home)) {
+    for (const rel of GLOBAL_SOURCES) scanSource(path.join(home, rel), found)
+  }
+  return new Set(found.keys())
+}
+
 function collectAll(repos) {
   const perRepo = []
   const rawCounts = new Map()
@@ -265,6 +298,7 @@ export default {
         for (const s of existing) {
           if (s?.id) taken.add(s.id)
         }
+        for (const id of nativeIds(loc)) taken.add(id)
         const { perRepo, rawCounts } = collectAll(repos)
         let addedCount = 0
         let addedBytes = 0

@@ -45,6 +45,7 @@ func TestIntegrationSSK1Skills(t *testing.T) {
 		t.Run(name, func(t *testing.T) { runSSK1(t, bin, job) })
 	}
 	t.Run("multi-repo", func(t *testing.T) { runSSK1MultiRepo(t, bin) })
+	t.Run("multi-repo landed in one", func(t *testing.T) { runSSK1Landed(t, bin) })
 }
 
 // skillLocations are where a repository may keep a skill; the spike
@@ -381,4 +382,95 @@ func (c *capturedFrames) named(session, name string) []json.RawMessage {
 		}
 	}
 	return out
+}
+
+// runSSK1Landed is runSSK1MultiRepo for a session that works inside one
+// of two repositories. The pinned build runs the plugin's transform
+// before it has added the landed repository's own skills, so the sibling's
+// skill of the same id must be prefixed without seeing them in
+// editor.list(); otherwise OpenCode's copy replaces it under the bare id.
+//
+// @decision(DL-263)
+func runSSK1Landed(t *testing.T, bin string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	work := t.TempDir()
+	writeSkill := func(repo, rel, body string) {
+		p := filepath.Join(work, repo, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeSkill("repo-a", ".claude/skills/deploy/SKILL.md", "---\nname: Deploy\ndescription: Deploy A.\n---\n\nSKILL-BODY-DEPLOY-A\n")
+	writeSkill("repo-b", ".agents/skills/deploy/SKILL.md", "---\nname: Deploy\ndescription: Deploy B.\n---\n\nSKILL-BODY-DEPLOY-B\n")
+	writeSkill("repo-b", ".agents/skills/beta/SKILL.md", "---\nname: Beta\ndescription: Unique beta.\n---\n\nSKILL-BODY-BETA\n")
+	for _, repo := range []string{"repo-a", "repo-b"} {
+		if out, err := git.Command(ctx, filepath.Join(work, repo), nil, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init %s: %v %s", repo, err, out)
+		}
+	}
+
+	source, err := (opencode.Entrypoint{
+		Clones: []opencode.Clone{
+			{URL: "https://example.com/a.git", Dir: "repo-a"},
+			{URL: "https://example.com/b.git", Dir: "repo-b"},
+		},
+		Landing: "repo-a",
+	}).SkillsPluginSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source = strings.ReplaceAll(source, opencode.WorkspaceRoot, work)
+	landed := filepath.Join(work, "repo-a")
+
+	model := newSkillModel(t)
+	conn := startProbeServerWith(ctx, t, bin, model.URL, landed, source)
+	if _, err := opencode.NewClient(conn.URL, conn.Password).WaitHealthy(ctx, 100*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	run := &spikeRun{t: t, ctx: ctx, conn: conn, start: time.Now()}
+	id, err := createConversation(ctx, conn, landed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.id = id
+
+	type listedSkill struct {
+		ID   string `json:"id"`
+		Path string `json:"path"`
+	}
+	found := map[string]listedSkill{}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		code, raw := run.doRoot(http.MethodGet, "/api/skill?"+url.Values{"location[directory]": {landed}}.Encode())
+		var got struct {
+			Data []listedSkill `json:"data"`
+		}
+		if code == http.StatusOK && json.Unmarshal(raw, &got) == nil {
+			found = map[string]listedSkill{}
+			for _, s := range got.Data {
+				found[s.ID] = s
+			}
+			if _, ok := found["repo-b:deploy"]; ok {
+				break
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	for id, s := range found {
+		t.Logf("RESULT landed list: %s %s", id, s.Path)
+	}
+	if s, ok := found["deploy"]; !ok || !strings.HasPrefix(s.Path, landed+"/") {
+		t.Errorf("the bare deploy should be the landed repository's own; got %+v", s)
+	}
+	if s, ok := found["repo-b:deploy"]; !ok || !strings.HasPrefix(s.Path, filepath.Join(work, "repo-b")+"/") {
+		t.Errorf("the sibling's deploy should be listed as repo-b:deploy; got %v", found)
+	}
+	if _, ok := found["beta"]; !ok {
+		t.Errorf("the sibling's unique beta should keep its bare id; got %v", found)
+	}
 }

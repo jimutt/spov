@@ -206,6 +206,13 @@ type recordedSkill struct {
 
 func driveSkillsPlugin(t *testing.T, workRoot, location string, repos []string, initial []string, afterAction string) []recordedSkill {
 	t.Helper()
+	return driveSkillsPluginWithHome(t, t.TempDir(), workRoot, location, repos, initial, afterAction)
+}
+
+// driveSkillsPluginWithHome runs the plugin with HOME set to home, so no
+// skill of the machine running the test is read as a global one.
+func driveSkillsPluginWithHome(t *testing.T, home, workRoot, location string, repos []string, initial []string, afterAction string) []recordedSkill {
+	t.Helper()
 	runtime := jsRuntime(t)
 
 	cfgRepos := make([]skillsPluginRepo, 0, len(repos))
@@ -274,7 +281,9 @@ process.stdout.write(JSON.stringify(lastSkills));
 	if err := os.WriteFile(harnessPath, []byte(harness), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command(runtime, harnessPath).CombinedOutput()
+	cmd := exec.Command(runtime, harnessPath)
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("running skills plugin: %v\n%s", err, out)
 	}
@@ -396,6 +405,45 @@ await new Promise((r) => setTimeout(r, 450));
 	}
 	if b2.Content != "B2" || b2.Description != "Updated B" {
 		t.Errorf("after live edit, repo-b:shared = %+v, want Updated B / B2", b2)
+	}
+}
+
+// OpenCode 2.4.4 runs the transform before it has added the location's
+// own skills, so editor.list() holds only its built-ins there. A sibling's
+// skill that shares an id with one of the location's, or with a global
+// one, must still be prefixed, or OpenCode's copy replaces it under the
+// bare id. The entrypoint leaves the landed repository out of the config.
+//
+// @decision(DL-263)
+func TestSkillsPluginPrefixesWhatOpenCodeFindsItself(t *testing.T) {
+	ws := t.TempDir()
+	home := t.TempDir()
+	writeTestFile(t, filepath.Join(ws, "landed/.claude/skills/shared/SKILL.md"), "LANDED")
+	writeTestFile(t, filepath.Join(ws, "landed/.claude/skills/landed-only/SKILL.md"), "LANDED-ONLY")
+	writeTestFile(t, filepath.Join(ws, ".agents/skills/above/SKILL.md"), "ABOVE")
+	writeTestFile(t, filepath.Join(home, ".claude/skills/global/SKILL.md"), "GLOBAL")
+	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/shared/SKILL.md"), "SIBLING")
+	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/above/SKILL.md"), "SIBLING-ABOVE")
+	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/global/SKILL.md"), "SIBLING-GLOBAL")
+	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/sibling-only/SKILL.md"), "SIBLING-ONLY")
+
+	got := driveSkillsPluginWithHome(t, home, ws, filepath.Join(ws, "landed"), []string{"sibling"}, []string{"opencode", "report"}, "")
+	byID := map[string]recordedSkill{}
+	for _, s := range got {
+		byID[s.ID] = s
+	}
+	for _, id := range []string{"sibling:shared", "sibling:above", "sibling:global", "sibling-only"} {
+		if _, ok := byID[id]; !ok {
+			t.Errorf("missing %q; got %v", id, keysOf(byID))
+		}
+	}
+	for _, id := range []string{"shared", "above", "global", "landed-only", "sibling:sibling-only"} {
+		if _, ok := byID[id]; ok {
+			t.Errorf("the plugin registered %q, which is OpenCode's own or needs no prefix; got %v", id, keysOf(byID))
+		}
+	}
+	if byID["sibling:shared"].Content != "SIBLING" {
+		t.Errorf("sibling:shared = %+v", byID["sibling:shared"])
 	}
 }
 
