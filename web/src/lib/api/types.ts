@@ -719,6 +719,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions/{ref}/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compact a running session's conversation */
+        post: operations["compact-session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sessions/{ref}/connect": {
         parameters: {
             query?: never;
@@ -1156,6 +1173,48 @@ export interface components {
             as_of: string;
             /** @enum {string} */
             source: "live" | "snapshot";
+        };
+        CompactRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/CompactRequest.json
+             */
+            readonly $schema?: string;
+            /** @description OpenCode conversation id; omitted, the session's oldest */
+            conversation?: string;
+            /**
+             * @description steer (the default) compacts at the agent's next step; queue waits for the whole turn to end
+             * @enum {string}
+             */
+            delivery?: "steer" | "queue";
+            /** @description Client-minted msg_ id; also the idempotency key */
+            id?: string;
+        };
+        Compaction: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/schemas/Compaction.json
+             */
+            readonly $schema?: string;
+            conversation: string;
+            delivery: string;
+            id?: string;
+        };
+        CompactionInfo: {
+            /** @description Why a failed compaction failed, as OpenCode says it */
+            error?: string;
+            /**
+             * @description manual when someone asked for it, auto when OpenCode compacted on its own
+             * @enum {string}
+             */
+            reason?: "auto" | "manual";
+            /**
+             * @description How the compaction ended
+             * @enum {string}
+             */
+            status: "completed" | "failed";
         };
         ConnectionView: {
             /**
@@ -1728,6 +1787,7 @@ export interface components {
             attachments?: components["schemas"]["AttachmentRef"][] | null;
             call?: string;
             child?: string;
+            compaction?: components["schemas"]["CompactionInfo"];
             delivery?: string;
             injected?: components["schemas"]["Injected"];
             message?: string;
@@ -1775,6 +1835,7 @@ export interface components {
             /** Format: date-time */
             at?: string;
             attachments?: components["schemas"]["AttachmentRef"][] | null;
+            compaction?: components["schemas"]["CompactionInfo"];
             id?: string;
             injected?: components["schemas"]["Injected"];
             report?: components["schemas"]["SubagentReport"];
@@ -6776,6 +6837,88 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "compact-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session ID or name */
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompactRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Compaction"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

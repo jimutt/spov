@@ -614,6 +614,8 @@ func (w *tenantWorld) byRef() []route {
 			body: map[string]any{"answer": map[string]any{"q0": "Blue"}}},
 		{op: "DELETE /api/v1/sessions/{ref}/forms/{id}", refs: sess, ids: map[string]string{"id": w.formID}},
 		{op: "POST /api/v1/sessions/{ref}/model", refs: sess, body: map[string]string{"model": "openrouter/some-model"}},
+		// @decision(DL-260)
+		{op: "POST /api/v1/sessions/{ref}/compact", refs: sess, body: map[string]string{}},
 		// @decision(DL-160)
 		{op: "GET /api/v1/sessions/{ref}/model-variants", refs: sess},
 		// @decision(DL-209) @decision(DL-212)

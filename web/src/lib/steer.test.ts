@@ -808,3 +808,37 @@ describe("a message with images", () => {
     expect(draftProblem("  ", 0)).not.toBe("");
   });
 });
+
+/** @decision(DL-261) @decision(DL-262) */
+describe("/compact", () => {
+  const frame = (pos: number, name: string, session = "ses_root") => ({ pos, at: "", name, source: "opencode" as const, session });
+
+  it("is read from the message's first token alone", async () => {
+    const { commandIn, draftProblem } = await import("./steer");
+    expect(commandIn("/compact")).toBe("compact");
+    expect(commandIn("  /compact \n")).toBe("compact");
+    expect(commandIn("/compact now")).toBe("args");
+    expect(commandIn("/compaction")).toBeNull();
+    expect(commandIn("please /compact")).toBeNull();
+    expect(draftProblem("/compact now", 0, true)).toBe("/compact takes no arguments");
+    expect(draftProblem("/compact", 1, true)).toBe("Remove images before compacting");
+    expect(draftProblem("/compact now", 0, false)).toBe("");
+  });
+
+  it("is running from its start until it or the turn ends, for a root only", async () => {
+    const { compacting } = await import("./steer");
+    const children = new Set(["ses_child"]);
+    expect(compacting([frame(1, "session.compaction.started")], children)).toBe(true);
+    expect(compacting([frame(1, "session.compaction.started"), frame(2, "session.compaction.ended")], children)).toBe(false);
+    expect(compacting([frame(1, "session.compaction.started"), frame(2, "session.compaction.failed")], children)).toBe(false);
+    expect(compacting([frame(1, "session.compaction.started"), frame(2, "session.execution.interrupted")], children)).toBe(false);
+    expect(compacting([frame(1, "session.compaction.started", "ses_child")], children)).toBe(false);
+    expect(compacting([frame(3, "session.compaction.started"), frame(2, "session.compaction.ended")], children)).toBe(true);
+  });
+
+  it("says Compacting context over a running step, and an ask still comes first", async () => {
+    const { composerStatus } = await import("./steer");
+    expect(composerStatus(undefined, true, false, 0, true)).toEqual({ mark: "run", word: "Compacting context" });
+    expect(composerStatus(undefined, true, true, 0, true)?.word).toBe("Waiting on your answer");
+  });
+});

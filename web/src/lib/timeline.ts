@@ -49,6 +49,13 @@ export type Message = {
    * @decision(DL-180)
    */
   injected?: Activity["injected"];
+  /**
+   * Set on a compaction's stored message: how it ended. A completed
+   * one's summary is `text`.
+   *
+   * @decision(DL-262)
+   */
+  compaction?: Activity["compaction"];
 };
 /**
  * `parent` is the OpenCode id of the conversation that started this one as
@@ -161,6 +168,8 @@ const AuditMarkers = new Set<string>([
   "spov.session.form.answered",
   "spov.session.form.dismissed",
   "spov.session.model.switched",
+  // @decision(DL-260) @decision(DL-262)
+  "spov.session.compacted",
   "spov.job.interrupted",
   "spov.job.resumed",
   "spov.job.answered",
@@ -242,6 +251,35 @@ export const ResumedFromTranscript = "resumed from its transcript";
  */
 export function dividerLabel(entry: EventEntry): string {
   return entry.text?.startsWith(ResumedFromTranscript) ? "Resumed · fresh clone" : "Resumed";
+}
+
+/**
+ * The frames that end a compaction, and the names its entry takes.
+ *
+ * @decision(DL-262)
+ */
+export const CompactionStarted = "session.compaction.started";
+export const CompactionEnded = "session.compaction.ended";
+export const CompactionFailed = "session.compaction.failed";
+
+/**
+ * compactionLabel is a completed compaction's short label, which says
+ * when OpenCode compacted on its own.
+ *
+ * @decision(DL-262)
+ */
+export function compactionLabel(c: Compaction): string {
+  return c.reason === "auto" ? "Compacted context · automatic" : "Compacted context";
+}
+
+/**
+ * compactionFailure is a failed compaction's line.
+ *
+ * @decision(DL-262)
+ */
+export function compactionFailure(c: Compaction): string {
+  const why = (c.error ?? "").trim();
+  return why ? `Compaction failed: ${why}` : "Compaction failed";
 }
 
 /**
@@ -592,6 +630,24 @@ export interface EventEntry {
    * empty. Undefined on an ask the root raised (DL-112).
    */
   from?: string;
+  /**
+   * How a compaction ended, on its one entry; a completed one's summary
+   * is `text` (DL-262).
+   */
+  compaction?: Compaction;
+}
+
+/** How a compaction ended, as the server reads it. */
+export type Compaction = NonNullable<LogEvent["compaction"]>;
+
+/**
+ * compactionKey is what a compaction's live frame and its stored message
+ * share: how it ended, why, and its summary or its error.
+ *
+ * @decision(DL-262)
+ */
+function compactionKey(c: Compaction, text: string): string {
+  return `${c.status}|${c.reason ?? ""}|${c.status === "completed" ? text.trim() : (c.error ?? "")}`;
 }
 
 /**
@@ -667,7 +723,8 @@ function spokenBy(name: string, role?: string): string {
   // decides whose. Letting a role alone promote an event would widen
   // the predicate to any future frame carrying an item type and text.
   if (name.endsWith(".text.ended")) return (role ?? "").trim() || "assistant";
-  if (name.endsWith(".inbox.enqueued")) return (role ?? "").trim() || "user";
+  // A compaction's inbox item asks for one and says nothing. @decision(DL-262)
+  if (name.endsWith(".inbox.enqueued")) return role === "compaction" ? "" : (role ?? "").trim() || "user";
   // OpenCode's own synthetic message, published without the inbox: the
   // stored message repeats it. @decision(DL-180)
   if (name === "session.synthetic" && role === "synthetic") return role;
@@ -796,10 +853,30 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
   //
   // @decision(DL-166)
   const unplaced = new Map<string, MessageEntry[]>();
+  // A stored compaction by what its live frame will carry, waiting for
+  // that frame, which places it where it ended. @decision(DL-262)
+  const compactions = new Map<string, EventEntry[]>();
   let seq = 0;
   conversations.forEach((conv, c) => {
     (conv.messages ?? []).forEach((m, i) => {
       const text = m.text ?? "";
+      // @decision(DL-262)
+      if (m.compaction) {
+        const entry: EventEntry = {
+          kind: "event",
+          key: m.id ? `c${m.id}` : `m${c}.${i}`,
+          at: millis(m.at),
+          seq: seq++,
+          name: m.compaction.status === "failed" ? CompactionFailed : CompactionEnded,
+          text,
+          seam: false,
+          compaction: m.compaction,
+        };
+        const k = compactionKey(m.compaction, text);
+        compactions.set(k, [...(compactions.get(k) ?? []), entry]);
+        out.push(entry);
+        return;
+      }
       // A message with nothing to show is dropped, not drawn empty: a
       // turn that spent itself on tool calls has no text at all, and a
       // tool's output is already on its own event row.
@@ -883,6 +960,21 @@ function lay(conversations: Conversation[], activity: Activity[], child: boolean
     const name = ev.name ?? "";
     const text = ev.text ?? "";
     const at = millis(ev.at);
+    // A compaction's end: its stored message where the transcript holds
+    // one, moved to where it ended, else the frame's own entry.
+    //
+    // @decision(DL-262)
+    if (ev.compaction && !isSeam(ev)) {
+      const waiting = compactions.get(compactionKey(ev.compaction, text));
+      const stored = waiting?.shift();
+      if (stored) {
+        stored.at = at;
+        stored.seq = seq + ev.pos;
+        continue;
+      }
+      out.push({ kind: "event", key: `e${ev.pos}`, at, seq: seq + ev.pos, name, text, seam: false, compaction: ev.compaction });
+      continue;
+    }
     // `seq + pos` continues past the messages read before this event, so
     // an undated event still lands after an undated message, and the
     // log's own order is kept among events.
@@ -1242,6 +1334,7 @@ export type Block =
   | { kind: "seam"; key: string; entry: EventEntry }
   | { kind: "note"; key: string; entry: EventEntry }
   | { kind: "divider"; key: string; entry: EventEntry }
+  | { kind: "compaction"; key: string; entry: EventEntry & { compaction: Compaction } }
   | { kind: "ask"; key: string; entry: EventEntry & { ask: Ask } }
   | { kind: "subagent"; key: string; entry: SubagentEntry }
   | { kind: "events"; key: string; events: EventEntry[] };
@@ -1282,6 +1375,13 @@ export function blocksOf(entries: Entry[]): Block[] {
     // @decision(DL-020)
     if (entry.ask) {
       out.push({ kind: "ask", key: entry.key, entry: { ...entry, ask: entry.ask } });
+      continue;
+    }
+    // A compaction breaks a run: it is where the context was cut.
+    //
+    // @decision(DL-262)
+    if (entry.compaction) {
+      out.push({ kind: "compaction", key: entry.key, entry: { ...entry, compaction: entry.compaction } });
       continue;
     }
     if (entry.seam) {
@@ -1336,6 +1436,9 @@ export const Plumbing = new Set<string>([
   "session.execution.started",
   "session.execution.succeeded",
   "session.compaction.started",
+  // A compaction's summary as it streams; its end carries the whole.
+  // @decision(DL-262)
+  "session.compaction.delta",
   "session.viewed",
   // The model in use is the composer's to show (DL-014).
   "session.model.selected",

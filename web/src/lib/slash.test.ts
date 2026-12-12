@@ -89,3 +89,26 @@ describe("a skill's repository in the list", () => {
     expect(matches(multi, "spov:").map((s) => s.id)).toEqual(["spov:lookup", "spov:deploy"]);
   });
 });
+
+/** @decision(DL-261) */
+describe("the composer's own commands", () => {
+  it("offers /compact ahead of skills, keyed apart from a skill of the same name", async () => {
+    const { options, pickCommand, Commands } = await import("./slash");
+    const skills: Skill[] = [{ id: "compact", name: "compact" }, { id: "review", name: "review" }];
+    expect(options(skills, "comp").map((o) => o.key)).toEqual(["command:compact", "skill:compact"]);
+    expect(options(skills, "rev").map((o) => o.key)).toEqual(["skill:review"]);
+    expect(options([], "").map((o) => o.key)).toEqual(["command:compact"]);
+    const many = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `s${i}` }));
+    expect(options(many, "")).toHaveLength(MaxShown);
+    expect(options(many, "")[0].key).toBe("command:compact");
+    expect(pickCommand(Commands[0])).toBe("/compact");
+    // A command the query only appears in comes after the skills it starts.
+    const pac: Skill[] = [{ id: "pack", name: "pack" }];
+    expect(options(pac, "pac").map((o) => o.key)).toEqual(["skill:pack", "command:compact"]);
+  });
+
+  it("says nothing of a missing skill when a command matches", () => {
+    expect(listNote("ready", [{ id: "review", name: "review" }], "comp", 1)).toBe("");
+    expect(listNote("ready", [{ id: "review", name: "review" }], "zzz", 0)).toBe("No skill named zzz");
+  });
+});

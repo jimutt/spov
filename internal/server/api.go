@@ -199,6 +199,8 @@ func New(deps Deps, addr string) (*Server, error) {
 	s.registerLive()
 	s.registerAsks()
 	s.registerSwitchModel()
+	// @decision(DL-260)
+	s.registerCompact()
 	// @decision(DL-209) @decision(DL-212)
 	s.registerSkills()
 	// @decision(DL-160)

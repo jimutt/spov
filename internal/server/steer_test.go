@@ -84,6 +84,21 @@ func newSteerFixtureAt(t *testing.T, state store.JobState, conversations ...stri
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"data":{"id":"ses_created"}}`))
 			return
+		// A compaction's admission, as S-CP1 measured it: the inbox item,
+		// keyed by the caller's id. @decision(DL-260)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/compact"):
+			raw, _ := io.ReadAll(r.Body)
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			record(body)
+			id, _ := body["id"].(string)
+			if id == "" {
+				id = "msg_minted_by_the_sandbox"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"id":"` + id + `","sessionID":"ses","time":{"created":1},` +
+				`"type":"compaction","payload":{},"delivery":"steer"}}`))
+			return
 		case r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/prompt"):
 			http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusNotFound)
 			return

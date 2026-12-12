@@ -244,6 +244,71 @@ components:
         - source
         - as_of
       type: object
+    CompactRequest:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/CompactRequest.json
+          format: uri
+          readOnly: true
+          type: string
+        conversation:
+          description: OpenCode conversation id; omitted, the session's oldest
+          type: string
+        delivery:
+          description: steer (the default) compacts at the agent's next step; queue waits for the whole turn to end
+          enum:
+            - steer
+            - queue
+          type: string
+        id:
+          description: Client-minted msg_ id; also the idempotency key
+          maxLength: 128
+          type: string
+      type: object
+    Compaction:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - https://example.com/schemas/Compaction.json
+          format: uri
+          readOnly: true
+          type: string
+        conversation:
+          type: string
+        delivery:
+          type: string
+        id:
+          type: string
+      required:
+        - conversation
+        - delivery
+      type: object
+    CompactionInfo:
+      additionalProperties: false
+      properties:
+        error:
+          description: Why a failed compaction failed, as OpenCode says it
+          type: string
+        reason:
+          description: manual when someone asked for it, auto when OpenCode compacted on its own
+          enum:
+            - auto
+            - manual
+          type: string
+        status:
+          description: How the compaction ended
+          enum:
+            - completed
+            - failed
+          type: string
+      required:
+        - status
+      type: object
     ConnectionView:
       additionalProperties: false
       properties:
@@ -1255,6 +1320,8 @@ components:
           type: string
         child:
           type: string
+        compaction:
+          $ref: "#/components/schemas/CompactionInfo"
         delivery:
           type: string
         injected:
@@ -1361,6 +1428,8 @@ components:
           type:
             - array
             - "null"
+        compaction:
+          $ref: "#/components/schemas/CompactionInfo"
         id:
           type: string
         injected:
@@ -6629,6 +6698,75 @@ paths:
       security:
         - bearer: []
       summary: Get a session by ID or name
+      tags:
+        - sessions
+  /api/v1/sessions/{ref}/compact:
+    post:
+      operationId: compact-session
+      parameters:
+        - description: Session ID or name
+          in: path
+          name: ref
+          required: true
+          schema:
+            description: Session ID or name
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompactRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Compaction"
+          description: Accepted
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Too Many Requests
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      security:
+        - bearer: []
+      summary: Compact a running session's conversation
       tags:
         - sessions
   /api/v1/sessions/{ref}/connect:

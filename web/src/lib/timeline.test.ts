@@ -28,6 +28,8 @@ import {
   dividerTimes,
   ResumedFromTranscript,
   stopNote,
+  compactionLabel,
+  compactionFailure,
   type Activity,
   type Block,
   type Conversation,
@@ -1912,5 +1914,56 @@ describe('a resume', () => {
     const entry = (text: string) => ({ text }) as EventEntry;
     expect(dividerLabel(entry('resumed from its snapshot: the workspace is as it was when it stopped (run 2)'))).toBe('Resumed');
     expect(dividerLabel(entry(`${ResumedFromTranscript}: the repositories are cloned fresh (run 3)`))).toBe('Resumed · fresh clone');
+  });
+});
+
+/** @decision(DL-262) */
+describe('a compaction', () => {
+  const summary = '## Objective\n- Say hello.';
+  const blocks = (convs: Conversation[], activity: Activity[]) => blocksOf(condense(buildTimeline(convs, activity)));
+  const ended = (pos: number, at: string, reason: 'manual' | 'auto' = 'manual'): Activity => ({
+    ...ev(pos, 'session.compaction.ended', at, summary),
+    compaction: { status: 'completed', reason },
+  });
+
+  test('stored is one block that breaks a run, with its summary', () => {
+    const got = blocks(
+      [{ id: 'c1', messages: [{ role: 'compaction', id: 'msg_c', at: '2026-09-01T12:00:30Z', text: summary, compaction: { status: 'completed', reason: 'manual' } }] }],
+      runOf(3),
+    );
+    const c = got.find((b) => b.kind === 'compaction');
+    expect(c?.kind === 'compaction' && c.entry.text).toBe(summary);
+    expect(c?.kind === 'compaction' && compactionLabel(c.entry.compaction)).toBe('Compacted context');
+    expect(got.filter((b) => b.kind === 'compaction')).toHaveLength(1);
+  });
+
+  test('live and stored are drawn once, where it ended', () => {
+    const convs: Conversation[] = [
+      { id: 'c1', messages: [{ role: 'compaction', id: 'msg_c', at: '2026-09-01T12:00:01Z', text: summary, compaction: { status: 'completed', reason: 'manual' } }] },
+    ];
+    const t = buildTimeline(convs, [ev(1, 'session.step.ended', '2026-09-01T12:00:05Z'), ended(2, '2026-09-01T12:00:09Z')]);
+    const found = t.filter((e) => e.kind === 'event' && e.compaction);
+    expect(found).toHaveLength(1);
+    expect(found[0].at).toBe(Date.parse('2026-09-01T12:00:09Z'));
+  });
+
+  test('a live one with no stored message is drawn from its frame', () => {
+    const got = blocks([], [ended(1, '2026-09-01T12:00:09Z', 'auto')]);
+    expect(got).toHaveLength(1);
+    expect(got[0].kind === 'compaction' && compactionLabel(got[0].entry.compaction)).toBe('Compacted context · automatic');
+  });
+
+  test('a failed one says why', () => {
+    const failed: Activity = { ...ev(1, 'session.compaction.failed', '2026-09-01T12:00:09Z'), compaction: { status: 'failed', reason: 'manual', error: 'Compaction summary did not match the required template' } };
+    const got = blocks([], [failed]);
+    expect(got[0].kind === 'compaction' && compactionFailure(got[0].entry.compaction)).toBe(
+      'Compaction failed: Compaction summary did not match the required template',
+    );
+  });
+
+  test("its inbox item and spov's marker are not drawn", () => {
+    const enqueued: Activity = { ...ev(1, 'session.inbox.enqueued', '2026-09-01T12:00:01Z', 'x'), role: 'compaction', message: 'msg_c' };
+    const asked = marker(2, 'spov.session.compacted', '2026-09-01T12:00:01Z', 'compaction asked by local: msg_c');
+    expect(blocks([], [enqueued, asked]).filter((b) => b.kind === 'message' || b.kind === 'seam')).toEqual([]);
   });
 });

@@ -11,7 +11,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import type { Snippet } from 'svelte';
   import { stateMark, stateWord } from '../lib/subagent';
-  import { blocksOf, condense, subagentText, type Entry, type SubagentEntry } from '../lib/timeline';
+  import { blocksOf, compactionFailure, compactionLabel, condense, subagentText, type Entry, type SubagentEntry } from '../lib/timeline';
   import { earlier, earlierLabel, windowOf, type Start } from '../lib/transcriptwindow';
   import EventRun from './EventRun.svelte';
   import Icon from './Icon.svelte';
@@ -119,6 +119,11 @@
           <div class="min-w-0" data-testid="subagent-message">{@render markdown(block.entry.text, 'text-read')}</div>
         {:else if block.kind === 'subagent'}
           <Self entry={block.entry} {kids} {askingIn} {onjump} {markdown} {href} {onview} />
+        {:else if block.kind === 'compaction'}
+          <!-- A child's compaction, as one quiet line. @decision(DL-262) -->
+          <p class="m-0 text-sm text-faint" data-testid="subagent-compaction">
+            {block.entry.compaction.status === 'completed' ? compactionLabel(block.entry.compaction) : compactionFailure(block.entry.compaction)}
+          </p>
         {:else if block.kind === 'events'}
           {@const showAll = runs.has(block.key)}
           <EventRun events={block.events} open={showAll} ontoggle={() => (showAll ? runs.delete(block.key) : runs.add(block.key))} />

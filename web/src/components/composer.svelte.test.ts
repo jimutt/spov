@@ -36,6 +36,9 @@ const stub = vi.hoisted(() => {
   let skills: unknown[] = [];
   let skillReads = 0;
   let skillsFail = false;
+  // What the compaction route answers: in flight like a message, or a
+  // refusal. @decision(DL-261)
+  let compactRefused = false;
   const json = (body: unknown, status: number) =>
     new Response(JSON.stringify(body), {
       status,
@@ -58,6 +61,9 @@ const stub = vi.hoisted(() => {
     const raw = await req.text();
     bodies.push((raw ? JSON.parse(raw) : {}) as Record<string, unknown>);
     if (breaks) throw new TypeError("Failed to fetch");
+    if (path.endsWith("/compact") && compactRefused) {
+      return json({ title: "Conflict", status: 409, detail: "the session has no conversation recorded yet" }, 409);
+    }
     if (path.endsWith("/interrupt")) {
       return json({ interrupted: stopped, conversation: "ses_1" }, 200);
     }
@@ -97,6 +103,7 @@ const stub = vi.hoisted(() => {
       skills = [];
       skillReads = 0;
       skillsFail = false;
+      compactRefused = false;
       bodies.splice(0, bodies.length);
       urls.splice(0, urls.length);
     },
@@ -104,6 +111,7 @@ const stub = vi.hoisted(() => {
     offerSkills: (list: unknown[]) => (skills = list),
     skillReads: () => skillReads,
     failSkills: (on: boolean) => (skillsFail = on),
+    refuseCompaction: () => (compactRefused = true),
     /** The request never arrives at all, which is not an ApiError. */
     breakTheNetwork: () => (breaks = true),
     mendTheNetwork: () => (breaks = false),
@@ -144,6 +152,10 @@ interface Drawn {
   jobId?: string | null;
   /** Whether a turn is running, which is what Stop turns on. */
   inFlight?: boolean;
+  /** Whether a compaction is running. @decision(DL-262) */
+  compacting?: boolean;
+  /** The sandbox is still starting. @decision(DL-229) */
+  starting?: boolean;
   /** Supplied when a test needs to control WHEN the re-read lands. */
   onJobChanged?: () => void | Promise<void>;
   /** The session's model, which the composer's chip names. */
@@ -173,6 +185,8 @@ function draw(jobState?: JobState, opts: Drawn = {}) {
       jobState,
       jobId: given ?? undefined,
       inFlight: opts.inFlight ?? false,
+      compacting: opts.compacting,
+      starting: opts.starting,
       model: opts.model,
       variants: opts.variants,
       onEcho: track,
@@ -1160,8 +1174,9 @@ describe("the skill autocomplete", () => {
   it("sends no skill once its token is edited away, and closes on Escape", async () => {
     stub.offerSkills([{ id: "review", name: "review" }]);
     const c = draw(undefined, { sandbox: "sb-1" });
-    await typeIn(c, "/");
+    await typeIn(c, "/re");
     await key(c, "Tab");
+    expect(c.box()!.value).toBe("/review ");
     await key(c, "Escape");
     await typeIn(c, "/reviews it");
     c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -1229,7 +1244,7 @@ describe("the skill autocomplete", () => {
     await typeIn(c, "first");
     c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await settle();
-    await typeIn(c, "/");
+    await typeIn(c, "/re");
     await key(c, "Enter");
     expect(c.box()!.value).toBe("/review ");
     stub.answer();
@@ -1439,6 +1454,124 @@ describe("the composer at every width", () => {
     expect(c.form().contains(c.options())).toBe(true);
     expect(c.options().querySelector('[data-testid="composer-after"]')).not.toBeNull();
     expect(c.button()!.textContent).toContain("Send");
+    c.done();
+  });
+});
+
+/** @decision(DL-261) @decision(DL-262) */
+describe("/compact", () => {
+  const typeIn = async (c: ReturnType<typeof draw>, value: string) => {
+    const box = c.box()!;
+    box.value = value;
+    box.setSelectionRange(value.length, value.length);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+  };
+  const key = async (c: ReturnType<typeof draw>, k: string) => {
+    c.box()!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    await settle();
+  };
+  const commands = (c: ReturnType<typeof draw>) =>
+    [...c.target.querySelectorAll('[data-testid="composer-command"]')].map((o) => o.textContent?.replace(/\s+/g, " ").trim());
+  const submit = async (c: ReturnType<typeof draw>) => {
+    c.form().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle();
+  };
+
+  it("is offered first, even while the skills cannot be read", async () => {
+    stub.failSkills(true);
+    stub.offerSkills([{ id: "compactor", name: "compactor" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/comp");
+    expect(commands(c)).toEqual(["/compact Summarize older conversation to free context"]);
+    expect(c.target.querySelector('[data-testid="composer-skills-note"]')?.textContent).toBe("Skills could not be read");
+    c.done();
+  });
+
+  it("fills the box on a pick, then Enter compacts with no bubble", async () => {
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/comp");
+    await key(c, "Enter");
+    expect(c.box()!.value).toBe("/compact");
+    expect(c.target.querySelector('[data-testid="composer-skills"]')).toBeNull();
+    await key(c, "Enter");
+    expect(stub.urls().at(-1)).toBe("/api/v1/sessions/ses_1/compact");
+    const body = stub.bodies().at(-1)!;
+    expect(body.delivery).toBe("steer");
+    expect(String(body.id)).toMatch(/^msg_/);
+    expect(c.box()!.value).toBe("");
+    expect(c.track.open).not.toHaveBeenCalled();
+    c.done();
+  });
+
+  it("refuses words after it and images with it, and says why", async () => {
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/compact now please");
+    expect(c.target.querySelector('[data-testid="composer-command-problem"]')?.textContent).toBe("/compact takes no arguments");
+    await submit(c);
+    expect(stub.urls()).toEqual([]);
+    await typeIn(c, "/compaction is a word");
+    expect(c.target.querySelector('[data-testid="composer-command-problem"]')).toBeNull();
+    c.done();
+  });
+
+  it("gives the words back on a refusal and keeps the id after a dropped answer", async () => {
+    stub.refuseCompaction();
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/compact");
+    await submit(c);
+    expect(c.box()!.value).toBe("/compact");
+    expect(c.target.textContent).toContain("the session has no conversation recorded yet");
+    expect(c.target.querySelector('[data-testid="composer-skills"]')).toBeNull();
+
+    stub.reset();
+    stub.breakTheNetwork();
+    await submit(c);
+    const first = stub.bodies().at(-1)!.id;
+    stub.mendTheNetwork();
+    await submit(c);
+    expect(stub.bodies().at(-1)!.id).toBe(first);
+    c.done();
+  });
+
+  it("is neither offered nor queued as a message while the sandbox is starting", async () => {
+    const c = draw(undefined, { starting: true });
+    await typeIn(c, "/compact");
+    expect(commands(c)).toEqual([]);
+    expect(c.target.querySelector('[data-testid="composer-command-problem"]')?.textContent).toBe("Compact once the session is running");
+    await submit(c);
+    expect(stub.urls()).toEqual([]);
+    c.done();
+  });
+
+  it("leaves a list closed with Escape closed while the token is edited, and reopens one a pick closed", async () => {
+    stub.offerSkills([{ id: "review", name: "review" }]);
+    const c = draw(undefined, { sandbox: "sb-1" });
+    await typeIn(c, "/re");
+    await key(c, "Escape");
+    await typeIn(c, "/rev");
+    expect(c.target.querySelector('[data-testid="composer-skills"]')).toBeNull();
+    await typeIn(c, "");
+    await typeIn(c, "/comp");
+    await key(c, "Enter");
+    expect(c.target.querySelector('[data-testid="composer-skills"]')).toBeNull();
+    await typeIn(c, "/compac");
+    expect(commands(c)).toHaveLength(1);
+    c.done();
+  });
+
+  it("still sends a message while the context is being compacted", async () => {
+    const c = draw(undefined, { sandbox: "sb-1", inFlight: true, compacting: true });
+    await typeIn(c, "and then check the tests");
+    await submit(c);
+    expect(stub.urls().at(-1)).toBe("/api/v1/sessions/ses_1/messages");
+    expect(stub.bodies().at(-1)!.delivery).toBe("steer");
+    c.done();
+  });
+
+  it("says when the context is being compacted", async () => {
+    const c = draw(undefined, { sandbox: "sb-1", inFlight: true, compacting: true });
+    expect(c.target.querySelector('[data-testid="composer-status"]')?.textContent).toContain("Compacting context");
     c.done();
   });
 });
