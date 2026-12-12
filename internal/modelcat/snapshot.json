@@ -448,6 +448,38 @@
   ],
   "openai": [
    {
+    "id": "gpt-6-luna-healthcare",
+    "name": "GPT-6 Luna Healthcare",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
+    "id": "gpt-6.1-terra-healthcare",
+    "name": "GPT-6.1 Terra Healthcare",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
+    "id": "gpt-6.3-astra",
+    "name": "GPT-6.3 Astra",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
+    "id": "gpt-6.3-astra-healthcare",
+    "name": "GPT-6.3 Astra Healthcare",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
     "id": "gpt-6-astra-healthcare",
     "name": "GPT-6 Astra Healthcare",
     "released": "2026-11-24",
@@ -626,6 +658,30 @@
   ],
   "opencode": [
    {
+    "id": "gpt-6.3-astra",
+    "name": "GPT-6.3 Astra",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
+    "id": "muse-ember-1.1-free",
+    "name": "Muse Ember 1.1 Free",
+    "released": "2026-12-08",
+    "context": 1048576,
+    "output": 270000,
+    "image": true
+   },
+   {
+    "id": "deepseek-v4.1-flash-ultra-fast",
+    "name": "DeepSeek V4.1 Flash Ultra Fast",
+    "released": "2026-12-07",
+    "context": 1000000,
+    "output": 384000,
+    "image": true
+   },
+   {
     "id": "subq-savant-1.4-free",
     "name": "SubQ Savant 1.4 Free",
     "released": "2026-12-04",
@@ -635,17 +691,16 @@
     "image": true
    },
    {
-    "id": "tinsel-alpha-free",
-    "name": "Tinsel Alpha Free",
-    "released": "2026-12-04",
-    "context": 1048576,
-    "output": 524288,
-    "image": true
+    "id": "flint-v1.1-free",
+    "name": "Flint 1.1 Free",
+    "released": "2026-12-02",
+    "context": 262144,
+    "output": 262144
    },
    {
-    "id": "seaglass-alpha-free",
-    "name": "Seaglass Alpha Free",
-    "released": "2026-11-26",
+    "id": "amazon-ergo-1.0",
+    "name": "Amazon Ergo 1.0",
+    "released": "2026-12-01",
     "context": 1048576,
     "output": 131072
    },
@@ -734,13 +789,6 @@
     "context": 1048576,
     "output": 1048576,
     "image": true
-   },
-   {
-    "id": "flint-40b-free",
-    "name": "Flint 40B Free",
-    "released": "2026-10-21",
-    "context": 262144,
-    "output": 65536
    },
    {
     "id": "deepseek-v4.1-flash",
@@ -852,6 +900,14 @@
     "released": "2026-09-21",
     "context": 500000,
     "output": 500000,
+    "image": true
+   },
+   {
+    "id": "qwen3.8-omni-flash",
+    "name": "Qwen3.8 Omni Flash",
+    "released": "2026-09-17",
+    "context": 1000000,
+    "output": 131072,
     "image": true
    },
    {
@@ -1256,14 +1312,6 @@
     "image": true
    },
    {
-    "id": "claude-sonnet-4-5",
-    "name": "Claude Sonnet 4.5",
-    "released": "2025-09-29",
-    "context": 1000000,
-    "output": 64000,
-    "image": true
-   },
-   {
     "id": "gpt-5-codex",
     "name": "GPT-5 Codex",
     "released": "2025-09-15",
@@ -1290,6 +1338,23 @@
   ],
   "opencode-go": [
    {
+    "id": "muse-ember-1.1-free",
+    "name": "Muse Ember 1.1 Free",
+    "released": "2026-12-09",
+    "context": 1048576,
+    "output": 270000,
+    "image": true
+   },
+   {
+    "id": "subq-savant-1.4-free",
+    "name": "SubQ Savant 1.4 Free",
+    "released": "2026-12-06",
+    "beta": true,
+    "context": 4194304,
+    "output": 4194304,
+    "image": true
+   },
+   {
     "id": "glm-5.4",
     "name": "GLM-5.4",
     "released": "2026-12-03",
@@ -1313,18 +1378,18 @@
     "output": 131072
    },
    {
-    "id": "hy4-flash",
-    "name": "Hy4 flash",
-    "released": "2026-11-30",
-    "context": 1048576,
+    "id": "step-5",
+    "name": "Step 5",
+    "released": "2026-12-01",
+    "context": 1000000,
     "output": 65536,
     "image": true
    },
    {
-    "id": "step-5",
-    "name": "Step 5",
+    "id": "hy4-flash",
+    "name": "Hy4 flash",
     "released": "2026-11-30",
-    "context": 1000000,
+    "context": 1048576,
     "output": 65536,
     "image": true
    },
@@ -1440,13 +1505,6 @@
     "image": true
    },
    {
-    "id": "hy4-preview",
-    "name": "Hy4 preview",
-    "released": "2026-08-28",
-    "context": 1048576,
-    "output": 65536
-   },
-   {
     "id": "glm-5.3-flash",
     "name": "GLM-5.3-Flash",
     "released": "2026-08-26",
@@ -1502,13 +1560,6 @@
     "image": true
    },
    {
-    "id": "hy3",
-    "name": "Hy3",
-    "released": "2026-07-06",
-    "context": 256000,
-    "output": 128000
-   },
-   {
     "id": "qwen3.7-plus",
     "name": "Qwen3.7 Plus",
     "released": "2026-06-02",
@@ -1534,6 +1585,30 @@
   ],
   "openrouter": [
    {
+    "id": "openai/gpt-6.3-astra",
+    "name": "GPT-6.3 Astra",
+    "released": "2026-12-11",
+    "context": 1050000,
+    "output": 128000,
+    "image": true
+   },
+   {
+    "id": "google/gemini-nano-banana-3",
+    "name": "Nano Banana 3",
+    "released": "2026-12-08",
+    "context": 131072,
+    "output": 65536,
+    "image": true
+   },
+   {
+    "id": "meta/muse-ember-1.1:free",
+    "name": "Muse Ember 1.1 (free)",
+    "released": "2026-12-08",
+    "context": 1048576,
+    "output": 524288,
+    "image": true
+   },
+   {
     "id": "qwen/qwen4-35b-a3b",
     "name": "Qwen4 35B-A3B",
     "released": "2026-12-04",
@@ -1542,11 +1617,11 @@
     "image": true
    },
    {
-    "id": "stealth/tinsel-alpha",
-    "name": "Tinsel Alpha",
+    "id": "qwen/qwen4-35b-a3b:tee",
+    "name": "Qwen4 35B A3B (TEE)",
     "released": "2026-12-04",
     "context": 1048576,
-    "output": 943718,
+    "output": 65536,
     "image": true
    },
    {
@@ -1556,6 +1631,13 @@
     "context": 1000000,
     "output": 524288,
     "image": true
+   },
+   {
+    "id": "upstage/solar-mini-4-5",
+    "name": "Solar Mini 4.5",
+    "released": "2026-12-03",
+    "context": 524288,
+    "output": 131072
    },
    {
     "id": "recursive/flint-v1.1:free",
@@ -1572,6 +1654,13 @@
     "output": 131072
    },
    {
+    "id": "amazon/ergo-1.0:tee",
+    "name": "Amazon Ergo (TEE)",
+    "released": "2026-12-01",
+    "context": 1048576,
+    "output": 131072
+   },
+   {
     "id": "scaledown/toolcall:free",
     "name": "Toolcall (free)",
     "released": "2026-12-01",
@@ -1583,7 +1672,7 @@
     "name": "Step 5",
     "released": "2026-12-01",
     "context": 1048576,
-    "output": 65536,
+    "output": 64000,
     "image": true
    },
    {
@@ -1621,17 +1710,10 @@
    {
     "id": "inclusionai/ling-3.2-air",
     "name": "Ling 3.2 Air",
-    "released": "2026-11-25",
+    "released": "2026-11-24",
     "context": 262144,
     "output": 32768,
     "image": true
-   },
-   {
-    "id": "upstage/solar-mini-4-5",
-    "name": "Solar Mini 4.5",
-    "released": "2026-11-24",
-    "context": 524288,
-    "output": 131072
    },
    {
     "id": "upstage/solar-pro-4-contributor",
@@ -1649,14 +1731,6 @@
     "image": true
    },
    {
-    "id": "radixark/daisyrose-27b",
-    "name": "DaisyRose 27B",
-    "released": "2026-11-21",
-    "context": 262144,
-    "output": 235929,
-    "image": true
-   },
-   {
     "id": "thinkingmachines/inkling-2-mini",
     "name": "Inkling 2 Mini",
     "released": "2026-11-20",
@@ -1665,11 +1739,11 @@
     "image": true
    },
    {
-    "id": "inclusionai/lingsante-3.1-air-vl",
-    "name": "LingSante 3.1 Air VL",
-    "released": "2026-11-19",
-    "context": 131072,
-    "output": 32768,
+    "id": "thinkingmachines/inkling-2-mini:tee",
+    "name": "Inkling 2 Mini (TEE)",
+    "released": "2026-11-20",
+    "context": 262144,
+    "output": 65536,
     "image": true
    },
    {
@@ -1678,6 +1752,14 @@
     "released": "2026-11-18",
     "context": 1048576,
     "output": 65536,
+    "image": true
+   },
+   {
+    "id": "radixark/daisyrose-27b",
+    "name": "DaisyRose-27B",
+    "released": "2026-11-18",
+    "context": 262144,
+    "output": 262144,
     "image": true
    },
    {
@@ -1737,8 +1819,8 @@
     "image": true
    },
    {
-    "id": "baidu/ernie-5.5-flash-preview:free",
-    "name": "ERNIE-5.5-Flash-Preview (free)",
+    "id": "baidu/ernie-5.5-flash-preview",
+    "name": "ERNIE-5.5-Flash-Preview",
     "released": "2026-11-10",
     "context": 1024000,
     "output": 921600
@@ -1775,18 +1857,12 @@
     "image": true
    },
    {
-    "id": "liquid/lfm-3-1.7b",
-    "name": "LFM3-1.7B",
-    "released": "2026-11-06",
+    "id": "inclusionai/ling-3.2-flash",
+    "name": "Ling 3.2 Flash",
+    "released": "2026-11-05",
     "context": 262144,
-    "output": 8192
-   },
-   {
-    "id": "liquid/lfm-3-1.7b:free",
-    "name": "LFM3-1.7B (free)",
-    "released": "2026-11-06",
-    "context": 262144,
-    "output": 8192
+    "output": 32768,
+    "image": true
    },
    {
     "id": "kt/midm-k-3.0-pro",
@@ -1835,12 +1911,18 @@
     "image": true
    },
    {
-    "id": "particle-ai/particle-1:free",
-    "name": "Particle-1 (free)",
-    "released": "2026-10-28",
-    "context": 1048576,
-    "output": 131072,
-    "image": true
+    "id": "liquid/lfm-3-1.7b",
+    "name": "LFM3-1.7B",
+    "released": "2026-10-27",
+    "context": 262144,
+    "output": 8192
+   },
+   {
+    "id": "liquid/lfm-3-1.7b:free",
+    "name": "LFM3-1.7B (free)",
+    "released": "2026-10-27",
+    "context": 262144,
+    "output": 8192
    },
    {
     "id": "openai/gpt-6.1-terra",
@@ -1863,7 +1945,7 @@
     "name": "Kimi K3.1 Pro",
     "released": "2026-10-23",
     "context": 1048576,
-    "output": 1048576,
+    "output": 770000,
     "image": true
    },
    {
@@ -1879,7 +1961,7 @@
     "name": "DeepSeek V4.1 Flash 1017",
     "released": "2026-10-17",
     "context": 1048576,
-    "output": 384000,
+    "output": 393216,
     "image": true
    },
    {
@@ -2244,14 +2326,6 @@
     "image": true
    },
    {
-    "id": "inclusionai/ling-3.0-flash-vl",
-    "name": "Ling 3.0 Flash VL",
-    "released": "2026-09-10",
-    "context": 131072,
-    "output": 32768,
-    "image": true
-   },
-   {
     "id": "openai/gpt-6-astra",
     "name": "GPT-6 Astra",
     "released": "2026-09-04",
@@ -2306,13 +2380,6 @@
     "context": 1000000,
     "output": 128000,
     "image": true
-   },
-   {
-    "id": "tencent/hy4-preview",
-    "name": "Hy4 preview",
-    "released": "2026-08-28",
-    "context": 1048576,
-    "output": 64000
    },
    {
     "id": "~z-ai/glm-flash-latest",
@@ -2382,7 +2449,7 @@
     "name": "GLM Latest",
     "released": "2026-08-19",
     "context": 1048576,
-    "output": 131072,
+    "output": 943718,
     "image": true
    },
    {
@@ -2391,6 +2458,14 @@
     "released": "2026-08-14",
     "context": 1024000,
     "output": 131072,
+    "image": true
+   },
+   {
+    "id": "qwen/qwen3.8-27b:tee",
+    "name": "Qwen3.8 27B (TEE)",
+    "released": "2026-08-14",
+    "context": 262144,
+    "output": 65536,
     "image": true
    },
    {
@@ -2434,8 +2509,8 @@
     "id": "nvidia/nemotron-3.5-lightning",
     "name": "Nemotron 3.5 Lightning 30B A3B",
     "released": "2026-08-11",
-    "context": 262144,
-    "output": 32768
+    "context": 1048576,
+    "output": 262144
    },
    {
     "id": "nvidia/nemotron-3.5-lightning:free",
@@ -2549,7 +2624,7 @@
     "name": "Inkling",
     "released": "2026-07-15",
     "context": 1048576,
-    "output": 524288,
+    "output": 262144,
     "image": true
    },
    {
@@ -2617,13 +2692,6 @@
     "image": true
    },
    {
-    "id": "tencent/hy3",
-    "name": "Hy3",
-    "released": "2026-07-06",
-    "context": 262144,
-    "output": 128000
-   },
-   {
     "id": "anthropic/claude-sonnet-5",
     "name": "Claude Sonnet 5",
     "released": "2026-06-30",
@@ -2636,8 +2704,15 @@
     "name": "Seed 2.1 Turbo",
     "released": "2026-06-23",
     "context": 262144,
-    "output": 256000,
+    "output": 262144,
     "image": true
+   },
+   {
+    "id": "z-ai/glm-5.2",
+    "name": "GLM-5.2",
+    "released": "2026-06-16",
+    "context": 1048576,
+    "output": 131072
    },
    {
     "id": "sakana/fugu-ultra",
@@ -2646,13 +2721,6 @@
     "context": 1000000,
     "output": 128000,
     "image": true
-   },
-   {
-    "id": "z-ai/glm-5.2",
-    "name": "GLM-5.2",
-    "released": "2026-06-13",
-    "context": 1048576,
-    "output": 131072
    },
    {
     "id": "moonshotai/kimi-k2.7-code",
@@ -2896,6 +2964,14 @@
     "image": true
    },
    {
+    "id": "qwen/qwen3.6-27b:tee",
+    "name": "Qwen3.6 27B (TEE)",
+    "released": "2026-04-22",
+    "context": 262144,
+    "output": 65536,
+    "image": true
+   },
+   {
     "id": "~anthropic/claude-opus-latest",
     "name": "Claude Opus Latest",
     "released": "2026-04-21",
@@ -2951,6 +3027,13 @@
     "output": 131072
    },
    {
+    "id": "z-ai/glm-5.1:tee",
+    "name": "GLM 5.1 (TEE)",
+    "released": "2026-04-07",
+    "context": 202752,
+    "output": 65535
+   },
+   {
     "id": "google/gemma-4-26b-a4b-it",
     "name": "Gemma 4 26B A4B IT",
     "released": "2026-04-02",
@@ -2964,6 +3047,14 @@
     "released": "2026-04-02",
     "context": 262144,
     "output": 32768,
+    "image": true
+   },
+   {
+    "id": "google/gemma-4-26b-a4b-it:tee",
+    "name": "Gemma 4 26B A4B  (TEE)",
+    "released": "2026-04-02",
+    "context": 262144,
+    "output": 65536,
     "image": true
    },
    {
@@ -2983,6 +3074,14 @@
     "image": true
    },
    {
+    "id": "google/gemma-4-31b-it:tee",
+    "name": "Gemma 4 31B (TEE)",
+    "released": "2026-04-02",
+    "context": 131072,
+    "output": 65536,
+    "image": true
+   },
+   {
     "id": "qwen/qwen3.6-plus",
     "name": "Qwen3.6 Plus",
     "released": "2026-04-02",
@@ -2993,7 +3092,7 @@
    {
     "id": "z-ai/glm-5v-turbo",
     "name": "GLM-5V-Turbo",
-    "released": "2026-04-01",
+    "released": "2026-04-02",
     "context": 202752,
     "output": 131072,
     "image": true
@@ -3040,7 +3139,7 @@
    {
     "id": "z-ai/glm-5-turbo",
     "name": "GLM-5-Turbo",
-    "released": "2026-03-16",
+    "released": "2026-03-15",
     "context": 202752,
     "output": 131072
    },
@@ -3108,6 +3207,14 @@
     "image": true
    },
    {
+    "id": "qwen/qwen3.5-27b:tee",
+    "name": "Qwen3.5-27B (TEE)",
+    "released": "2026-02-23",
+    "context": 262144,
+    "output": 65536,
+    "image": true
+   },
+   {
     "id": "qwen/qwen3.5-35b-a3b",
     "name": "Qwen3.5 35B-A3B",
     "released": "2026-02-23",
@@ -3152,7 +3259,7 @@
     "name": "Qwen3.5 397B-A17B",
     "released": "2026-02-15",
     "context": 262144,
-    "output": 65536,
+    "output": 81920,
     "image": true
    },
    {
@@ -3285,13 +3392,6 @@
     "image": true
    },
    {
-    "id": "mistralai/devstral-2512",
-    "name": "Devstral 2",
-    "released": "2025-12-09",
-    "context": 262144,
-    "output": 209715
-   },
-   {
     "id": "relace/relace-search",
     "name": "Relace Search",
     "released": "2025-12-08",
@@ -3351,7 +3451,7 @@
     "name": "DeepSeek Chat",
     "released": "2025-12-01",
     "context": 163840,
-    "output": 16000
+    "output": 16384
    },
    {
     "id": "deepseek/deepseek-v3.2",
@@ -3480,7 +3580,7 @@
     "name": "Qwen3-Next 80B-A3B Instruct",
     "released": "2025-09",
     "context": 262144,
-    "output": 32768
+    "output": 16384
    },
    {
     "id": "openai/gpt-audio",
@@ -3526,13 +3626,6 @@
     "output": 65536
    },
    {
-    "id": "mistralai/codestral-2508",
-    "name": "Codestral 25.08",
-    "released": "2025-07-30",
-    "context": 256000,
-    "output": 204800
-   },
-   {
     "id": "qwen/qwen3-30b-a3b-instruct-2507",
     "name": "Qwen3 30B-A3B Instruct 2507",
     "released": "2025-07-28",
@@ -3552,6 +3645,14 @@
     "released": "2025-07-28",
     "context": 131072,
     "output": 98304
+   },
+   {
+    "id": "google/gemini-2.5-flash-lite",
+    "name": "Gemini 2.5 Flash-Lite",
+    "released": "2025-07-22",
+    "context": 1048576,
+    "output": 65535,
+    "image": true
    },
    {
     "id": "qwen/qwen3-coder",
@@ -3578,7 +3679,7 @@
     "id": "mistralai/mistral-small-3.2-24b-instruct",
     "name": "Mistral Small 3.2 24B",
     "released": "2025-06-20",
-    "context": 256000,
+    "context": 131072,
     "output": 16384,
     "image": true
    },
@@ -3693,15 +3794,8 @@
     "name": "Gemma 3 27B IT",
     "released": "2025-03-12",
     "context": 131072,
-    "output": 131072,
+    "output": 16384,
     "image": true
-   },
-   {
-    "id": "mistralai/mistral-saba",
-    "name": "Saba",
-    "released": "2025-02-17",
-    "context": 32768,
-    "output": 26214
    },
    {
     "id": "cohere/command-r7b-12-2024",
@@ -3778,13 +3872,6 @@
     "image": true
    },
    {
-    "id": "mistralai/mistral-large-2407",
-    "name": "Mistral Large 2407",
-    "released": "2024-07-24",
-    "context": 131072,
-    "output": 104857
-   },
-   {
     "id": "meta-llama/llama-3.1-70b-instruct",
     "name": "Llama-3.1-70B-Instruct",
     "released": "2024-07-23",
@@ -3830,35 +3917,6 @@
     "image": true
    },
    {
-    "id": "openai/gpt-4o-2024-05-13",
-    "name": "GPT-4o (2024-05-13)",
-    "released": "2024-05-13",
-    "context": 128000,
-    "output": 4096,
-    "image": true
-   },
-   {
-    "id": "mistralai/mixtral-8x22b-instruct",
-    "name": "Mixtral 8x22B Instruct",
-    "released": "2024-04-17",
-    "context": 65536,
-    "output": 52428
-   },
-   {
-    "id": "mistralai/mistral-large",
-    "name": "Mistral Large",
-    "released": "2024-02-26",
-    "context": 128000,
-    "output": 102400
-   },
-   {
-    "id": "openai/gpt-3.5-turbo-0613",
-    "name": "GPT-3.5 Turbo (older v0613)",
-    "released": "2024-01-25",
-    "context": 4095,
-    "output": 3685
-   },
-   {
     "id": "qwen/qwen-plus",
     "name": "Qwen Plus",
     "released": "2024-01-25",
@@ -3872,20 +3930,6 @@
     "context": 2000000,
     "output": 2000000,
     "image": true
-   },
-   {
-    "id": "openai/gpt-4",
-    "name": "GPT-4",
-    "released": "2023-11-06",
-    "context": 8191,
-    "output": 4096
-   },
-   {
-    "id": "openai/gpt-3.5-turbo-16k",
-    "name": "GPT-3.5 Turbo 16k",
-    "released": "2023-08-28",
-    "context": 16385,
-    "output": 4096
    }
   ],
   "xai": [
@@ -4002,12 +4046,14 @@
    "claude-3-5-haiku",
    "claude-opus-4-1",
    "claude-sonnet-4",
+   "claude-sonnet-4-5",
    "crouton-alpha-free",
    "deepseek-v4-flash",
    "deepseek-v4-flash-free",
    "deepseek-v4-flash-vision-exp",
    "exo-free",
    "fledge-alpha-free",
+   "flint-40b-free",
    "gemini-3-flash",
    "gemini-3-pro",
    "gemini-3.1-pro",
@@ -4057,8 +4103,10 @@
    "qwen3.6-plus-free",
    "qwen4-max-free",
    "ring-2.6-1t-free",
+   "seaglass-alpha-free",
    "space-bunny-free",
    "step-5-preview-free",
+   "tinsel-alpha-free",
    "trinity-large-preview-free",
    "x-preview-f-free"
   ],
@@ -4069,6 +4117,8 @@
    "gemini-4-argon-contributor",
    "glm-5.2",
    "hungerg-free",
+   "hy3",
+   "hy4-preview",
    "longcat-2.0",
    "longcat-2.5-free",
    "longcat-2.5-preview-free",
@@ -4081,22 +4131,20 @@
    "step-5-preview-free"
   ],
   "openrouter": [
-   "amazon/nova-premier-v1",
-   "google/gemini-2.5-flash-lite",
+   "inclusionai/ling-3.0-flash-vl",
+   "inclusionai/lingsante-3.1-air-vl",
    "microsoft/phi-4",
+   "mistralai/codestral-2508",
    "mistralai/mistral-medium-3-5",
+   "openai/gpt-4o-2024-05-13",
    "openai/gpt-5",
-   "openai/gpt-5-image",
    "openai/gpt-5-mini",
    "openai/gpt-5-nano",
-   "openai/gpt-5-pro",
-   "openai/o3",
-   "openai/o3-pro",
    "qwen/qwen3.5-9b",
    "sao10k/l3-lunaris-8b",
    "z-ai/glm-4.5",
    "z-ai/glm-4.5v"
   ]
  },
- "as_of": "2026-12-05T00:00:00Z"
+ "as_of": "2026-12-12T00:00:00Z"
 }
