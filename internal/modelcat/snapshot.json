@@ -2322,7 +2322,7 @@
     "name": "DeepSeek V4.1 Flash",
     "released": "2026-09-10",
     "context": 1048576,
-    "output": 384000,
+    "output": 393216,
     "image": true
    },
    {
@@ -4027,18 +4027,12 @@
    "gpt-4o-2024-08-06",
    "gpt-4o-2024-11-20",
    "gpt-4o-mini",
-   "gpt-5",
-   "gpt-5-mini",
-   "gpt-5-nano",
-   "gpt-5-pro",
    "gpt-5.1",
    "gpt-5.3-codex",
    "gpt-5.4-nano",
    "gpt-daybreak-blue-latest",
    "gpt-daybreak-red-latest",
-   "gpt-image-2",
-   "o3",
-   "o3-pro"
+   "gpt-image-2"
   ],
   "opencode": [
    "beam-free",
