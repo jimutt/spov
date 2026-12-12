@@ -308,12 +308,12 @@ func TestSkillsPluginDiscoveryPrecedenceAndDisambiguation(t *testing.T) {
 	ws := t.TempDir()
 	// repo-a:
 	// - .claude/skills/deploy/SKILL.md (overridden by .opencode/skills/deploy/SKILL.md in repo-a)
-	// - .agents/skills/dld-lookup/SKILL.md (unique across repos -> bare id)
+	// - .agents/skills/dld-lookup/SKILL.md (unique across repos, still repo-a:dld-lookup)
 	// - .opencode/skill/flat.md (flat markdown file at root)
 	// - .opencode/skills/deep/a/b/c/d/e/nested/SKILL.md (depth 6, kept)
 	// - .opencode/skills/deep/a/b/c/d/e/f/too-deep/SKILL.md (depth 7, skipped)
-	// - .opencode/skills/report/SKILL.md (collides with builtin -> repo-a:report)
-	// - .opencode/skills/review/SKILL.md (collides with editor.list() -> repo-a:review)
+	// - .opencode/skills/report/SKILL.md (a built-in's id -> repo-a:report)
+	// - .opencode/skills/review/SKILL.md (an editor.list() id -> repo-a:review)
 	// - .opencode/skills/.hidden/SKILL.md & node_modules/pkg/SKILL.md (skipped)
 	writeTestFile(t, filepath.Join(ws, "repo-a/.claude/skills/deploy/SKILL.md"), "---\nname: Old Deploy\ndescription: Old\n---\nOLD")
 	writeTestFile(t, filepath.Join(ws, "repo-a/.opencode/skills/deploy/SKILL.md"), "---\nname: Deploy A\ndescription: Deploy A\n---\nDEPLOY-A")
@@ -349,13 +349,13 @@ func TestSkillsPluginDiscoveryPrecedenceAndDisambiguation(t *testing.T) {
 		byID[s.ID] = s
 	}
 
-	wantPresent := []string{"repo-a:deploy", "repo-b:deploy", "dld-lookup", "flat", "nested", "repo-a:report", "repo-a:review", "lint", "hidden-auto"}
+	wantPresent := []string{"repo-a:deploy", "repo-b:deploy", "repo-a:dld-lookup", "repo-a:flat", "repo-a:nested", "repo-a:report", "repo-a:review", "repo-b:lint", "repo-b:hidden-auto"}
 	for _, id := range wantPresent {
 		if _, ok := byID[id]; !ok {
 			t.Errorf("missing skill %q; got %v", id, keysOf(byID))
 		}
 	}
-	for _, id := range []string{"deploy", "too-deep", ".hidden", "pkg", "ignored", "sym", "huge", "report", "review"} {
+	for _, id := range []string{"deploy", "dld-lookup", "flat", "nested", "lint", "hidden-auto", "repo-a:too-deep", "repo-a:.hidden", "repo-a:pkg", "repo-a:ignored", "repo-a:sym", "repo-b:huge", "report", "review"} {
 		if _, ok := byID[id]; ok {
 			t.Errorf("unexpected skill %q in %v", id, keysOf(byID))
 		}
@@ -367,14 +367,14 @@ func TestSkillsPluginDiscoveryPrecedenceAndDisambiguation(t *testing.T) {
 	if byID["repo-b:deploy"].Name != "repo-b:Deploy B" || byID["repo-b:deploy"].Description != "Deploy service B" {
 		t.Errorf("repo-b:deploy = %+v", byID["repo-b:deploy"])
 	}
-	if byID["dld-lookup"].Name != "DLD Lookup" {
-		t.Errorf("dld-lookup name = %q, want DLD Lookup", byID["dld-lookup"].Name)
+	if byID["repo-a:dld-lookup"].Name != "repo-a:DLD Lookup" {
+		t.Errorf("repo-a:dld-lookup name = %q, want repo-a:DLD Lookup", byID["repo-a:dld-lookup"].Name)
 	}
-	if byID["lint"].Autoinvoke == nil || !*byID["lint"].Autoinvoke {
-		t.Errorf("lint autoinvoke = %v, want true (metadata.opencode/autoinvoke overrides disable-model-invocation)", byID["lint"].Autoinvoke)
+	if byID["repo-b:lint"].Autoinvoke == nil || !*byID["repo-b:lint"].Autoinvoke {
+		t.Errorf("repo-b:lint autoinvoke = %v, want true (metadata.opencode/autoinvoke overrides disable-model-invocation)", byID["repo-b:lint"].Autoinvoke)
 	}
-	if byID["hidden-auto"].Autoinvoke == nil || *byID["hidden-auto"].Autoinvoke {
-		t.Errorf("hidden-auto autoinvoke = %v, want false", byID["hidden-auto"].Autoinvoke)
+	if byID["repo-b:hidden-auto"].Autoinvoke == nil || *byID["repo-b:hidden-auto"].Autoinvoke {
+		t.Errorf("repo-b:hidden-auto autoinvoke = %v, want false", byID["repo-b:hidden-auto"].Autoinvoke)
 	}
 }
 
@@ -384,7 +384,7 @@ func TestSkillsPluginSkipsLocationRepoAndReloadsOnEdit(t *testing.T) {
 	writeTestFile(t, filepath.Join(ws, "repo-b/.opencode/skills/shared/SKILL.md"), "B")
 
 	// When location is inside repo-a, repo-a is skipped and repo-b's "shared"
-	// only collides if editor.list() already carries "shared".
+	// is registered under its directory like every sibling skill.
 	got := driveSkillsPlugin(t, ws, filepath.Join(ws, "repo-a/sub"), []string{"repo-a", "repo-b"}, []string{"opencode", "shared"}, "")
 	if len(got) != 1 || got[0].ID != "repo-b:shared" {
 		t.Fatalf("got %+v, want single repo-b:shared", got)
@@ -408,22 +408,20 @@ await new Promise((r) => setTimeout(r, 450));
 	}
 }
 
-// OpenCode 2.4.4 runs the transform before it has added the location's
-// own skills, so editor.list() holds only its built-ins there. A sibling's
-// skill that shares an id with one of the location's, or with a global
-// one, must still be prefixed, or OpenCode's copy replaces it under the
-// bare id. The entrypoint leaves the landed repository out of the config.
+// Every skill of another repository is registered under its directory,
+// whether or not its id clashes, so a bare id is always one OpenCode found
+// itself: the landed repository's, a global one or a built-in. OpenCode
+// 2.4.4 runs the transform before it adds the landed repository's skills,
+// which the plugin therefore never sees in editor.list(). The entrypoint
+// leaves the landed repository out of the config.
 //
 // @decision(DL-263)
-func TestSkillsPluginPrefixesWhatOpenCodeFindsItself(t *testing.T) {
+func TestSkillsPluginPrefixesEverySiblingSkill(t *testing.T) {
 	ws := t.TempDir()
 	home := t.TempDir()
 	writeTestFile(t, filepath.Join(ws, "landed/.claude/skills/shared/SKILL.md"), "LANDED")
-	writeTestFile(t, filepath.Join(ws, "landed/.claude/skills/landed-only/SKILL.md"), "LANDED-ONLY")
-	writeTestFile(t, filepath.Join(ws, ".agents/skills/above/SKILL.md"), "ABOVE")
 	writeTestFile(t, filepath.Join(home, ".claude/skills/global/SKILL.md"), "GLOBAL")
 	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/shared/SKILL.md"), "SIBLING")
-	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/above/SKILL.md"), "SIBLING-ABOVE")
 	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/global/SKILL.md"), "SIBLING-GLOBAL")
 	writeTestFile(t, filepath.Join(ws, "sibling/.agents/skills/sibling-only/SKILL.md"), "SIBLING-ONLY")
 
@@ -432,18 +430,16 @@ func TestSkillsPluginPrefixesWhatOpenCodeFindsItself(t *testing.T) {
 	for _, s := range got {
 		byID[s.ID] = s
 	}
-	for _, id := range []string{"sibling:shared", "sibling:above", "sibling:global", "sibling-only"} {
+	for _, id := range []string{"sibling:shared", "sibling:global", "sibling:sibling-only"} {
 		if _, ok := byID[id]; !ok {
 			t.Errorf("missing %q; got %v", id, keysOf(byID))
 		}
 	}
-	for _, id := range []string{"shared", "above", "global", "landed-only", "sibling:sibling-only"} {
-		if _, ok := byID[id]; ok {
-			t.Errorf("the plugin registered %q, which is OpenCode's own or needs no prefix; got %v", id, keysOf(byID))
-		}
+	if len(byID) != 3 {
+		t.Errorf("the plugin registered %v, want only the sibling's three, prefixed", keysOf(byID))
 	}
-	if byID["sibling:shared"].Content != "SIBLING" {
-		t.Errorf("sibling:shared = %+v", byID["sibling:shared"])
+	if s := byID["sibling:shared"]; s.Content != "SIBLING" || s.Name != "sibling:shared" {
+		t.Errorf("sibling:shared = %+v", s)
 	}
 }
 

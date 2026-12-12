@@ -1,7 +1,7 @@
 // spov-skills — discovers skills across sibling cloned repositories
 // when OpenCode runs at /workspace (or with multiple repositories), and
-// prefixes colliding skill IDs with `<repo-dir>:` so no repository's
-// skill silently shadows another's.
+// registers each as `<repo-dir>:<id>`, so no repository's skill shadows
+// another's and a bare id is always one OpenCode found itself.
 //
 // Written into $HOME/.config/opencode/plugins/ by the entrypoint. It
 // imports only node built-ins, matching DL-039.
@@ -19,8 +19,6 @@ const SKILL_SOURCES = [
   ".opencode/skill",
   ".opencode/skills",
 ]
-
-const BUILTIN_IDS = new Set(["opencode", "report", "browser"])
 
 const MAX_DEPTH = 6
 const MAX_FILE_BYTES = 64 * 1024
@@ -235,53 +233,16 @@ function scanSource(sourceDir, outMap) {
   walk(sourceDir, 0)
 }
 
-// The global folders a skill may come from besides a location's own.
-const GLOBAL_SOURCES = [
-  ".config/opencode/skills",
-  ".config/opencode/skill",
-  ".claude/skills",
-  ".agents/skills",
-  ".opencode/skills",
-  ".opencode/skill",
-]
-
-// nativeIds names the skills OpenCode finds on its own: those under the
-// location and each folder above it, and the global ones. The transform
-// can run before OpenCode has added them, so editor.list() alone may
-// miss them, and a sibling's skill registered under a bare id that one
-// of them also uses would be replaced by it.
-function nativeIds(loc) {
-  const found = new Map()
-  if (loc && path.isAbsolute(loc)) {
-    let dir = path.resolve(loc)
-    for (;;) {
-      for (const rel of SKILL_SOURCES) scanSource(path.join(dir, rel), found)
-      const parent = path.dirname(dir)
-      if (parent === dir) break
-      dir = parent
-    }
-  }
-  const home = process.env.HOME
-  if (home && path.isAbsolute(home)) {
-    for (const rel of GLOBAL_SOURCES) scanSource(path.join(home, rel), found)
-  }
-  return new Set(found.keys())
-}
-
 function collectAll(repos) {
   const perRepo = []
-  const rawCounts = new Map()
   for (const repo of repos) {
     const skills = new Map()
     for (const rel of SKILL_SOURCES) {
       scanSource(path.join(repo.path, rel), skills)
     }
-    for (const rawId of skills.keys()) {
-      rawCounts.set(rawId, (rawCounts.get(rawId) ?? 0) + 1)
-    }
     perRepo.push({ dir: repo.dir, skills })
   }
-  return { perRepo, rawCounts }
+  return perRepo
 }
 
 export default {
@@ -294,21 +255,21 @@ export default {
     try {
       await ctx.skill.transform((editor) => {
         const existing = editor.list()
-        const taken = new Set(BUILTIN_IDS)
+        const taken = new Set()
         for (const s of existing) {
           if (s?.id) taken.add(s.id)
         }
-        for (const id of nativeIds(loc)) taken.add(id)
-        const { perRepo, rawCounts } = collectAll(repos)
+        const perRepo = collectAll(repos)
         let addedCount = 0
         let addedBytes = 0
 
         for (const repo of perRepo) {
           for (const [rawId, sk] of repo.skills) {
             if (addedCount >= MAX_ADDED_SKILLS) return
-            const clash = taken.has(rawId) || (rawCounts.get(rawId) ?? 0) > 1
-            const id = clash ? `${repo.dir}:${rawId}` : rawId
-            const name = clash ? `${repo.dir}:${sk.name}` : sk.name
+            // Every skill of another repository carries its directory, so
+            // a bare id is always one OpenCode found itself.
+            const id = `${repo.dir}:${rawId}`
+            const name = `${repo.dir}:${sk.name}`
             if (taken.has(id)) continue
 
             const bytes = Buffer.byteLength(sk.content, "utf8") + Buffer.byteLength(sk.description, "utf8")

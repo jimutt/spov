@@ -49,7 +49,7 @@ A server backed by Postgres serves the web dashboard with GitHub OAuth sign-in:
   - Live transcript (the browser talks only to `spov serve`, never directly to a sandbox — leaving a tab open does not keep a sandbox alive)
   - Job state, time budget, gate-by-gate verdict, deliverables (PRs or report previews), and sandbox credentials/env vars
   - Composer for steering messages, switching models and reasoning modes, and answering permission prompts
-  - **Skills:** Type `/` at the start of a message to pick and attach a sandbox skill
+  - **Skills:** Type `/` at the start of a message to pick and attach a sandbox skill. In a session with several repositories, each repository's skills are listed under its name (`<repo>:<skill>`, shown as a label beside the skill), except those of the repository the session works in, which keep their own names
   - **Images:** Click **+**, paste, or drag-and-drop up to 4 images (`PNG`, `JPEG`, `GIF`, or `WebP`; 10 MiB each, 20 MiB total), with a note if the selected model may not accept images. spov does not store image bytes: thumbnails remain visible until reload, and afterward the message displays filename chips
   - **Controls:** **Interrupt** (stop current turn), **Resume** (hand a paused job back or reopen a stopped session), and confirmed **Cancel job** / **End session** (End session tells you what a resume would restore). Idle-stopped sessions show why they stopped in the transcript
 - **Usage:** Month-to-date session count, sandbox hours, and estimated sandbox cost (model token cost is marked as untracked).

@@ -37,9 +37,10 @@ function tokenEnd(text: string): number {
 }
 
 /**
- * matches are the skills whose id or name starts with the query, then
- * those whose id or name contains it, case-insensitively, at most
- * MaxShown.
+ * matches are the skills whose id, name or shown name starts with the
+ * query, then those whose id or name contains it, case-insensitively, at
+ * most MaxShown. The shown name is the one without its repository, so
+ * `/lookup` ranks `spov:lookup` with the bare ones.
  */
 export function matches(skills: readonly Skill[], query: string): Skill[] {
   const q = query.toLowerCase();
@@ -48,10 +49,44 @@ export function matches(skills: readonly Skill[], query: string): Skill[] {
   for (const s of skills) {
     const id = s.id.toLowerCase();
     const name = s.name.toLowerCase();
-    if (id.startsWith(q) || name.startsWith(q)) starts.push(s);
+    const shown = shownName(s).toLowerCase();
+    if (id.startsWith(q) || name.startsWith(q) || shown.startsWith(q)) starts.push(s);
     else if (id.includes(q) || name.includes(q)) contains.push(s);
   }
   return [...starts, ...contains].slice(0, MaxShown);
+}
+
+/**
+ * labelled says whether the list names each skill's repository: only
+ * when its skills come from two repositories or more, so a session with
+ * one draws its rows as before.
+ *
+ * @decision(DL-264)
+ */
+export function labelled(skills: readonly Skill[]): boolean {
+  const repos = new Set<string>();
+  for (const s of skills) if (s.repo) repos.add(s.repo);
+  return repos.size > 1;
+}
+
+/** shownName is a skill's name without a `<repo>:` its repository gave it. */
+function shownName(skill: Skill): string {
+  const prefix = skill.repo ? `${skill.repo}:` : "";
+  return prefix && skill.name.startsWith(prefix) && skill.name.length > prefix.length ? skill.name.slice(prefix.length) : skill.name;
+}
+
+/**
+ * row is what the list draws for a skill: its name without the
+ * repository's prefix, the `/id` only when the name and the repository
+ * do not already say it, and the repository when the list is labelled.
+ *
+ * @decision(DL-264)
+ */
+export function row(skill: Skill, labels: boolean): { name: string; id: string | null; repo: string | null } {
+  const repo = labels && skill.repo ? skill.repo : null;
+  const name = repo ? shownName(skill) : skill.name;
+  const said = repo ? [name, `${repo}:${name}`] : [name];
+  return { name, id: said.includes(skill.id) ? null : skill.id, repo };
 }
 
 /** A picked skill and the token it wrote, which must stay as written. */

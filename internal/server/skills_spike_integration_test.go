@@ -308,13 +308,15 @@ func runSSK1MultiRepo(t *testing.T, bin string) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	for _, want := range []string{"alpha", "repo-a:deploy", "repo-b:deploy"} {
+	for _, want := range []string{"repo-a:alpha", "repo-a:deploy", "repo-b:deploy"} {
 		if _, ok := found[want]; !ok {
 			t.Errorf("multi-repo list missing %q; got %v", want, found)
 		}
 	}
-	if _, ok := found["deploy"]; ok {
-		t.Errorf("colliding skill should not be registered bare as %q", "deploy")
+	for _, bare := range []string{"deploy", "alpha"} {
+		if _, ok := found[bare]; ok {
+			t.Errorf("a repository's skill should not be registered bare as %q", bare)
+		}
 	}
 
 	code, out := run.do(http.MethodPost, "/prompt", map[string]any{
@@ -386,9 +388,10 @@ func (c *capturedFrames) named(session, name string) []json.RawMessage {
 
 // runSSK1Landed is runSSK1MultiRepo for a session that works inside one
 // of two repositories. The pinned build runs the plugin's transform
-// before it has added the landed repository's own skills, so the sibling's
-// skill of the same id must be prefixed without seeing them in
-// editor.list(); otherwise OpenCode's copy replaces it under the bare id.
+// before it has added the landed repository's own skills, so a sibling's
+// skill registered under a bare id the landed repository also uses would
+// be replaced by OpenCode's copy; every sibling skill is prefixed instead,
+// and the bare ids are the landed repository's.
 //
 // @decision(DL-263)
 func runSSK1Landed(t *testing.T, bin string) {
@@ -470,7 +473,10 @@ func runSSK1Landed(t *testing.T, bin string) {
 	if s, ok := found["repo-b:deploy"]; !ok || !strings.HasPrefix(s.Path, filepath.Join(work, "repo-b")+"/") {
 		t.Errorf("the sibling's deploy should be listed as repo-b:deploy; got %v", found)
 	}
-	if _, ok := found["beta"]; !ok {
-		t.Errorf("the sibling's unique beta should keep its bare id; got %v", found)
+	if _, ok := found["repo-b:beta"]; !ok {
+		t.Errorf("the sibling's unique beta should be listed as repo-b:beta; got %v", found)
+	}
+	if _, ok := found["beta"]; ok {
+		t.Errorf("the sibling's beta should not be registered bare; got %v", found)
 	}
 }
