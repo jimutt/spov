@@ -116,6 +116,11 @@ type LogEvent struct {
 	//
 	// @decision(DL-180)
 	Injected *Injected `json:"injected,omitempty"`
+	// Compaction is set on the two frames that end a compaction; a
+	// completed one's summary is Text.
+	//
+	// @decision(DL-262)
+	Compaction *CompactionInfo `json:"compaction,omitempty"`
 	// Ask is a permission request or question form, or its answer, on
 	// the five ask frames only.
 	//
@@ -341,6 +346,11 @@ func (s *Server) logEvent(ctx context.Context, names *conversationNames, ev stor
 	role := storedRole(ev)
 	delivery, after := storedInbox(ev, role)
 	injected, text := storedInjected(ev, role)
+	// @decision(DL-262)
+	compaction, compacted, ok := storedCompaction(ev)
+	if ok {
+		text = compacted
+	}
 	return LogEvent{
 		Name:     ev.Name,
 		Session:  names.name(ctx, ev.ConversationID),
@@ -359,6 +369,7 @@ func (s *Server) logEvent(ctx context.Context, names *conversationNames, ev stor
 		// @decision(DL-206)
 		Attachments: storedAttachments(ev),
 		Injected:    injected,
+		Compaction:  compaction,
 		Ask:         storedAsk(ev),
 		Model:       storedModel(ev),
 		At:          ev.At,

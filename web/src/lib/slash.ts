@@ -13,8 +13,60 @@ export type Skill = components["schemas"]["SkillView"];
 /** A skill a message attaches, as the API takes it. */
 export type SteerSkill = components["schemas"]["SteerSkill"];
 
-/** How many skills the list shows at most. */
+/** How many rows the list shows at most. */
 export const MaxShown = 8;
+
+/**
+ * A command the composer itself runs, offered in the list beside the
+ * sandbox's skills.
+ *
+ * @decision(DL-261)
+ */
+export interface Command {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** The composer's own commands. @decision(DL-261) */
+export const Commands: readonly Command[] = [
+  { id: "compact", name: "compact", description: "Summarize older conversation to free context" },
+];
+
+/**
+ * A row of the list: one of the composer's commands or one of the
+ * sandbox's skills, keyed apart so a skill named like a command is still
+ * its own row.
+ *
+ * @decision(DL-261)
+ */
+export type Option = { kind: "command"; key: string; command: Command } | { kind: "skill"; key: string; skill: Skill };
+
+/**
+ * options are the rows a query offers: the commands it starts first, so
+ * one is never pushed out of the list, then the skills it matches, then
+ * the commands it only appears in, at most MaxShown in all.
+ *
+ * @decision(DL-261)
+ */
+export function options(skills: readonly Skill[], query: string): Option[] {
+  const q = query.toLowerCase();
+  const command = (c: Command): Option => ({ kind: "command", key: `command:${c.id}`, command: c });
+  const out: Option[] = Commands.filter((c) => c.id.startsWith(q)).map(command);
+  for (const s of matches(skills, query)) out.push({ kind: "skill", key: `skill:${s.id}`, skill: s });
+  out.push(...Commands.filter((c) => !c.id.startsWith(q) && c.name.includes(q)).map(command));
+  return out.slice(0, MaxShown);
+}
+
+/**
+ * pickCommand writes `/<id>` as the whole message, with nothing after
+ * it, since a command takes no words.
+ *
+ * @decision(DL-261)
+ */
+export function pickCommand(command: Command): string {
+  return `/${command.id}`;
+}
 
 /**
  * slashQuery is what follows the `/` when the message's first token
@@ -127,7 +179,7 @@ export function attached(text: string, picked: Picked | null): { attach: SteerSk
  * The words the list draws while it has nothing to pick: loading, a
  * failed read, an empty list before the first message, or no match.
  */
-export function listNote(state: "loading" | "failed" | "ready", skills: readonly Skill[], query: string): string {
+export function listNote(state: "loading" | "failed" | "ready", skills: readonly Skill[], query: string, offered = 0): string {
   switch (state) {
     case "loading":
       return "Loading skills…";
@@ -135,6 +187,7 @@ export function listNote(state: "loading" | "failed" | "ready", skills: readonly
       return "Skills could not be read";
   }
   if (skills.length === 0) return "Skills are listed once the conversation has started";
-  if (matches(skills, query).length === 0) return `No skill named ${query}`;
+  // A command the query matches is enough to say nothing. @decision(DL-261)
+  if (matches(skills, query).length === 0 && offered === 0) return `No skill named ${query}`;
   return "";
 }

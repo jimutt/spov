@@ -61,6 +61,8 @@
     trimBlankLines,
     withLoggedChildren,
     recordingStopped,
+    compactionLabel,
+    compactionFailure,
   } from '../lib/timeline';
   import type { Conversation } from '../lib/timeline';
   import { Tail, atBottom } from '../lib/tail';
@@ -97,6 +99,7 @@
     turnInFlight,
     turnsEnded,
     unseen,
+    compacting,
   } from '../lib/steer';
   import {
     CancelQuestion,
@@ -429,6 +432,8 @@
   // @decision(DL-111)
   const inFlight = $derived(turnInFlight(activity, children));
   const turnsSeenEnded = $derived(turnsEnded(activity, children));
+  // @decision(DL-262)
+  const compactingNow = $derived(compacting(activity, children));
   // Subagents still working, from the cards already drawn, said while
   // the agent's own turn is over.
   //
@@ -1465,6 +1470,32 @@
                 {sentence(seamText(block.entry))}.
               </p>
             </div>
+          {:else if block.kind === 'compaction'}
+            {#if block.entry.compaction.status === 'completed'}
+              <!-- Where the context was compacted: a quiet rule with a
+                   label, its summary as plain text behind a disclosure
+                   in the flow. @decision(DL-262) -->
+              <details class="group/compaction {row} my-6" data-testid="compaction">
+                <summary
+                  class="flex cursor-pointer list-none items-center gap-3 text-xs text-faint tabular-nums focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
+                >
+                  <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
+                  <span
+                    >{compactionLabel(block.entry.compaction)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}</span
+                  >
+                  <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
+                </summary>
+                {#if block.entry.text.trim()}
+                  <p class="m-0 mt-3 rounded-ctl bg-sunk px-3 py-2 text-sm whitespace-pre-wrap text-soft" data-testid="compaction-summary">{block.entry.text.trim()}</p>
+                {/if}
+              </details>
+            {:else}
+              <!-- A compaction that failed says so, as OpenCode's own line
+                   rather than spov's. @decision(DL-262) -->
+              <div class="{row} mb-5" data-testid="compaction-failed">
+                <p class="m-0 min-w-0 text-md text-gold-t">{compactionFailure(block.entry.compaction)}</p>
+              </div>
+            {/if}
           {:else if block.kind === 'seam'}
             <!-- Where the recorder was not listening. Drawn across the
                  column rather than folded into a run, so an incomplete
@@ -1617,6 +1648,7 @@
           onRestoredConsumed={() => (restored = null)}
           inFlight={interactiveComposer ? inFlight : false}
           working={interactiveComposer ? working : 0}
+          compacting={interactiveComposer ? compactingNow : false}
           turnsEnded={interactiveComposer ? turnsSeenEnded : 0}
           asking={interactiveComposer ? asking : false}
           model={interactiveComposer ? model : undefined}

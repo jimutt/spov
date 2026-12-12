@@ -12,7 +12,8 @@
   // @decision(DL-207) @decision(DL-208)
   import { tick, untrack } from 'svelte';
   import { api, unwrap } from '../lib/api/client';
-  import { type Picked, type Skill, attached, labelled, listNote, matches, pick, row, slashQuery } from '../lib/slash';
+  import { type Command, type Option, type Picked, attached, labelled, listNote, options, pick, pickCommand, row, slashQuery } from '../lib/slash';
+  import type { Skill } from '../lib/slash';
   import {
     type DraftImage,
     type Offered,
@@ -37,6 +38,8 @@
     canStop,
     composerStatus,
     controlsNote,
+    commandIn,
+    compactSession,
     draftProblem,
     newMessageID,
     offersAfter,
@@ -89,6 +92,13 @@
      * @decision(DL-144)
      */
     working?: number;
+    /**
+     * Whether a compaction of the conversation is running, which the
+     * status line says.
+     *
+     * @decision(DL-262)
+     */
+    compacting?: boolean;
     /**
      * How many turns the page has seen end (`turnsEnded`), which tells
      * the interrupt's outcome when it no longer describes the last turn.
@@ -174,6 +184,7 @@
     jobId,
     inFlight,
     working = 0,
+    compacting = false,
     turnsEnded = 0,
     asking = false,
     model,
@@ -208,6 +219,10 @@
   let listFor = '';
   let active = $state(0);
   let dismissed = $state(false);
+  // A list closed by picking a command (or by giving one back), which a
+  // change of the token opens again; one the reader closed with Escape
+  // stays closed. @decision(DL-261)
+  let closedByCommand = false;
   let wasOpen = false;
   const skillsOn = $derived(!compact && sandbox !== '');
   const query = $derived(skillsOn ? slashQuery(text, caret) : null);
@@ -215,10 +230,12 @@
   // Each row names its repository only when the list's skills come
   // from two or more. @decision(DL-264)
   const skillLabels = $derived(labelled(skillList));
-  const offered = $derived(query !== null && listState === 'ready' ? matches(skillList, query) : []);
+  // The composer's own commands are offered whatever the skill list's
+  // state. @decision(DL-261)
+  const offered = $derived<Option[]>(query !== null ? options(listState === 'ready' ? skillList : [], query) : []);
   // The highlighted option, never past the end of a narrowed list.
   const current = $derived(Math.min(active, Math.max(offered.length - 1, 0)));
-  const said = $derived(query === null || listState === 'idle' ? '' : listNote(listState, skillList, query));
+  const said = $derived(query === null || listState === 'idle' ? '' : listNote(listState, skillList, query, offered.length));
 
   async function readSkills() {
     const forSandbox = sandbox;
@@ -247,8 +264,16 @@
     const area = event.currentTarget as HTMLTextAreaElement;
     caret = area.selectionStart ?? 0;
     const q = skillsOn ? slashQuery(area.value, caret) : null;
-    // A narrowed list starts at its first option again.
-    if (q !== lastQuery) active = 0;
+    // A narrowed list starts at its first option again, and a list
+    // closed by picking a command opens again once the token changes.
+    // @decision(DL-261)
+    if (q !== lastQuery) {
+      active = 0;
+      if (q !== null && closedByCommand) {
+        dismissed = false;
+        closedByCommand = false;
+      }
+    }
     lastQuery = q;
     const opening = q !== null && !wasOpen;
     wasOpen = q !== null;
@@ -259,7 +284,26 @@
     if (stale && listState !== 'loading') void readSkills();
   }
 
-  async function choose(skill: Skill) {
+  // A row's pick: a command fills the box with itself and closes the
+  // list, so Enter then sends it; a skill writes its token. @decision(DL-261)
+  async function choose(option: Option) {
+    if (option.kind === 'command') return chooseCommand(option.command);
+    return chooseSkill(option.skill);
+  }
+
+  async function chooseCommand(command: Command) {
+    text = pickCommand(command);
+    picked = null;
+    caret = text.length;
+    lastQuery = command.id;
+    dismissed = true;
+    closedByCommand = true;
+    await tick();
+    // @decision(DL-155)
+    if (box && document.activeElement === box) box.setSelectionRange(caret, caret);
+  }
+
+  async function chooseSkill(skill: Skill) {
     const r = pick(text, skill);
     text = r.text;
     picked = r.picked;
@@ -280,6 +324,7 @@
   function rewritten() {
     wasOpen = false;
     dismissed = false;
+    closedByCommand = false;
     lastQuery = null;
   }
 
@@ -297,6 +342,8 @@
   let after = $state<After>('continue');
   let sending = $state(false);
   let failure = $state<unknown>(undefined);
+  // What the failure was of, for its line. @decision(DL-261)
+  let failedAct = $state<'message' | 'compact'>('message');
   let box = $state<HTMLTextAreaElement | null>(null);
   // The id to send again, set when the last send failed in a way that
   // does not say whether the sandbox took the message.
@@ -326,7 +373,12 @@
   // Only a box that may attach holds them: a session that stopped
   // running neither draws nor sends what was attached before.
   const drafted = $derived(attachable ? images : []);
-  const problem = $derived(draftProblem(text, drafted.length));
+  // @decision(DL-261)
+  const problem = $derived(draftProblem(text, drafted.length, skillsOn));
+  const commandProblem = $derived(skillsOn && commandIn(text) !== null ? problem : '');
+  // Without a running sandbox /compact is neither offered nor queued as
+  // a message. @decision(DL-261)
+  const waitingCommand = $derived(compact && commandIn(text) === 'compact' ? 'Compact once the session is running' : '');
   // A choice the page no longer offers is sent as the default.
   const following = $derived<After>(choosesAfter ? after : 'continue');
   // Stoppable AND in flight: Interrupt is drawn.
@@ -369,7 +421,7 @@
   // job on a blocked job is explained, behind an (i).
   //
   // @decision(DL-059) @decision(DL-221) @decision(DL-229)
-  const status = $derived(compact ? null : composerStatus(jobState, inFlight, asking, working));
+  const status = $derived(compact ? null : composerStatus(jobState, inFlight, asking, working, compacting));
   const explained = $derived(controlsNote(jobState, releasable));
   let controlsOpen = $state(false);
   // Whether the options a phone folds away are open.
@@ -679,7 +731,7 @@
     // by Enter, by requestSubmit or by an extension. A job state that
     // refuses a message is not checked here — the form is not rendered
     // at all in that case.
-    if (problem || sending || committed || queued) return;
+    if (problem || waitingCommand || sending || committed || queued) return;
     if (resume) return goResume();
     if (starting) {
       const words = text;
@@ -690,6 +742,8 @@
       onQueueStart?.(words, key);
       return;
     }
+    // @decision(DL-261)
+    if (skillsOn && commandIn(text) === 'compact') return goCompact();
     const words = text;
     // A retry with other images is another message. @decision(DL-207)
     const act = `${delivery}/${following}/${drafted.map((img) => img.key).join(',')}`;
@@ -697,6 +751,7 @@
     replayAct = act;
     sending = true;
     failure = undefined;
+    failedAct = 'message';
     // The skill goes with these words, and a pick made while they are
     // in flight belongs to the next message. @decision(DL-211)
     const sentPick = picked;
@@ -746,6 +801,38 @@
       // A refusal the server decided never reached the sandbox: nothing
       // will draw what was kept for it.
       if (replay === '') sent?.forget(key);
+    } finally {
+      sending = false;
+    }
+  }
+
+  // /compact asks the server to compact the conversation: no bubble is
+  // drawn, the box is cleared and keeps its focus, and a refusal gives
+  // the words back; an answer that could not be read keeps its id for
+  // the retry. @decision(DL-261) @decision(DL-059) @decision(DL-155)
+  async function goCompact() {
+    const words = text;
+    if (replayAct !== 'compact') replay = '';
+    replayAct = 'compact';
+    sending = true;
+    failure = undefined;
+    failedAct = 'compact';
+    picked = null;
+    const key = replay || newMessageID();
+    text = '';
+    rewritten();
+    try {
+      await compactSession((body) => api.POST('/api/v1/sessions/{ref}/compact', { params: { path: { ref } }, body }), key);
+      replay = '';
+    } catch (err) {
+      failure = err instanceof Failed ? err.cause : err;
+      replay = err instanceof Failed ? err.replay : '';
+      text = restoredDraft(words, text);
+      rewritten();
+      // The command given back is not offered again over itself.
+      dismissed = true;
+      closedByCommand = true;
+      lastQuery = slashQuery(text, text.length);
     } finally {
       sending = false;
     }
@@ -827,6 +914,7 @@
     if (listOpen && event.key === 'Escape') {
       event.preventDefault();
       dismissed = true;
+      closedByCommand = false;
       return;
     }
     if (!sendsOnEnter(event, touch)) return;
@@ -846,7 +934,7 @@
   aria-label="Talk to this session"
 >
   {#if failure}
-    <div class="mb-4"><Problem error={failure} what="that message" /></div>
+    <div class="mb-4"><Problem error={failure} what={failedAct === 'compact' ? 'compacting the session' : 'that message'} /></div>
   {/if}
 
   {#if stopFailure}
@@ -903,9 +991,8 @@
          @decision(DL-211) -->
     <div class="mb-2 max-h-[40vh] max-w-full overflow-y-auto rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm" data-testid="composer-skills">
       {#if offered.length > 0}
-        <ul id="composer-skills" role="listbox" aria-label="Skills" class="m-0 list-none p-0">
-          {#each offered as skill, i (skill.id)}
-            {@const shown = row(skill, skillLabels)}
+        <ul id="composer-skills" role="listbox" aria-label="Commands and skills" class="m-0 list-none p-0">
+          {#each offered as option, i (option.key)}
             <!-- Picked by a press; the keyboard is the box's, through
                  aria-activedescendant. -->
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -915,20 +1002,30 @@
               tabindex="-1"
               aria-selected={i === current}
               class="cursor-pointer px-3 py-1.5 text-md {i === current ? 'bg-sunk' : ''} hover:bg-sunk"
-              data-testid="composer-skill"
+              data-testid={option.kind === 'command' ? 'composer-command' : 'composer-skill'}
               onmousedown={keepBoxFocus}
-              onclick={() => void choose(skill)}
+              onclick={() => void choose(option)}
             >
-              <span class="flex items-baseline gap-1.5">
-                <span class="min-w-0 truncate font-medium text-ink">{shown.name}</span>
-                {#if shown.repo}<span class="shrink-0 text-xs text-faint" data-testid="composer-skill-repo">{shown.repo}</span>{/if}
-                {#if shown.id}<span class="min-w-0 truncate font-mono text-xs text-faint">/{shown.id}</span>{/if}
-              </span>
-              {#if skill.description}<span class="block truncate text-sm text-soft">{skill.description}</span>{/if}
+              {#if option.kind === 'command'}
+                <!-- One of the composer's own commands. @decision(DL-261) -->
+                <span class="font-mono font-medium text-ink">/{option.command.name}</span>
+                <span class="block truncate text-sm text-soft">{option.command.description}</span>
+              {:else}
+                {@const shown = row(option.skill, skillLabels)}
+                <span class="flex items-baseline gap-1.5">
+                  <span class="min-w-0 truncate font-medium text-ink">{shown.name}</span>
+                  {#if shown.repo}<span class="shrink-0 text-xs text-faint" data-testid="composer-skill-repo">{shown.repo}</span>{/if}
+                  {#if shown.id}<span class="min-w-0 truncate font-mono text-xs text-faint">/{shown.id}</span>{/if}
+                </span>
+                {#if option.skill.description}<span class="block truncate text-sm text-soft">{option.skill.description}</span>{/if}
+              {/if}
             </li>
           {/each}
         </ul>
-      {:else}
+      {/if}
+      <!-- The skill list's state stays said below the commands.
+           @decision(DL-261) -->
+      {#if said}
         <p class="m-0 px-3 py-1.5 text-sm text-soft" role="status" data-testid="composer-skills-note">{said}</p>
       {/if}
     </div>
@@ -1118,6 +1215,10 @@
          images; quiet lines, never a refusal. @decision(DL-207) @decision(DL-221) -->
     {#if attachNote}
       <p class="mt-1.5 mb-0 text-sm text-soft" role="status" data-testid="composer-attach-note">{attachNote}</p>
+    {/if}
+    <!-- Why /compact cannot be sent as written. @decision(DL-261) -->
+    {#if commandProblem || waitingCommand}
+      <p class="mt-1.5 mb-0 text-sm text-soft" role="status" data-testid="composer-command-problem">{commandProblem || waitingCommand}</p>
     {/if}
     {#if imageWarning}
       <p class="mt-1.5 mb-0 text-sm text-soft" data-testid="composer-image-warning">This model may not read images</p>

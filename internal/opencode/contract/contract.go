@@ -61,6 +61,8 @@ var Used = []Operation{
 	{"POST", "/api/session/{sessionID}/form/{formID}/reply"},
 	{"DELETE", "/api/session/{sessionID}/form/{formID}"},
 	{"POST", "/api/session/{sessionID}/model"},
+	// @decision(DL-260)
+	{"POST", "/api/session/{sessionID}/compact"},
 	// @decision(DL-159)
 	{"GET", "/api/model"},
 	// @decision(DL-209)

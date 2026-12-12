@@ -1,6 +1,6 @@
 import { ApiError, type Problem } from "./api/client";
 import type { components } from "./api/types";
-import { childIds, type Activity, type Conversation } from "./timeline";
+import { CompactionEnded, CompactionFailed, CompactionStarted, childIds, type Activity, type Conversation } from "./timeline";
 import { subagentsWord } from "./subagent";
 
 /**
@@ -142,9 +142,60 @@ export function dragDismisses(start: { y: number; inDock: boolean; focused: bool
   return Math.abs(y - start.y) >= DismissDistance;
 }
 
-export function draftProblem(text: string, images = 0): string {
+export function draftProblem(text: string, images = 0, commands = false): string {
+  // @decision(DL-261)
+  if (commands) {
+    const command = commandIn(text);
+    if (command === "args") return "/compact takes no arguments";
+    if (command === "compact" && images > 0) return "Remove images before compacting";
+  }
   // A message may be images alone. @decision(DL-204)
   return text.trim() || images > 0 ? "" : "a message needs some text";
+}
+
+/**
+ * commandIn says whether the box holds the `/compact` command: alone
+ * ("compact"), with words after it ("args"), or not at all (null). Only
+ * the message's first token is a command.
+ *
+ * @decision(DL-261)
+ */
+export function commandIn(text: string): "compact" | "args" | null {
+  const trimmed = text.trim();
+  const m = /^\/compact(?=\s|$)/.exec(trimmed);
+  if (!m) return null;
+  return trimmed.length === m[0].length ? "compact" : "args";
+}
+
+/** What the compaction route takes and answers. */
+export type CompactRequest = components["schemas"]["CompactRequest"];
+export type Compacted = components["schemas"]["Compaction"];
+export type PostCompact = (body: CompactRequest) => Promise<{
+  response: { ok: boolean; status: number };
+  data?: Compacted;
+  error?: unknown;
+}>;
+
+/**
+ * compactSession asks the session to compact its conversation, under the
+ * id `key`. It fails as `send` does: a refusal the server decided carries
+ * no replay, and anything that may have reached the sandbox keeps the id
+ * for a retry.
+ *
+ * @decision(DL-261) @decision(DL-059)
+ */
+export async function compactSession(post: PostCompact, key: string): Promise<string> {
+  let r: Awaited<ReturnType<PostCompact>>;
+  try {
+    r = await post({ id: key, delivery: "steer" });
+  } catch (err) {
+    throw new Failed(err instanceof Error ? err.message : String(err), key, err);
+  }
+  if (!r.response.ok) {
+    const err = new ApiError(r.response.status, r.error as Problem | undefined);
+    throw new Failed(err.message, r.response.status >= 500 ? key : "", err);
+  }
+  return r.data?.id?.trim() || key;
 }
 
 /**
@@ -523,6 +574,27 @@ export function turnInFlight(activity: Activity[], children: ReadonlySet<string>
 }
 
 /**
+ * compacting reports whether a compaction of a root conversation is
+ * running: its start is the last of the frames that start or end one, or
+ * end a turn, by store position.
+ *
+ * @decision(DL-262)
+ */
+export function compacting(activity: Activity[], children: ReadonlySet<string> = new Set()): boolean {
+  let at = -1;
+  let running = false;
+  for (const ev of activity) {
+    const starts = ev.name === CompactionStarted;
+    if (!starts && ev.name !== CompactionEnded && ev.name !== CompactionFailed && !TurnEnders.includes(ev.name)) continue;
+    if (isChildFrame(ev, children)) continue;
+    if (ev.pos < at) continue;
+    at = ev.pos;
+    running = starts;
+  }
+  return running;
+}
+
+/**
  * turnsEnded counts the turn-ending frames the page holds, one per store
  * position. It only grows as the log is read, so a rise says a turn
  * ended even when a later frame has already started another, which
@@ -703,16 +775,19 @@ export function queuedNote(delivery?: string): string {
  * the transcript waiting on the reader comes first. With the agent's own
  * turn over, `working` subagents still at it are said instead.
  *
- * @decision(DL-059) @decision(DL-020) @decision(DL-144)
+ * @decision(DL-059) @decision(DL-020) @decision(DL-144) @decision(DL-262)
  */
 export function composerStatus(
   state: string | undefined,
   inFlight: boolean,
   asking = false,
   working = 0,
+  compactingNow = false,
 ): { mark: "run" | "wait"; word: string } | null {
   if (asking) return { mark: "wait", word: "Waiting on your answer" };
   if (state === "blocked") return { mark: "wait", word: "Waiting on a question" };
+  // @decision(DL-262)
+  if (compactingNow) return { mark: "run", word: "Compacting context" };
   const subagents = !inFlight && working > 0 ? subagentsWord(working) : "";
   if (state === "steered") {
     if (inFlight) return { mark: "run", word: "Working on a step · paused for you" };

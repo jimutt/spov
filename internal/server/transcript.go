@@ -64,6 +64,11 @@ type MessageView struct {
 	//
 	// @decision(DL-180)
 	Injected *Injected `json:"injected,omitempty"`
+	// Compaction says the message is a compaction's end; a completed
+	// one's summary is Text.
+	//
+	// @decision(DL-262)
+	Compaction *CompactionInfo `json:"compaction,omitempty"`
 }
 
 type messagesOutput struct {
@@ -179,6 +184,8 @@ func messageViewOf(m store.Message) MessageView {
 	v.Attachments = messageAttachments(m)
 	// @decision(DL-180)
 	v.Injected, v.Text = messageInjected(m)
+	// @decision(DL-262)
+	v.Compaction, v.Text = messageCompaction(m, v.Text)
 	return v
 }
 
