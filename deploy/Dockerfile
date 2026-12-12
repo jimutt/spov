@@ -20,7 +20,7 @@ RUN bun install --frozen-lockfile
 COPY web/ ./
 RUN bun run build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 WORKDIR /src
 
 # Dependencies first, so a source-only change does not re-download them.

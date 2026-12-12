@@ -110,7 +110,36 @@ func contains(list []string, s string) bool {
 const aSkillList = `{"location":{"directory":"/workspace/spov"},"data":[` +
 	`{"id":"opencode","name":"OpenCode","description":"Questions about OpenCode itself.","path":"skill://opencode/SKILL.md","content":"SECRET-BODY-1"},` +
 	`{"id":"review","name":"review","description":"  Review a diff.  ","path":"/workspace/spov/.opencode/skill/review/SKILL.md","content":"SECRET-BODY-2"},` +
+	`{"id":"dld-sandbox:lookup","name":"dld-sandbox:lookup","path":"/workspace/dld-sandbox/.agents/skills/lookup/SKILL.md","content":"SECRET-BODY-3"},` +
 	`{"id":"bad\u0007id","name":"x","path":"/p","content":""}]}`
+
+// A skill's repository is the workspace directory its file lies in, and
+// nothing else the path says reaches the browser.
+//
+// @decision(DL-264)
+func TestASkillsRepoIsTheWorkspaceDirectoryItsFileIsIn(t *testing.T) {
+	for p, want := range map[string]string{
+		"/workspace/spov/.claude/skills/x/SKILL.md":        "spov",
+		"/workspace/spov/sub/.opencode/skill/x.md":         "spov",
+		"/workspace/./spov//.agents/skills/x/SKILL.md":     "spov",
+		"/workspace/../workspace/spov/.claude/skills/x.md": "spov",
+		"skill://opencode/SKILL.md":                        "",
+		"/root/.claude/skills/x/SKILL.md":                  "",
+		"/workspace/.claude/skills/x/SKILL.md":             "",
+		"/workspace/out/x/SKILL.md":                        "",
+		"/workspace/.scratch/x/SKILL.md":                   "",
+		"/workspace/x.md":                                  "",
+		"/workspace/../etc/x/SKILL.md":                     "",
+		"/workspacex/spov/SKILL.md":                        "",
+		"workspace/spov/SKILL.md":                          "",
+		"/workspace/bad\adir/SKILL.md":                     "",
+		"":                                                 "",
+	} {
+		if got := skillRepo(p); got != want {
+			t.Errorf("skillRepo(%q) = %q, want %q", p, got, want)
+		}
+	}
+}
 
 // The list is read from the sandbox at the session's landing when
 // asked, and answers names and descriptions only.
@@ -122,12 +151,16 @@ func TestTheSkillListIsReadLiveAndCutToNamesAndDescriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []SkillView{{ID: "opencode", Name: "OpenCode", Description: "Questions about OpenCode itself."}, {ID: "review", Name: "review", Description: "Review a diff."}}
-	if len(list.Skills) != len(want) || list.Skills[0] != want[0] || list.Skills[1] != want[1] {
+	want := []SkillView{
+		{ID: "opencode", Name: "OpenCode", Description: "Questions about OpenCode itself."},
+		{ID: "review", Name: "review", Description: "Review a diff.", Repo: "spov"},
+		{ID: "dld-sandbox:lookup", Name: "dld-sandbox:lookup", Repo: "dld-sandbox"},
+	}
+	if len(list.Skills) != len(want) || list.Skills[0] != want[0] || list.Skills[1] != want[1] || list.Skills[2] != want[2] {
 		t.Errorf("skills = %+v, want %+v", list.Skills, want)
 	}
 	raw, _ := json.Marshal(list)
-	if strings.Contains(string(raw), "SECRET-BODY") || strings.Contains(string(raw), "path") {
+	if strings.Contains(string(raw), "SECRET-BODY") || strings.Contains(string(raw), "path") || strings.Contains(string(raw), "/workspace") {
 		t.Errorf("the answer carries a SKILL.md body or a path: %s", raw)
 	}
 	if len(f.lists) != 1 || f.lists[0] != sessionDir(f.sess) {
