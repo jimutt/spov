@@ -150,9 +150,9 @@ func composerFor(php string) (version, sha256 string) {
 	ma, _ := strconv.Atoi(major)
 	mi, _ := strconv.Atoi(minor)
 	if ma < 7 || ma == 7 && mi < 2 {
-		return "2.2.33", "3f0f2015a715f39cf0d8f9fd14ff5f9c675d965bd042301ea18b20b95f565423"
+		return "2.2.34", "8ccdb1cb7916d8e383802388065308e2f3360f0d94f96490d1eb7a4b603fd3ef"
 	}
-	return "2.11.3", "04f8b003da4e3a2459056591fbfebd02b4dc3e5adeb158616b90cf55a65113ec"
+	return "2.11.4", "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de"
 }
 
 // redisPin is the apt version a redis selection asks for: an exact
@@ -221,7 +221,7 @@ func language(t Tool) Addon {
 var addons = append([]Addon{
 	{
 		Name:     "dotnet",
-		Default:  "10.0.404",
+		Default:  "10.0.405",
 		versions: semverish,
 		exact:    exactSemver,
 		index:    mise("dotnet"),
@@ -236,10 +236,12 @@ var addons = append([]Addon{
 	},
 	{
 		Name:    "java",
-		Default: "21.0.13+9.0.LTS",
+		Default: "21.0.13.1+2.0.LTS",
 		// A Temurin version: a major, or a full release with its build.
-		versions: regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(\+[0-9]+(\.[0-9]+)*(\.LTS)?)?$`),
-		exact:    regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}\+[0-9]+(\.[0-9]+)*(\.LTS)?$`),
+		// Four dotted components before the build, for a release such
+		// as 21.0.13.1.
+		versions: regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}(\+[0-9]+(\.[0-9]+)*(\.LTS)?)?$`),
+		exact:    regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}\+[0-9]+(\.[0-9]+)*(\.LTS)?$`),
 		// Temurin's JDK builds; its JRE builds are `temurin-jre-…`.
 		index: func(string) Index { return Index{Mise: "java", Prefix: "temurin-"} },
 		layer: func(s Selection) []string {
@@ -281,7 +283,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "playwright",
-		Default:  "1.65.2",
+		Default:  "1.66.0",
 		versions: exactSemver,
 		exact:    exactSemver,
 		layer: func(s Selection) []string {

@@ -342,7 +342,7 @@ func (d *Document) checkBody(op operation, body []byte) error {
 // ones it reads past. A document using any other keyword fails
 // TestTheValidatorKnowsEveryKeywordTheDocumentUses.
 var (
-	Keywords = []string{"$ref", "type", "enum", "pattern", "properties", "patternProperties", "required", "additionalProperties",
+	Keywords = []string{"$ref", "type", "enum", "pattern", "properties", "patternProperties", "propertyNames", "required", "additionalProperties",
 		"items", "prefixItems", "minItems", "maxItems", "anyOf", "allOf", "not", "minimum", "maximum", "exclusiveMinimum", "minLength", "maxLength"}
 	Ignored = []string{"description", "format", "contentEncoding", "contentMediaType", "contentSchema", "title", "default", "examples"}
 )
@@ -477,6 +477,11 @@ func (d *Document) validateObject(v map[string]any, schema map[string]any, at st
 	}
 	patterned, _ := schema["patternProperties"].(map[string]any)
 	for _, k := range sortedKeys(v) {
+		if pn, ok := schema["propertyNames"]; ok {
+			if err := d.validateSchema(k, pn, at); err != nil {
+				return err
+			}
+		}
 		ps, named := props[k]
 		if named {
 			if err := d.validateSchema(v[k], ps, at+"."+k); err != nil {

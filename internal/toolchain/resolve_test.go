@@ -36,6 +36,7 @@ func TestResolveAcceptsOnlyAnExactReleaseOfTheRequest(t *testing.T) {
 		{"java@21", "21.0.12+101.0.LTS", true},
 		{"java@21", "jre-21.0.12+101.0.LTS", false},
 		{"java@21.0.12", "21.0.12+101.0.LTS", true},
+		{"java@21.0.13", "21.0.13.1+2.0.LTS", true},
 		{"postgres@14", "14.24", true},
 		{"postgres@14", "14.24.1", false},
 		{"postgres@14", "15.1", false},

@@ -256,7 +256,8 @@ func TestTheValidatorsRules(t *testing.T) {
 	      "nothing": {"not": true},
 	      "odd": 3,
 	      "either": {"anyOf": [false, {"type": "string"}]},
-	      "free": {"type": "object", "additionalProperties": true, "patternProperties": {"^n_": false}}
+	      "free": {"type": "object", "additionalProperties": true, "patternProperties": {"^n_": false}},
+	      "named": {"type": "object", "additionalProperties": {"type": "string"}, "propertyNames": {"type": "string", "minLength": 2}}
 	    }},
 	    "Loop": {"$ref": "#/components/schemas/Loop"}
 	  }}
@@ -312,6 +313,8 @@ func TestTheValidatorsRules(t *testing.T) {
 		{"/a/1", `{"either":1}`, "body.either: integer is not of type string"},
 		{"/a/1", `{"free":{"k":1}}`, ""},
 		{"/a/1", `{"free":{"n_k":1}}`, "free.n_k: 1 is where"},
+		{"/a/1", `{"named":{"ab":"x"}}`, ""},
+		{"/a/1", `{"named":{"a":"x"}}`, "shorter than 2"},
 		{"/a/1", `[1]`, "not of type object"},
 		{"/a/1", `{`, "not JSON"},
 		{"/a/1", `{} {}`, "after its JSON value"},

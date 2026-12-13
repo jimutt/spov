@@ -836,6 +836,21 @@ describe("the options a phone folds away", () => {
 //
 // @decision(DL-117) @decision(DL-106) @decision(DL-059)
 describe("the phone toolbar", () => {
+  // Below `md`, so the toolbar can fold: stub the viewport narrow.
+  // jsdom 31.2 answers matchMedia for real (at 1024px that is wide),
+  // so narrow is no longer "matchMedia is absent".
+  const real = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = (() => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = real;
+  });
+
   function type(c: ReturnType<typeof draw>, words: string) {
     c.box()!.value = words;
     c.box()!.dispatchEvent(new Event("input", { bubbles: true }));
