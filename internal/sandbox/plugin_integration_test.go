@@ -293,13 +293,19 @@ func TestIntegrationActionVocabulary(t *testing.T) {
 // exist. A call site may spread other fields ahead of the action
 // (`assert({...base,action:"x"})`, from 2.4), and either names the
 // action literally or names a variable, whose own binding is resolved.
+// From 2.5 the fetch tool asserts "shell" through a one-line wrapper
+// (`rx=(n,s,l)=>n.assert(l)`, called as `rx(w,d,{action:"shell",...})`)
+// and the shell tool asserts it by spreading a request built in
+// shell/permissions (`{action:"shell",resources:...}`), neither of which
+// is `assert({action:"shell"` in the minified bundle. Both are the same
+// permission request, so a request object with resources counts too.
 func assertsAction(text, action string) bool {
 	for _, m := range assertActionRE.FindAllStringSubmatch(text, -1) {
 		if m[1] == action || m[2] != "" && strings.Contains(text, `var `+m[2]+`="`+action+`"`) {
 			return true
 		}
 	}
-	return false
+	return strings.Contains(text, `{action:"`+action+`",resources:`)
 }
 
 // assertActionRE matches an assert call's action: a literal (group 1)

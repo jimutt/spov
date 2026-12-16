@@ -137,10 +137,10 @@ func TestAPartialVersionResolvesToTheNewestReleaseItCovers(t *testing.T) {
 	got := toolchain.Installed(r.Resolve(context.Background(),
 		sel(t, "node@22", "java@21", "rust", "python@3.13", "postgres@14", "redis@7.4", "php@8.1", "playwright", "dotnet")))
 	want := []string{
-		"dotnet@10.0.404", // exact already
+		"dotnet@10.0.405", // exact already
 		"java@21.0.12+101.0.LTS",
 		"php@8.1.34",
-		"playwright@1.65.2", // exact versions only
+		"playwright@1.66.0", // exact versions only
 		"postgres@14.24",
 		"python@3.13.11",
 		"redis@7.4.10",
