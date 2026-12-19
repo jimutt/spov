@@ -711,6 +711,41 @@ describe("a subagent on the session page", () => {
     page.done();
   });
 
+  // @decision(DL-265)
+  it("opens the working subagents from the status line and follows one to its view", async () => {
+    stub.withConversations(subagentConversations);
+    const page = await open();
+    for (const ev of subagentLog.filter((e) => e.pos <= 30)) stub.say(ev);
+    await settle();
+
+    const toggle = page.target.querySelector('[data-testid="composer-subagents-toggle"]') as HTMLButtonElement | null;
+    expect(toggle, "the status line is not a control").not.toBeNull();
+    expect(toggle!.textContent).toContain("1 subagent working");
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+    expect(page.target.querySelector('[data-testid="composer-subagents-list"]')).toBeNull();
+
+    toggle!.click();
+    await settle();
+    expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+    const links = Array.from(page.target.querySelectorAll('[data-testid="composer-subagent-link"]')) as HTMLAnchorElement[];
+    expect(links).toHaveLength(1);
+    expect(links[0].textContent).toContain("Review the retry change");
+    expect(links[0].getAttribute("href")).toBe(`/session/?id=ses_1&agent=${Child}`);
+
+    const opens = stub.logOpens();
+    const requests = stub.requests();
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    links[0].dispatchEvent(event);
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(location.search).toBe(`?id=ses_1&agent=${Child}`);
+    expect(page.target.querySelector('[data-testid="composer-status"]')).toBeNull();
+    expect(page.target.querySelector('[data-testid="subagent-bar"]')).not.toBeNull();
+    expect(stub.logOpens()).toBe(opens);
+    expect(stub.requests()).toBe(requests);
+    page.done();
+  });
+
   // The child's conversation did not exist when the page read them; the
   // log says whose child it is.
   //

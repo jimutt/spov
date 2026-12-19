@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { callFrames, childEnd, childStart, toolFrames } from './subagent.frames';
 import { backgroundConversations, backgroundLog, subagentConversations, subagentLog } from './subagent.fixture';
 import { buildTimelines, type Conversation, type Entry, type SubagentEntry } from './timeline';
-import { agentOf, askingSessions, isPlainClick, scopeOf, siblingsOf, sidebarList, subagentTree, trailTo, viewHref } from './subagentview';
+import { agentOf, askingSessions, isPlainClick, scopeOf, siblingsOf, sidebarList, subagentTree, trailTo, viewHref, workingSubagents } from './subagentview';
 
 /**
  * The tree of subagents the page holds and where its links lead, over
@@ -190,6 +190,17 @@ describe('the sidebar list', () => {
       ['p2', { status: 'answered' }],
     ]);
     expect([...askingSessions([ask('p1', 'ses_a'), ask('p2', 'ses_b'), ask('r1', 'ses_c')], states)]).toEqual(['ses_a']);
+  });
+
+  // @decision(DL-265)
+  test('the working list is the starting and running subagents in tree order', () => {
+    const tree = treeOf(
+      [card('done', 'done', 1), card('run', 'running', 2), card('lead', 'running', 3)],
+      { lead: [card('helper', 'starting', 4), card('helped', 'done', 5)] },
+    );
+    expect(ids(workingSubagents(tree))).toEqual(['run', 'lead', 'helper']);
+    expect(workingSubagents(treeOf([card('done', 'done', 1)]))).toEqual([]);
+    expect(workingSubagents(treeOf([]))).toEqual([]);
   });
 });
 

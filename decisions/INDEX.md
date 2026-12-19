@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-265 | The composer's working-subagents status opens a list of them, each linking to its own view | accepted | web | web, composer, subagents |
 | DL-264 | The skill list names each skill's repository, and the browser's list shows it only when there are several | accepted | web | multi-repo-skills |
 | DL-263 | A server plugin discovers sibling repository skills in /workspace and names each by its repository | accepted | opencode | multi-repo-skills |
 | DL-262 | Compaction events and stored summaries render as quiet timeline entries | accepted | web | compact-command |

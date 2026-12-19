@@ -139,6 +139,17 @@ export interface SidebarList {
 const Live: ReadonlySet<SubagentState> = new Set(["starting", "running"]);
 
 /**
+ * workingSubagents lists the subagents still starting or running, at any
+ * depth, in tree order: the composer's status list, where each has a
+ * view to open. A session with none has an empty list.
+ *
+ * @decision(DL-265)
+ */
+export function workingSubagents(tree: SubagentTree): SubagentNode[] {
+  return tree.order.filter((n) => Live.has(n.state));
+}
+
+/**
  * sidebarList keeps a long session's finished subagents out of the way:
  *
  * - a subagent is live when it is starting or running, or when it or one

@@ -133,6 +133,7 @@
     type SubagentNode,
     trailTo,
     viewHref,
+    workingSubagents,
   } from '../lib/subagentview';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
@@ -439,6 +440,8 @@
   //
   // @decision(DL-144)
   const working = $derived(subagentsWorking(timelines, recordingStopped(activity)));
+  // The working subagents the composer's status line opens. @decision(DL-265)
+  const workingList = $derived(workingSubagents(tree));
   const subagentsShown = $derived(!inFlight && working > 0 ? ` · ${subagentsWord(working)}` : '');
 
   // Runs the reader opened, by the run's stable key. Expanding reads
@@ -1648,6 +1651,8 @@
           onRestoredConsumed={() => (restored = null)}
           inFlight={interactiveComposer ? inFlight : false}
           working={interactiveComposer ? working : 0}
+          workingSubagents={interactiveComposer ? workingList : []}
+          onview={go}
           compacting={interactiveComposer ? compactingNow : false}
           turnsEnded={interactiveComposer ? turnsSeenEnded : 0}
           asking={interactiveComposer ? asking : false}
