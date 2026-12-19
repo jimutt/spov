@@ -728,6 +728,12 @@ describe("the status bar", () => {
     toggle!.click();
     flushSync();
     expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+    const list = q("composer-subagents-list")!;
+    // The list grows the composer's own column under the status row,
+    // rather than floating over the page in a box of its own.
+    expect(list.className).not.toContain("absolute");
+    expect(list.closest('[data-testid="composer-status"]')).not.toBeNull();
+    expect(toggle!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const links = Array.from(c.target.querySelectorAll('[data-testid="composer-subagent-link"]')) as HTMLAnchorElement[];
     expect(links.map((a) => a.textContent?.replace(/\s+/g, " ").trim())).toEqual([
       "Review client Running",
