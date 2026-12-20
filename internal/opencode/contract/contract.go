@@ -581,10 +581,74 @@ func compiled(p string) (*regexp.Regexp, error) {
 	}
 	re, err := regexp.Compile(p)
 	if err != nil {
+		// The pinned document's ProviderEncoded path uses a negative
+		// lookahead of a class, which RE2 cannot read. Its consuming
+		// equivalent below is the same check without the lookahead.
+		//
+		// @decision(DL-035) @decision(DL-145)
+		if eq, ok := lookaheadClassEquivalent(p); ok {
+			if re2, err2 := regexp.Compile(eq); err2 == nil {
+				patterns[p] = re2
+				return re2, nil
+			}
+		}
 		return nil, fmt.Errorf("pattern %q: %w", p, err)
 	}
 	patterns[p] = re
 	return re, nil
+}
+
+// lookaheadClassEquivalent rewrites (?![A])[^B]* — a negative lookahead
+// of a class followed by a negated class star — as (?:[^AB][^B]*)?: the
+// first character, when present, must avoid both classes. Any other shape
+// is left for the compile error to name.
+//
+// @decision(DL-145)
+func lookaheadClassEquivalent(p string) (string, bool) {
+	start := strings.Index(p, "(?![")
+	if start < 0 {
+		return "", false
+	}
+	look, negated, end, ok := classItems(p, start+3)
+	if !ok || negated || end >= len(p) || p[end] != ')' {
+		return "", false
+	}
+	end++
+	rest, restNegated, restEnd, ok := classItems(p, end)
+	if !ok || !restNegated || restEnd >= len(p) || p[restEnd] != '*' {
+		return "", false
+	}
+	restEnd++
+	first := append(slices.Clone(look), rest...)
+	eq := p[:start] + "(?:[^" + strings.Join(first, "") + "][^" + strings.Join(rest, "") + "]*)?" + p[restEnd:]
+	return eq, true
+}
+
+// classItems reads the class s[i] == '[' opens: its items as source
+// texts, whether it is negated, and the index past its ']'. A missing
+// close or a trailing '\' fails.
+func classItems(s string, i int) (items []string, negated bool, end int, ok bool) {
+	i++
+	if i < len(s) && s[i] == '^' {
+		negated = true
+		i++
+	}
+	for i < len(s) && s[i] != ']' {
+		if s[i] == '\\' {
+			if i+1 >= len(s) {
+				return nil, false, 0, false
+			}
+			items = append(items, s[i:i+2])
+			i += 2
+		} else {
+			items = append(items, s[i:i+1])
+			i++
+		}
+	}
+	if i >= len(s) {
+		return nil, false, 0, false
+	}
+	return items, negated, i + 1, true
 }
 
 // typeMatches reports whether v has the schema's type. A schema with no

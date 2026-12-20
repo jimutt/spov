@@ -95,6 +95,12 @@ var openCodeTargets = []struct{ Arch, Target string }{
 //
 // @decision(DL-032) @decision(DL-200)
 var openCodeReleases = map[string]openCodeRelease{
+	"2.6.5": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
+		"linux-x64-baseline": "sha512-c9Q4DHAK8Z4RhitLrxX+2YownlVSZSSYBnE/ws+6ZPZTVtWtphoPiP8Y7P2AhhB2hp3G7MGl0rSfDF0l8/CWSg==",
+		"linux-arm64":        "sha512-Js0P8FCz+Z27LWRxScnuWoXvfF+4RCj0ZF36PlXLexexfSvD8XaZPBUfO+50bF6dW383EdlcvNdKCTe1CDlLhA==",
+		"darwin-x64":         "sha512-iL8elS/rlstuIp6ENN8/cSPWbNUdtYpKoKWPNbb1OOlMSZ+Zdwu3j2fNFmmqhuK8LW5N2pkxxd8nICQPA1/tKw==",
+		"darwin-arm64":       "sha512-0guR3pq7Zf3RgXNsqEOKzqORVWUwniOrO8Myla6wPTAcdYhTM11o1IF++c+JVrYEB8iDDVZzva6k2gC2DP6YBA==",
+	}},
 	"2.5.1": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-JxxfupVb7E9XwWRkvL8XMy918o0NuBDyoZnEgaBbpjrNiOG6rx4+QNyyNb+iQbFRwuNIGNLCDVzrT6sVQ68Cvg==",
 		"linux-arm64":        "sha512-2CZ0V0Fd5be4B1K+eh9B8UISg+LxifXlwsiOMGCCgZswYeqVrPLu7XbXA0+WYk/sAAC6sydUer8YJxoEJJwMpA==",
@@ -171,9 +177,9 @@ const (
 	// TeaVersion is the Forgejo/Gitea CLI.
 	TeaVersion = "0.16.0"
 	// GhVersion is the GitHub CLI.
-	GhVersion = "2.107.0"
+	GhVersion = "2.108.0"
 	// GlabVersion is the GitLab CLI.
-	GlabVersion = "1.138.0"
+	GlabVersion = "1.140.0"
 )
 
 // cliSHA256 is each CLI's release artefact's sha256 per Debian
@@ -188,12 +194,12 @@ var cliSHA256 = map[string]map[string]string{
 		"arm64": "0e14a036322eeb1fc55e266acafeb8490e523ed99f9232034ae74861e2339879",
 	},
 	"gh": {
-		"amd64": "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
-		"arm64": "2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f",
+		"amd64": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
+		"arm64": "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
 	},
 	"glab": {
-		"amd64": "e05114f037d4d93a80003c410473c271421808c2939163d490fc30d4107d9971",
-		"arm64": "568c4b073c3d5c3740e03652e54fdd879424108571c5d4b91313ad1ca2143f93",
+		"amd64": "122d79b077a23cebe169e9fc529b2fb94dcb7591babf9dfd6ece0ef32ef12b3c",
+		"arm64": "1ba946e3599f9a32ffde4726c11aa9a24e7640ae80c6933a03e754e5600767b5",
 	},
 }
 

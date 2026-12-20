@@ -21,7 +21,7 @@ env:
   GOLANGCI_LINT_VERSION: "v2.16.0"
   GORELEASER_VERSION: "v2.20.6"
   SQLC_VERSION: "v1.31.1"
-  BUN_VERSION: "1.4.5"
+  BUN_VERSION: "1.5.0"
 
 jobs:
   test:

@@ -283,7 +283,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "playwright",
-		Default:  "1.66.0",
+		Default:  "1.66.1",
 		versions: exactSemver,
 		exact:    exactSemver,
 		layer: func(s Selection) []string {
