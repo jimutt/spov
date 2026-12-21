@@ -135,6 +135,7 @@ const stub = vi.hoisted(() => {
 // for.
 import Composer from "./Composer.svelte";
 import type { JobState } from "../lib/steer";
+import type { SubagentNode } from "../lib/subagentview";
 
 beforeEach(() => stub.reset());
 
@@ -156,6 +157,11 @@ interface Drawn {
   compacting?: boolean;
   /** The sandbox is still starting. @decision(DL-229) */
   starting?: boolean;
+  /** How many subagents are working. @decision(DL-144) */
+  working?: number;
+  /** The working subagents the status line lists. @decision(DL-265) */
+  workingSubagents?: readonly SubagentNode[];
+  onview?: (ev: MouseEvent, agent: string) => void;
   /** Supplied when a test needs to control WHEN the re-read lands. */
   onJobChanged?: () => void | Promise<void>;
   /** The session's model, which the composer's chip names. */
@@ -185,6 +191,9 @@ function draw(jobState?: JobState, opts: Drawn = {}) {
       jobState,
       jobId: given ?? undefined,
       inFlight: opts.inFlight ?? false,
+      working: opts.working,
+      workingSubagents: opts.workingSubagents,
+      onview: opts.onview,
       compacting: opts.compacting,
       starting: opts.starting,
       model: opts.model,
@@ -687,6 +696,86 @@ describe("the status bar", () => {
   it("is not drawn on a running job between steps", () => {
     const c = draw("running", { inFlight: false });
     expect(c.target.querySelector('[data-testid="composer-status"]')).toBeNull();
+    c.done();
+  });
+
+  // @decision(DL-265)
+  it("opens the working subagents from the status line, and a choice opens its view", () => {
+    const worker = (id: string, label: string, state: SubagentNode["state"] = "running"): SubagentNode => ({
+      id,
+      parent: "",
+      depth: 0,
+      label,
+      agent: "general",
+      state,
+      calls: 0,
+      at: 0,
+      seq: 0,
+    });
+    const onview = vi.fn((ev: MouseEvent, _agent: string) => ev.preventDefault());
+    const c = draw(undefined, {
+      working: 2,
+      workingSubagents: [worker("ses_a", "Review client"), worker("ses_g", "Read the tests", "starting")],
+      onview,
+    });
+    const q = (id: string) => c.target.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+    const toggle = q("composer-subagents-toggle") as HTMLButtonElement | null;
+    expect(toggle, "the status line is not a control").not.toBeNull();
+    expect(toggle!.textContent).toContain("2 subagents working");
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+    expect(q("composer-subagents-list")).toBeNull();
+
+    toggle!.click();
+    flushSync();
+    expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+    const list = q("composer-subagents-list")!;
+    // The list grows the composer's own column under the status row,
+    // rather than floating over the page in a box of its own.
+    expect(list.className).not.toContain("absolute");
+    expect(list.closest('[data-testid="composer-status"]')).not.toBeNull();
+    expect(toggle!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const links = Array.from(c.target.querySelectorAll('[data-testid="composer-subagent-link"]')) as HTMLAnchorElement[];
+    expect(links.map((a) => a.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+      "Review client Running",
+      "Read the tests Delegating…",
+    ]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "/session/?id=ses_1&agent=ses_a",
+      "/session/?id=ses_1&agent=ses_g",
+    ]);
+
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    links[0].dispatchEvent(event);
+    flushSync();
+    expect(onview).toHaveBeenCalledTimes(1);
+    expect(onview.mock.calls[0][1]).toBe("ses_a");
+    expect(event.defaultPrevented).toBe(true);
+    expect(q("composer-subagents-list")).toBeNull();
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+
+    toggle!.click();
+    flushSync();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    flushSync();
+    expect(q("composer-subagents-list")).toBeNull();
+
+    toggle!.click();
+    flushSync();
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    flushSync();
+    expect(q("composer-subagents-list")).toBeNull();
+    c.done();
+  });
+
+  // @decision(DL-265)
+  it("leaves the status line plain when only the agent's own turn is in flight", () => {
+    const c = draw(undefined, {
+      inFlight: true,
+      working: 1,
+      workingSubagents: [{ id: "ses_a", parent: "", depth: 0, label: "Review client", agent: "general", state: "running", calls: 0, at: 0, seq: 0 }],
+    });
+    expect(c.target.querySelector('[data-testid="composer-subagents-toggle"]')).toBeNull();
+    expect(c.target.querySelector('[data-testid="composer-status"]')?.textContent).toContain("Working on a step");
     c.done();
   });
 });

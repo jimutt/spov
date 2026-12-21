@@ -331,7 +331,14 @@ summary::-webkit-details-marker {
   margin: 1.1em 0;
 }
 /* A wide table scrolls inside its own box rather than widening the
-   column it sits in. */
+   column it sits in.
+
+   The cells must not inherit .md-body's `overflow-wrap: anywhere`: it
+   lets the browser count every character as a break point, so each
+   column's minimum width collapses to one letter and the table squeezes
+   to the box instead of overflowing it. With normal wrapping a column
+   shrinks to its longest word and no further; past that the table is
+   wider than its box and scrolls. */
 .md-body table {
   border-collapse: collapse;
   display: block;
@@ -342,8 +349,11 @@ summary::-webkit-details-marker {
 .md-body th,
 .md-body td {
   border: 1px solid var(--rule);
+  overflow-wrap: normal;
   padding: 0.28em 0.6em;
   text-align: left;
+  vertical-align: top;
+  word-break: normal;
 }
 .md-body th {
   background: var(--sunk);

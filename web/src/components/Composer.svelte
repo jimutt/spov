@@ -58,6 +58,8 @@
   import ImageDialog from './ImageDialog.svelte';
   import InfoToggle from './InfoToggle.svelte';
   import { modelChip, type ModelVariants } from '../lib/reasoning';
+  import { stateMark, stateWord } from '../lib/subagent';
+  import { viewHref, type SubagentNode } from '../lib/subagentview';
   import ModelSwitch from './ModelSwitch.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
@@ -92,6 +94,20 @@
      * @decision(DL-144)
      */
     working?: number;
+    /**
+     * The working subagents the status line opens a list of, each a link
+     * to its view.
+     *
+     * @decision(DL-265)
+     */
+    workingSubagents?: readonly SubagentNode[];
+    /**
+     * A click on a link to a subagent's view, which the page may take
+     * over to switch view without loading it again.
+     *
+     * @decision(DL-265)
+     */
+    onview?: (ev: MouseEvent, agent: string) => void;
     /**
      * Whether a compaction of the conversation is running, which the
      * status line says.
@@ -184,6 +200,8 @@
     jobId,
     inFlight,
     working = 0,
+    workingSubagents = [],
+    onview,
     compacting = false,
     turnsEnded = 0,
     asking = false,
@@ -424,6 +442,28 @@
   const status = $derived(compact ? null : composerStatus(jobState, inFlight, asking, working, compacting));
   const explained = $derived(controlsNote(jobState, releasable));
   let controlsOpen = $state(false);
+  // The working subagents' list, opened from the status line. @decision(DL-265)
+  let workersOpen = $state(false);
+  let workersAnchor = $state<HTMLElement | null>(null);
+  const canOpenWorkers = $derived(status?.subagents === true && workingSubagents.length > 0);
+  $effect(() => {
+    if (!canOpenWorkers) workersOpen = false;
+  });
+  $effect(() => {
+    if (!workersOpen) return;
+    const away = (e: PointerEvent) => {
+      if (workersAnchor && !workersAnchor.contains(e.target as Node)) workersOpen = false;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') workersOpen = false;
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  });
   // Whether the options a phone folds away are open.
   //
   // @decision(DL-106)
@@ -537,7 +577,6 @@
   // tab order agree.
   //
   // @decision(DL-056)
-  const pane = 'mb-3 max-lg:mb-2 max-md:mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-md';
   // Interrupt and Resume are text on the status line with a 44
   // px tap area, which the negative margin keeps from making the line tall.
   //
@@ -948,27 +987,74 @@
        sending is refused on a `blocked` job, where Resume matters most.
        @decision(DL-059) @decision(DL-053) @decision(DL-054) -->
   {#if status}
-    <div class={pane} data-testid="composer-status">
-      <span class="flex items-center gap-2">
-        <StateMark mark={status.mark} word={status.word} />
-      </span>
-      <span class="flex flex-wrap items-center gap-2">
-        {#if stoppable}
-          <button type="button" data-testid="composer-stop" class="{secondary} {slim}" onclick={halt} disabled={stopping}
-            >{stopping ? 'Interrupting…' : 'Interrupt'}</button
-          >
-        {/if}
-        {#if releasable}
-          <button type="button" data-testid="composer-resume" class="{secondary} {slim}" onclick={release} disabled={resuming}
-            >{resuming ? 'Resuming…' : 'Resume job'}</button
-          >
-        {/if}
-        {#if explained}
-          <span data-testid="composer-controls-info"
-            ><InfoToggle label="What Resume job does" controls="composer-controls-note" bind:open={controlsOpen} /></span
-          >
-        {/if}
-      </span>
+    <div class="mb-3 max-lg:mb-2 max-md:mb-1.5" bind:this={workersAnchor} data-testid="composer-status">
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-md">
+        <div class="flex items-center gap-2">
+          {#if canOpenWorkers}
+            <!-- The status line opens the working subagents beneath it, in
+                 the composer's own column, each a link to its own view.
+                 @decision(DL-265) -->
+            <button
+              type="button"
+              class="relative inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-md hover:underline hover:decoration-rule-2 hover:underline-offset-[3px] focus-visible:underline focus-visible:underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 after:absolute after:-inset-2 after:content-['']"
+              aria-expanded={workersOpen}
+              aria-controls="composer-subagents"
+              data-testid="composer-subagents-toggle"
+              onmousedown={keepFocus}
+              onclick={() => (workersOpen = !workersOpen)}
+            >
+              <StateMark mark={status.mark} word={status.word} />
+              <Icon name="chevron" class="size-3 shrink-0 text-faint transition-transform {workersOpen ? '-rotate-90' : 'rotate-90'}" />
+            </button>
+          {:else}
+            <StateMark mark={status.mark} word={status.word} />
+          {/if}
+        </div>
+        <span class="flex flex-wrap items-center gap-2">
+          {#if stoppable}
+            <button type="button" data-testid="composer-stop" class="{secondary} {slim}" onclick={halt} disabled={stopping}
+              >{stopping ? 'Interrupting…' : 'Interrupt'}</button
+            >
+          {/if}
+          {#if releasable}
+            <button type="button" data-testid="composer-resume" class="{secondary} {slim}" onclick={release} disabled={resuming}
+              >{resuming ? 'Resuming…' : 'Resume job'}</button
+            >
+          {/if}
+          {#if explained}
+            <span data-testid="composer-controls-info"
+              ><InfoToggle label="What Resume job does" controls="composer-controls-note" bind:open={controlsOpen} /></span
+            >
+          {/if}
+        </span>
+      </div>
+      {#if canOpenWorkers && workersOpen}
+        <div
+          id="composer-subagents"
+          aria-label="Working subagents"
+          class="mt-2 max-h-[min(20rem,40dvh)] overflow-y-auto rounded-2xl border border-rule-2 bg-raised"
+          data-testid="composer-subagents-list"
+        >
+          <ul class="m-0 flex list-none flex-col divide-y divide-rule p-0">
+            {#each workingSubagents as node (node.id)}
+              <li>
+                <a
+                  class="flex min-w-0 items-center justify-between gap-3 px-3.5 py-2.5 text-md text-ink no-underline hover:bg-sunk focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
+                  href={viewHref(ref, node.id)}
+                  data-testid="composer-subagent-link"
+                  onclick={(ev) => {
+                    workersOpen = false;
+                    onview?.(ev, node.id);
+                  }}
+                >
+                  <span class="min-w-0 truncate" title={node.label}>{node.label}</span>
+                  <StateMark class="shrink-0 text-sm font-normal" mark={stateMark(node.state)} word={stateWord(node.state)} />
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
     </div>
     {#if controlsOpen && explained}
       <p id="composer-controls-note" class="-mt-1 mb-3 text-sm leading-snug text-soft" data-testid="composer-resume-note">
