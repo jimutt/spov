@@ -753,15 +753,15 @@ describe("the status bar above the box", () => {
     expect(controlsNote("blocked", true)).toBe(resumeNote("blocked"));
   });
 
-  // @decision(DL-144)
+  // @decision(DL-144) @decision(DL-265)
   it("says when only subagents are working", () => {
-    expect(composerStatus("running", false, false, 1)).toEqual({ mark: "run", word: "1 subagent working" });
-    expect(composerStatus(undefined, false, false, 2)).toEqual({ mark: "run", word: "2 subagents working" });
-    expect(composerStatus("steered", false, false, 2)?.word).toBe("2 subagents working · paused for you");
+    expect(composerStatus("running", false, false, 1)).toEqual({ mark: "run", word: "1 subagent working", subagents: true });
+    expect(composerStatus(undefined, false, false, 2)).toEqual({ mark: "run", word: "2 subagents working", subagents: true });
+    expect(composerStatus("steered", false, false, 2)).toEqual({ mark: "run", word: "2 subagents working · paused for you", subagents: true });
     // The agent's own turn and the reader's ask still come first.
-    expect(composerStatus("running", true, false, 2)?.word).toBe("Working on a step");
-    expect(composerStatus("running", false, true, 2)?.word).toBe("Waiting on your answer");
-    expect(composerStatus("blocked", false, false, 2)?.word).toBe("Waiting on a question");
+    expect(composerStatus("running", true, false, 2)).toEqual({ mark: "run", word: "Working on a step" });
+    expect(composerStatus("running", false, true, 2)).toEqual({ mark: "wait", word: "Waiting on your answer" });
+    expect(composerStatus("blocked", false, false, 2)).toEqual({ mark: "wait", word: "Waiting on a question" });
   });
 });
 

@@ -773,9 +773,10 @@ export function queuedNote(delivery?: string): string {
  * composerStatus is the one line above the box: what the agent is doing
  * and whose the job is, or null when there is nothing to say. An ask in
  * the transcript waiting on the reader comes first. With the agent's own
- * turn over, `working` subagents still at it are said instead.
+ * turn over, `working` subagents still at it are said instead, and
+ * `subagents` marks that word as a list of them.
  *
- * @decision(DL-059) @decision(DL-020) @decision(DL-144) @decision(DL-262)
+ * @decision(DL-059) @decision(DL-020) @decision(DL-144) @decision(DL-262) @decision(DL-265)
  */
 export function composerStatus(
   state: string | undefined,
@@ -783,7 +784,7 @@ export function composerStatus(
   asking = false,
   working = 0,
   compactingNow = false,
-): { mark: "run" | "wait"; word: string } | null {
+): { mark: "run" | "wait"; word: string; subagents?: true } | null {
   if (asking) return { mark: "wait", word: "Waiting on your answer" };
   if (state === "blocked") return { mark: "wait", word: "Waiting on a question" };
   // @decision(DL-262)
@@ -791,10 +792,12 @@ export function composerStatus(
   const subagents = !inFlight && working > 0 ? subagentsWord(working) : "";
   if (state === "steered") {
     if (inFlight) return { mark: "run", word: "Working on a step · paused for you" };
-    return subagents ? { mark: "run", word: `${subagents} · paused for you` } : { mark: "wait", word: "Paused for you" };
+    return subagents
+      ? { mark: "run", word: `${subagents} · paused for you`, subagents: true }
+      : { mark: "wait", word: "Paused for you" };
   }
   if (inFlight) return { mark: "run", word: "Working on a step" };
-  return subagents ? { mark: "run", word: subagents } : null;
+  return subagents ? { mark: "run", word: subagents, subagents: true } : null;
 }
 
 /**
