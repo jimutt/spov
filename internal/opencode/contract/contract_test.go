@@ -51,7 +51,7 @@ func TestTheDocumentIsThePinnedBuilds(t *testing.T) {
 // of a class lookahead, or it fails on the first request or frame it
 // meets rather than at the bump.
 //
-// @decision(DL-035) @decision(DL-145)
+// @decision(DL-035) @decision(DL-145) @decision(DL-266)
 func TestTheValidatorKnowsEveryKeywordTheDocumentUses(t *testing.T) {
 	unknown, patterns := documentKeywords(t, document)
 	for _, k := range unknown {

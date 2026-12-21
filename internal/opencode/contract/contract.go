@@ -585,7 +585,7 @@ func compiled(p string) (*regexp.Regexp, error) {
 		// lookahead of a class, which RE2 cannot read. Its consuming
 		// equivalent below is the same check without the lookahead.
 		//
-		// @decision(DL-035) @decision(DL-145)
+		// @decision(DL-035) @decision(DL-145) @decision(DL-266)
 		if eq, ok := lookaheadClassEquivalent(p); ok {
 			if re2, err2 := regexp.Compile(eq); err2 == nil {
 				patterns[p] = re2
@@ -603,7 +603,7 @@ func compiled(p string) (*regexp.Regexp, error) {
 // first character, when present, must avoid both classes. Any other shape
 // is left for the compile error to name.
 //
-// @decision(DL-145)
+// @decision(DL-145) @decision(DL-266)
 func lookaheadClassEquivalent(p string) (string, bool) {
 	start := strings.Index(p, "(?![")
 	if start < 0 {
