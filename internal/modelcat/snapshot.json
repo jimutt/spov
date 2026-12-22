@@ -1458,6 +1458,14 @@
   ],
   "opencode-go": [
    {
+    "id": "kimi-k3.2-flash",
+    "name": "Kimi K3.2 Flash",
+    "released": "2026-12-22",
+    "context": 1048576,
+    "output": 1048576,
+    "image": true
+   },
+   {
     "id": "glm-5.3-fast",
     "name": "GLM-5.3 Fast",
     "released": "2026-12-20",
@@ -2149,6 +2157,14 @@
    {
     "id": "particle-ai/particle-1",
     "name": "Particle-1",
+    "released": "2026-10-28",
+    "context": 1048576,
+    "output": 131072,
+    "image": true
+   },
+   {
+    "id": "particle-ai/particle-1:free",
+    "name": "Particle-1 (free)",
     "released": "2026-10-28",
     "context": 1048576,
     "output": 131072,

@@ -135,8 +135,8 @@ var (
 		source:      "https://packages.sury.org/php/", suite: DebianSuite,
 	}
 	redisIO = aptRepo{
-		name: "redis", keyURL: "https://packages.redis.io/gpg",
-		fingerprint: "54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C",
+		name: "redis", keyURL: "https://packages.redis.io/keys/deb",
+		fingerprint: "7D18B3118601AE8E7164060C1DAFBC586C45B649",
 		source:      "https://packages.redis.io/deb", suite: DebianSuite,
 	}
 )
