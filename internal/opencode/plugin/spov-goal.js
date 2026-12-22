@@ -69,6 +69,10 @@ function describe(value, n) {
 // only the supervisor writes those.
 const loop = {
   paused: false,
+  // The sessions in whose turn under way a person refused a call, and
+  // whether a resume came while the job's turn was running (DL-267).
+  refusedIn: new Set(),
+  nudgeOwed: false,
   stopped: false,
   // Why the loop stopped, set before the announcement so a later
   // announce (no session id at declare time) still reports the real
@@ -241,6 +245,17 @@ function reportedShell(ev) {
   const metadata = item?.payload?.metadata
   if (item?.type !== "synthetic" || metadata?.source !== "shell") return ""
   return typeof metadata?.shellID === "string" ? metadata.shellID : ""
+}
+
+// refusedByPerson reports whether a failed call is one whose permission a
+// person rejected, or whose question they dismissed, in the way that ends
+// the turn.
+//
+// @decision(DL-267)
+function refusedByPerson(data) {
+  const message = data?.error?.message
+  return data?.error?.type === "aborted" &&
+    (message === "The user declined this tool call" || message === "The user dismissed this question")
 }
 
 // trackSubagent follows a frame of one of the job's subagents, and
@@ -532,6 +547,7 @@ async function nudge(ctx, sessionID) {
     return
   }
   if (loop.inFlight) {
+    loop.nudgeOwed = true
     record("nudge.skipped", { reason: "in-flight" })
     return
   }
@@ -1359,6 +1375,12 @@ export default {
           // it belongs to.
           //
           // @decision(DL-054)
+          // A call a person refused ends its turn as an interrupt. The
+          // refusal is good for that turn only.
+          //
+          // @decision(DL-267)
+          if (type === "session.tool.failed" && evSession && refusedByPerson(data)) loop.refusedIn.add(evSession)
+          const refused = type.startsWith("session.execution.") && loop.refusedIn.delete(evSession)
           // A subagent of the job's: whether it is still working decides
           // whether the job's own turn end continues.
           //
@@ -1372,6 +1394,7 @@ export default {
             if (loop.session && execSession && execSession !== loop.session) continue
           }
           if (type === "session.execution.started") {
+            loop.nudgeOwed = false
             loop.inFlight = true
             loop.started += 1
             continue
@@ -1387,21 +1410,29 @@ export default {
             // A person's interrupt takes the job over, and Interrupt
             // resumes what they sent: held here, so the execution that
             // answers it sends no continuation before the supervisor's
-            // pass. A tool-call reject is reason "shutdown" and holds
-            // nothing.
+            // pass. A rejected call or a dismissed question ends the
+            // turn with the same event and holds nothing.
             //
-            // @decision(DL-053)
+            // @decision(DL-053) @decision(DL-267)
             const reason = ev?.data?.reason ?? ev?.properties?.reason
-            if (type === "session.execution.interrupted" && reason === "user" && !loop.paused) {
+            if (type === "session.execution.interrupted" && reason === "user" && !refused && !loop.paused) {
               loop.paused = true
               record("loop.held", { reason: "interrupted" })
             }
+            // The answer that refused the call also released the loop,
+            // and its resume may have come before this turn ended.
+            //
+            // @decision(DL-267)
+            const owed = loop.nudgeOwed
+            loop.nudgeOwed = false
+            if (type === "session.execution.interrupted" && refused && owed) await nudge(ctx, evSession)
             // @decision(DL-048)
             if (type === "session.execution.failed") turnFailed(ctx, ev)
             continue
           }
           if (type !== "session.execution.succeeded") continue
           loop.inFlight = false
+          loop.nudgeOwed = false
           loop.failures = 0
           // Every queued item has been delivered by the time an execution
           // succeeds (DL-019), so anything still counted was a delivery

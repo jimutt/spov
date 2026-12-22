@@ -177,8 +177,10 @@ func TestIntegrationSIM1ImageAttachments(t *testing.T) {
 	// The frames: which carry the bytes, and how large they are.
 	t.Logf("frames over 64 KiB:\n%s", frames.large(64<<10))
 	t.Logf("frames naming files, by type: %v", frames.withFiles())
-	if n := frames.largest("session.inbox.enqueued"); n <= MaxLogFrameBytes {
-		t.Errorf("no enqueue frame passed MaxLogFrameBytes (largest %d)", n)
+	// Past what a row stores, so the recorder has to take the bytes out,
+	// and within what its reader takes (DL-205).
+	if n := frames.largest("session.inbox.enqueued"); n <= MaxStoredFrameBytes || n > MaxLogFrameBytes {
+		t.Errorf("the largest enqueue frame is %d B, want one over %d and within %d", n, MaxStoredFrameBytes, MaxLogFrameBytes)
 	}
 	for _, name := range []string{"session.inbox.delivered", "session.execution.started"} {
 		if n := frames.largest(name); n > 64<<10 {

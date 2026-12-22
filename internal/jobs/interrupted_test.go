@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/opencode/contract"
 	"github.com/jimutt/spov/internal/store"
 )
@@ -273,18 +274,17 @@ func TestAQuestionTheInterruptEndedDoesNotPark(t *testing.T) {
 	}); n != 1 {
 		t.Errorf("outstanding = %d, want 1: an earlier stop swallowed a later turn's question", n)
 	}
-	// A human's reject raises the event with reason "shutdown" and must
-	// clear nothing: that job really is parked.
+	// A shutdown clears nothing: that job really is parked.
 	if n := unansweredPermissions([]store.Event{
 		ask("per_1"), interruptEvent(t, clock, stopReasonShutdown),
 	}); n != 1 {
-		t.Errorf("outstanding = %d, want 1: a reject's event cleared a real park", n)
+		t.Errorf("outstanding = %d, want 1: a shutdown cleared a real park", n)
 	}
 }
 
 // TestAHumanRejectIsNotASandboxShutdown checks a human's tool-call
-// reject, which also carries reason "shutdown", is not read as the
-// sandbox timing out.
+// reject, which carried reason "shutdown" up to OpenCode 2.4, is not read
+// as the sandbox timing out.
 //
 // @decision(DL-053) @decision(DL-050)
 func TestAHumanRejectIsNotASandboxShutdown(t *testing.T) {
@@ -352,5 +352,74 @@ func TestACallStoppedBeforeItStartedDidNotRun(t *testing.T) {
 	}
 	if !strings.Contains(conduct.Detail, "stopped") {
 		t.Errorf("conduct says %q, which does not say the calls were stopped", conduct.Detail)
+	}
+}
+
+// toolFailedEvent is the frame of a call that failed with this error, in
+// a conversation.
+func toolFailedEvent(t *testing.T, conversation, kind, message string) store.Event {
+	t.Helper()
+	return store.Event{
+		Source: store.SourceOpenCode, Name: "session.tool.failed", ConversationID: conversation,
+		Raw: contract.Event(t, "session.tool.failed", 8, fmt.Sprintf(
+			`{"sessionID":"ses_1","assistantMessageID":"msg_1","id":"call_1","error":{"type":%q,"message":%q},"executed":false}`,
+			kind, message)),
+	}
+}
+
+// TestARefusedCallsInterruptIsNotAPersonsStop checks that the interrupt a
+// refused call causes, which carries reason "user" from OpenCode 2.5.1,
+// is not read as a person stopping the turn, and that it excuses only the
+// turn and the conversation it belongs to.
+//
+// @decision(DL-267)
+func TestARefusedCallsInterruptIsNotAPersonsStop(t *testing.T) {
+	declined := toolFailedEvent(t, "c1", refusalByHuman, declinedMessage)
+	in := func(conversation string) store.Event {
+		e := interruptEvent(t, clock, stopReasonUser)
+		e.ConversationID = conversation
+		return e
+	}
+	started := store.Event{
+		Source: store.SourceOpenCode, Name: "session.execution.started", ConversationID: "c1",
+		Raw: contract.Event(t, "session.execution.started", 10, `{"sessionID":"ses_1"}`),
+	}
+	for _, tc := range []struct {
+		name   string
+		events []store.Event
+		want   int
+	}{
+		{"a rejected permission", []store.Event{declined, in("c1")}, 0},
+		{"a dismissed question", []store.Event{toolFailedEvent(t, "c1", refusalByHuman, opencode.DismissedQuestionMessage), in("c1")}, 0},
+		{"a call the interrupt stopped", []store.Event{toolFailedEvent(t, "c1", refusalByHuman, interruptedMessage), in("c1")}, 1},
+		{"a reject with a message, then an interrupt", []store.Event{toolFailedEvent(t, "c1", "permission.rejected", "use read"), in("c1")}, 1},
+		{"an interrupt right after the reject's", []store.Event{declined, in("c1"), in("c1")}, 1},
+		{"an interrupt of a later turn", []store.Event{declined, started, in("c1")}, 1},
+		{"another conversation's interrupt", []store.Event{declined, in("c2")}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := len(humanStops(tc.events)); got != tc.want {
+				t.Errorf("human stops = %d, want %d", got, tc.want)
+			}
+		})
+	}
+
+	// The refused turn's other requests ended with it; another
+	// conversation's is still a park, which vetoes the run.
+	ask := func(conversation string) store.Event {
+		return store.Event{
+			Source: store.SourceEphemeral, Name: eventPermissionAsked, ConversationID: conversation,
+			Raw: contract.Event(t, eventPermissionAsked, 0, `{"id":"per_1","sessionID":"ses_1","action":"shell","resources":["x"]}`),
+		}
+	}
+	for conversation, want := range map[string]int{"c1": 0, "c2": 1} {
+		if n := unansweredPermissions([]store.Event{ask(conversation), declined, in("c1")}); n != want {
+			t.Errorf("a request of %s after a reject in c1: outstanding = %d, want %d", conversation, n, want)
+		}
+	}
+	got := judge(reportJob(), append(passingGates(), ask("c2"), declined, in("c1")),
+		[]store.Message{toolMessage(partRan)}, aReport())
+	if got.State != store.JobBlocked {
+		t.Errorf("a run with another conversation's request open was judged %v (%q), want blocked", got.State, got.Summary)
 	}
 }

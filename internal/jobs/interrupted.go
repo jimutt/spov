@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/store"
 )
 
@@ -16,26 +17,27 @@ import (
 // remaining signals agree — the part's time.completed lands within
 // stopWindow of a session.execution.interrupted event with reason "user",
 // and the error message matches the interrupt's wording. Neither signal
-// alone is enough: filtering the event on reason is required because a
-// human's reject also raises session.execution.interrupted, at the same
-// proximity, with reason "shutdown".
+// alone is enough: a human's reject also raises
+// session.execution.interrupted, at the same proximity, with reason
+// "shutdown" up to OpenCode 2.4 and "user" from 2.5.1, so
+// interruptedTurns tells the turns a refused call ended apart.
 //
-// @decision(DL-053) @decision(DL-050)
+// @decision(DL-053) @decision(DL-267) @decision(DL-050)
 
 const (
 	// stopReasonUser is the interrupted `reason` a person stopping a
 	// turn carries.
 	stopReasonUser = "user"
 	// stopReasonShutdown is OpenCode's own housekeeping reason — and also
-	// what a human's tool-call reject produces, which is why wasShutDown
-	// needs a second signal.
+	// what a human's tool-call reject produced up to OpenCode 2.4, which
+	// is why wasShutDown needs a second signal.
 	stopReasonShutdown = "shutdown"
 	// interruptedMessage is what OpenCode writes on a part its own
 	// interrupt stopped. Corroboration only.
 	interruptedMessage = "Tool execution interrupted"
 	// declinedMessage is what a human's reject writes. Corroboration
 	// only — see declineTimes.
-	declinedMessage = "The user declined this tool call"
+	declinedMessage = opencode.DeclinedCallMessage
 	// stopWindow is how far a part's `time.completed` may sit from the
 	// interrupt event and still be one that interrupt stopped. Measured
 	// at 7-14ms against 17-22s for the part a human refused in the same
@@ -50,20 +52,78 @@ const (
 //
 // @decision(DL-053)
 func humanStops(events []store.Event) []int64 {
-	return interruptsBecause(events, stopReasonUser)
+	ends := interruptedTurns(events)
+	var out []int64
+	for i, e := range events {
+		if ends[i] == stoppedByPerson {
+			out = append(out, frameCreated(e.Raw))
+		}
+	}
+	return out
 }
 
-// isHumanStop reports whether one event is a turn a person stopped.
+// turnEnd is what a person did that ended a turn as interrupted.
+type turnEnd int
+
+const (
+	stoppedByPerson turnEnd = iota + 1
+	refusedByPerson
+)
+
+// interruptedTurns tells, by index, each interrupted event a person
+// caused: stopping the turn (reason "user"), or refusing a call in it,
+// whatever the reason. The refused call's session.tool.failed comes
+// before the interrupt it causes, in the same conversation.
 //
-// @decision(DL-053)
-func isHumanStop(e store.Event) bool {
-	if e.Source != store.SourceOpenCode {
+// @decision(DL-053) @decision(DL-267)
+func interruptedTurns(events []store.Event) map[int]turnEnd {
+	ends := map[int]turnEnd{}
+	refused := map[string]bool{}
+	for i, e := range events {
+		if e.Source != store.SourceOpenCode {
+			continue
+		}
+		switch {
+		case strings.HasSuffix(e.Name, ".tool.failed"):
+			if isRefusedCall(e.Raw) {
+				refused[e.ConversationID] = true
+			}
+		case strings.HasSuffix(e.Name, ".execution.interrupted"):
+			switch {
+			case refused[e.ConversationID]:
+				ends[i] = refusedByPerson
+			case interruptReason(e.Raw) == stopReasonUser:
+				ends[i] = stoppedByPerson
+			}
+			delete(refused, e.ConversationID)
+		case strings.Contains(e.Name, ".execution."):
+			delete(refused, e.ConversationID)
+		}
+	}
+	return ends
+}
+
+// isRefusedCall reports whether a session.tool.failed frame is a call
+// whose permission a person rejected, or whose question they dismissed,
+// in the way that ends the turn. A reject with a message fails the call
+// as permission.rejected and the turn goes on.
+//
+// @decision(DL-267)
+func isRefusedCall(raw []byte) bool {
+	var frame struct {
+		Data struct {
+			Error struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+			} `json:"error"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &frame); err != nil {
 		return false
 	}
-	if !strings.HasSuffix(e.Name, ".execution.interrupted") {
-		return false
-	}
-	return interruptReason(e.Raw) == stopReasonUser
+	failure := frame.Data.Error
+	return failure.Type == refusalByHuman &&
+		(failure.Message == opencode.DeclinedCallMessage || failure.Message == opencode.DismissedQuestionMessage)
 }
 
 // interruptsBecause reads the instants of every turn interrupted for

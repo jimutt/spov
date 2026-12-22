@@ -409,6 +409,17 @@ const goalEpilogue = "\n\nWhen this goal is met, call the " + CompletionTool +
 // @decision(DL-048) @decision(DL-039)
 const LoopStoppedMarker = "SPOV_LOOP_STOPPED"
 
+// DeclinedCallMessage and DismissedQuestionMessage are what OpenCode
+// writes on a call whose permission a person rejected and on a question
+// they dismissed, either of which ends the turn. spov-goal.js holds the
+// same two (TestTheRefusalMessagesMatchThePlugin).
+//
+// @decision(DL-267)
+const (
+	DeclinedCallMessage      = "The user declined this tool call"
+	DismissedQuestionMessage = "The user dismissed this question"
+)
+
 // CheckEvent is the evidence event the plugin writes when it has run
 // the repo's check command, and CheckTimeout bounds that run. CheckEvent
 // is a literal shared with spov-goal.js; TestTheCheckEventMatchesThePlugin

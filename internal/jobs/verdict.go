@@ -768,10 +768,12 @@ func anyToolCall(messages []store.Message) bool {
 //
 // @decision(DL-050) @decision(DL-046)
 func unansweredPermissions(events []store.Event) int {
-	asked := map[string]bool{}
+	// Each open request with the conversation that raised it.
+	asked := map[string]string{}
 	answered := map[string]bool{}
 	unreadable := 0
-	for _, e := range events {
+	ends := interruptedTurns(events)
+	for i, e := range events {
 		if e.Source == store.SourceSpov && e.Name == MarkerAnswered {
 			if id := AnsweredRequest(e.Raw); id != "" {
 				answered[id] = true
@@ -783,12 +785,21 @@ func unansweredPermissions(events []store.Event) int {
 		}
 		// A human stop ends the turn, so it clears every question asked
 		// before it. Events are in position order, so a later ask is a
-		// real park.
+		// real park. A refused call ends only its own conversation's turn,
+		// and with it that turn's other requests.
 		//
-		// @decision(DL-053) @decision(DL-050)
-		if isHumanStop(e) {
-			asked = map[string]bool{}
+		// @decision(DL-053) @decision(DL-267) @decision(DL-050)
+		switch ends[i] {
+		case stoppedByPerson:
+			asked = map[string]string{}
 			unreadable = 0
+			continue
+		case refusedByPerson:
+			for id, conversation := range asked {
+				if conversation == e.ConversationID {
+					delete(asked, id)
+				}
+			}
 			continue
 		}
 		switch e.Name {
@@ -798,7 +809,7 @@ func unansweredPermissions(events []store.Event) int {
 				unreadable++
 				continue
 			}
-			asked[id] = true
+			asked[id] = e.ConversationID
 		case eventPermissionReplied:
 			if id := permissionRequestID(e.Raw); id != "" {
 				// An unpairable reply clears nothing, so it cannot hide a park.
@@ -852,8 +863,8 @@ func permissionRequestID(raw []byte) string {
 
 // wasShutDown reports that a turn was interrupted by the sandbox
 // stopping rather than by anything about the work. A human's tool-call
-// reject raises the same `shutdown` interrupt, so a shutdown near a
-// declined call is not counted. Without that correlation the shutdown
+// reject raised the same `shutdown` interrupt up to OpenCode 2.4, so a
+// shutdown near a declined call is not counted. Without that correlation the shutdown
 // counts.
 //
 // @decision(DL-050) @decision(DL-053)
