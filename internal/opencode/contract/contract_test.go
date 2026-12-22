@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -48,17 +47,18 @@ func TestTheDocumentIsThePinnedBuilds(t *testing.T) {
 // The validator checks the keywords it knows and reads past the ones it
 // ignores. A keyword it has never seen would be read past silently, so
 // a document that uses one fails until the validator learns it. Every
-// pattern must compile as Go reads it, or it fails on the first request
-// or frame it meets rather than at the bump.
+// pattern must compile as the validator reads it, after its translation
+// of a class lookahead, or it fails on the first request or frame it
+// meets rather than at the bump.
 //
-// @decision(DL-035) @decision(DL-145)
+// @decision(DL-035) @decision(DL-145) @decision(DL-266)
 func TestTheValidatorKnowsEveryKeywordTheDocumentUses(t *testing.T) {
 	unknown, patterns := documentKeywords(t, document)
 	for _, k := range unknown {
 		t.Errorf("the document uses the schema keyword %q, which the validator neither checks nor ignores", k)
 	}
 	for _, p := range patterns {
-		t.Errorf("the document's pattern %s does not compile in Go", p)
+		t.Errorf("the document's pattern %s does not compile as the validator reads it", p)
 	}
 }
 
@@ -92,7 +92,7 @@ func TestTheKeywordSweepFindsWhatTheValidatorWouldMiss(t *testing.T) {
 
 // documentKeywords walks every schema of a document and returns the
 // keywords the validator neither checks nor ignores, and the patterns
-// Go's regexp cannot compile.
+// the validator cannot compile.
 func documentKeywords(t *testing.T, raw []byte) (unknown, badPatterns []string) {
 	t.Helper()
 	var doc struct {
@@ -115,7 +115,7 @@ func documentKeywords(t *testing.T, raw []byte) (unknown, badPatterns []string) 
 	}
 	seen := map[string]bool{}
 	compiles := func(p string) {
-		if _, err := regexp.Compile(p); err != nil && !seen["pattern:"+p] {
+		if _, err := compiled(p); err != nil && !seen["pattern:"+p] {
 			seen["pattern:"+p] = true
 			badPatterns = append(badPatterns, fmt.Sprintf("%q", p))
 		}
@@ -236,6 +236,7 @@ func TestTheValidatorsRules(t *testing.T) {
 	  "components": {"schemas": {
 	    "Body": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1, "maximum": 9}, "properties": {
 	      "n": {"type": "number", "exclusiveMinimum": 0},
+	      "path": {"type": "string", "pattern": "^\\/(?![/\\\\])[^\\\\\\s]*$"},
 	      "pair": {"type": "array", "prefixItems": [{"type": "string"}, {"type": "boolean"}], "minItems": 2},
 	      "capped": {"type": "array", "items": {"type": "string"}, "maxItems": 2},
 	      "list": {"type": "array", "items": {"type": ["string", "null"]}},
@@ -281,6 +282,13 @@ func TestTheValidatorsRules(t *testing.T) {
 		{"/a/1", `{"loop":1}`, "too deep"},
 		{"/a/1", `{"bad":1}`, "unsupported $ref"},
 		{"/a/1", `{"re":"x"}`, "pattern"},
+		{"/a/1", `{"path":"/v1/models"}`, ""},
+		{"/a/1", `{"path":"/"}`, ""},
+		{"/a/1", `{"path":"/a/b"}`, ""},
+		{"/a/1", `{"path":"//x"}`, "does not match"},
+		{"/a/1", `{"path":"/\\x"}`, "does not match"},
+		{"/a/1", `{"path":"/a b"}`, "does not match"},
+		{"/a/1", `{"path":"/a\\b"}`, "does not match"},
 		{"/a/1", `{"name":"åä"}`, ""},
 		{"/a/1", `{"name":"å"}`, "shorter than 2"},
 		{"/a/1", `{"short":"abc"}`, ""},

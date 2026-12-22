@@ -68,7 +68,7 @@ var RefusedOpenCodeEnv = []string{
 	"OPENCODE_RIPGREP_PATH", "OPENCODE_SERVICE_BIND_TIMEOUT_MS",
 	"OPENCODE_SERVICE_REGISTRATION_INTERVAL_MS",
 	"OPENCODE_CLIENT", "OPENCODE_ROUTE", "OPENCODE_SESSION_ID",
-	"OPENCODE_FLAGS",
+	"OPENCODE_FLAGS", "OPENCODE_WEB_DIR",
 }
 
 // SpovEnvNames are the variables spov sets in a session's main container

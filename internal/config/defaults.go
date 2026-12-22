@@ -67,7 +67,7 @@ func Defaults() Config {
 // resolves an image nobody has published.
 //
 // @decision(DL-035) @decision(DL-032)
-const DefaultOpenCodeVersion = "2.5.1"
+const DefaultOpenCodeVersion = "2.6.5"
 
 // MinIdleTimeout is the floor the sandbox package enforces; re-exported
 // so config errors can name it.

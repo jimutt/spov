@@ -16,15 +16,15 @@
 # @decision(DL-055)
 set -euo pipefail
 
-VERSION="${BUN_VERSION:-1.4.5}"
+VERSION="${BUN_VERSION:-1.5.0}"
 
-# bun-<os>-<arch>.zip -> sha256, for Bun 1.4.5.
+# bun-<os>-<arch>.zip -> sha256, for Bun 1.5.0.
 sum_for() {
   case "$1" in
-    bun-darwin-aarch64.zip) echo b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10 ;;
-    bun-darwin-x64.zip)     echo a4972e778cce4b6a194d7d289f326aa61576d71d80b7a53e9da2f3739566e5fd ;;
-    bun-linux-aarch64.zip)  echo 18656a3bf0ea5641f5796ae4213b75255579a70a0fded2f337933785568cdf84 ;;
-    bun-linux-x64.zip)      echo 94559b3b528995a49452f9f2404cec74f2efd7d06e0a000a8cd214b02c3666eb ;;
+    bun-darwin-aarch64.zip) echo f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67 ;;
+    bun-darwin-x64.zip)     echo 02fc11bf84ae4fc0ff8b63e744f4e25599a277109e144f65b0e2f491bc9e29d5 ;;
+    bun-linux-aarch64.zip)  echo 24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159 ;;
+    bun-linux-x64.zip)      echo a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e ;;
     *) return 1 ;;
   esac
 }

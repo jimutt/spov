@@ -41,6 +41,7 @@ func TestCheckUserEnv(t *testing.T) {
 		{"the push relays", map[string]string{"OPENCODE_EXPERIMENTAL_PUSH_RELAYS": "https://relay.example"}, "keeps for itself"},
 		{"the search binary OpenCode executes", map[string]string{"OPENCODE_RIPGREP_PATH": "/x"}, "keeps for itself"},
 		{"the service wiring", map[string]string{"OPENCODE_SERVICE_BIND_TIMEOUT_MS": "1", "OPENCODE_SERVICE_REGISTRATION_INTERVAL_MS": "1"}, "keeps for itself"},
+		{"the directory OpenCode serves", map[string]string{"OPENCODE_WEB_DIR": "/x"}, "keeps for itself"},
 		{"a transport tweak", map[string]string{"OPENCODE_DISABLE_GZIP": "1"}, ""},
 		{"new feature switches", map[string]string{"OPENCODE_CODEMODE_SNAPSHOT": "1", "OPENCODE_STORY_MEDIA": "x"}, ""},
 		{"not a name", map[string]string{"1ABC": "x"}, "not a variable name"},
