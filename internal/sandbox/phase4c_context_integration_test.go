@@ -33,21 +33,18 @@ func TestIntegrationS8ContextSystemShape(t *testing.T) {
 	}
 	text := string(blob)
 
-	// 1. The hook is dispatched with a `system` member. Find those
-	//    call sites so the rest is read from the right place rather
-	//    than from anywhere the word "system" appears.
-	dispatch := regexp.MustCompile(`["']context["']\s*,\s*\{[^}]{0,400}`)
-	sites := dispatch.FindAllString(text, -1)
-	t.Logf("found %d candidate context-hook dispatch sites", len(sites))
-	for i, s := range sites {
-		if len(s) > 300 {
-			s = s[:300]
+	// 1. The hook is dispatched per kind of request, each naming its hook:
+	//    `primary:(d)=>o("primary",d,s("context",d.agent))`, and the same
+	//    for a compaction (read at 2.4.4, 2.5.1 and 2.6.5).
+	const id = `[A-Za-z_$][A-Za-z0-9_$]*`
+	for _, h := range []struct{ kind, hook string }{{"primary", "context"}, {"compaction", "compaction"}} {
+		site := regexp.MustCompile(h.kind + `:\(` + id + `\)=>` + id + `\("` + h.kind + `",` + id + `,` + id + `\("` + h.hook + `",`).FindString(text)
+		if site == "" {
+			t.Errorf("no dispatch of the %q hook for a %s request found: the hook name or its dispatch has changed, "+
+				"and spov-goal.js pushes the goal through exactly this", h.hook, h.kind)
+			continue
 		}
-		t.Logf("  site %d: %s", i, oneLine(s))
-	}
-	if len(sites) == 0 {
-		t.Error("no context-hook dispatch site found: the hook name or its payload has changed, " +
-			"and spov-goal.js pushes the goal through exactly this")
+		t.Logf("a %s request dispatches the %q hook: %s", h.kind, h.hook, oneLine(site))
 	}
 
 	// 2. What goes into system[]: a plain-string array or an array of

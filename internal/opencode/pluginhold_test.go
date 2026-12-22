@@ -96,6 +96,10 @@ const __subscription = {
     let i = 0
     return {
       next: async () => {
+        // A step { command } runs /spov-goal between two events.
+        while (__events[i]?.command) {
+          await __command.execute({ sessionID: "ses_test", prompt: { text: __events[i++].command } })
+        }
         if (i < __events.length) {
           if (` + strconv.Itoa(gapMs) + ` > 0) await new Promise((r) => setTimeout(r, ` + strconv.Itoa(gapMs) + `))
           return { value: __events[i++], done: false }
@@ -314,8 +318,7 @@ func TestAnotherSessionsMessageDoesNotHold(t *testing.T) {
 }
 
 // A person's interrupt takes the job over: the execution that answers
-// what they sent ends with no continuation. A reject's "shutdown" holds
-// nothing.
+// what they sent ends with no continuation. A "shutdown" holds nothing.
 //
 // @decision(DL-053)
 func TestAUserInterruptHoldsTheLoop(t *testing.T) {
@@ -331,5 +334,91 @@ func TestAUserInterruptHoldsTheLoop(t *testing.T) {
 	run = driveEvents(t, []string{holdStarted, shutdown, holdStarted, holdSucceeded}, "")
 	if len(evidenceNamed(run, "loop.held")) != 0 || len(run.Synth) != 1 {
 		t.Errorf("a reject's shutdown held the loop: %v", run.Evidence)
+	}
+}
+
+// A call a person refused ends the turn as an interrupt with reason
+// "user" from OpenCode 2.5.1, and holds nothing: the job goes on once it
+// is released. It excuses only its own turn, and only the job's own call.
+//
+// @decision(DL-267)
+func TestARefusedCallDoesNotHoldTheLoop(t *testing.T) {
+	const interrupted = `{ type: "session.execution.interrupted", data: { sessionID: "ses_test", reason: "user" } }`
+	failed := func(session, kind, message string) string {
+		return `{ type: "session.tool.failed", data: { sessionID: "` + session + `", id: "call_1",` +
+			` error: { type: "` + kind + `", message: "` + message + `" }, executed: false } }`
+	}
+	declined := failed("ses_test", "aborted", DeclinedCallMessage)
+	for _, tc := range []struct {
+		name   string
+		events []string
+		held   bool
+	}{
+		{"a rejected permission", []string{holdStarted, declined, interrupted, holdStarted, holdSucceeded}, false},
+		{"a dismissed question", []string{holdStarted, failed("ses_test", "aborted", DismissedQuestionMessage), interrupted, holdStarted, holdSucceeded}, false},
+		{"a call the interrupt stopped", []string{holdStarted, failed("ses_test", "aborted", "Tool execution interrupted"), interrupted, holdStarted, holdSucceeded}, true},
+		{"a reject with a message, then an interrupt", []string{holdStarted, failed("ses_test", "permission.rejected", "use read"), interrupted, holdStarted, holdSucceeded}, true},
+		{"an interrupt right after the reject's", []string{holdStarted, declined, interrupted, interrupted, holdStarted, holdSucceeded}, true},
+		{"an interrupt of a later turn", []string{holdStarted, declined, interrupted, holdStarted, interrupted, holdStarted, holdSucceeded}, true},
+		{"a subagent's refused call", []string{holdStarted, failed("ses_kid", "aborted", DeclinedCallMessage), interrupted, holdStarted, holdSucceeded}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := driveEvents(t, tc.events, "")
+			if held := len(evidenceNamed(run, "loop.held")) == 1; held != tc.held {
+				t.Errorf("held = %v, want %v; evidence: %v", held, tc.held, run.Evidence)
+			}
+			if continued := len(run.Synth) == 1; continued == tc.held {
+				t.Errorf("continuations = %d with held = %v", len(run.Synth), tc.held)
+			}
+		})
+	}
+}
+
+// A blocked job's answer releases the loop, and the release can come
+// before or after the refused turn ends. Either way the loop goes on, once,
+// and only for a turn a refusal ended.
+//
+// @decision(DL-267)
+func TestAReleaseAroundARefusedTurnsEndContinuesTheLoop(t *testing.T) {
+	const (
+		interrupted = `{ type: "session.execution.interrupted", data: { sessionID: "ses_test", reason: "user" } }`
+		declined    = `{ type: "session.tool.failed", data: { sessionID: "ses_test", id: "call_1",` +
+			` error: { type: "aborted", message: "` + DeclinedCallMessage + `" }, executed: false } }`
+		resume = `{ command: "resume" }`
+		pause  = `{ command: "pause" }`
+	)
+	for _, tc := range []struct {
+		name   string
+		events []string
+		want   int
+	}{
+		{"before the turn ends", []string{holdStarted, declined, resume, interrupted}, 1},
+		{"after the turn ends", []string{holdStarted, declined, interrupted, resume}, 1},
+		{"before, then paused again", []string{holdStarted, declined, resume, pause, interrupted}, 0},
+		{"no release", []string{holdStarted, declined, interrupted}, 0},
+		{"a person's interrupt after a release", []string{holdStarted, resume, interrupted}, 0},
+		{"a release in an earlier turn", []string{holdStarted, resume, holdSucceeded, holdStarted, declined, interrupted}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := driveEvents(t, tc.events, "")
+			// The replies to /spov-goal are synthetics too, and start no turn.
+			continued := len(evidenceNamed(run, "nudge.sent")) + len(evidenceNamed(run, "continue.sent"))
+			if continued != tc.want {
+				t.Errorf("continuations = %d, want %d; evidence: %v", continued, tc.want, run.Evidence)
+			}
+		})
+	}
+}
+
+// @decision(DL-267)
+func TestTheRefusalMessagesMatchThePlugin(t *testing.T) {
+	source, err := Plugin{Kind: "report", Goal: "g"}.Source()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, message := range []string{DeclinedCallMessage, DismissedQuestionMessage} {
+		if !strings.Contains(source, `message === "`+message+`"`) {
+			t.Errorf("the plugin does not compare a failed call's message with %q", message)
+		}
 	}
 }

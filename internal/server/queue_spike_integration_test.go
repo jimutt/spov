@@ -1074,6 +1074,35 @@ func TestIntegrationSF1Asks(t *testing.T) {
 		wait()
 		dump(r, "permission reject")
 	})
+	// A reject without a message, and below a dismissed question, end the
+	// turn as an interrupt; spov knows them by the failed call before it.
+	//
+	// @decision(DL-267)
+	endsRefused := func(t *testing.T, r *spikeRun, message string) {
+		t.Helper()
+		refused := false
+		for _, f := range frames.of(r.id) {
+			switch f.name {
+			case "session.tool.failed":
+				refused = strings.Contains(f.detail, `"error":{"type":"aborted","message":"`+message+`"}`)
+			case "session.execution.interrupted":
+				if !refused || !f.durable {
+					t.Errorf("the interrupt has no durable failed call saying %q before it", message)
+				}
+				return
+			}
+		}
+		t.Error("the refused turn did not end interrupted")
+	}
+	t.Run("PermissionRejectPlain", func(t *testing.T) {
+		r := newRun()
+		r.prompt("ASKGLOB please", "steer", true)
+		wait()
+		post(r, "/permission/"+askedID(r)+"/reply", map[string]any{"decision": "reject"})
+		wait()
+		dump(r, "permission reject, plain")
+		endsRefused(t, r, opencode.DeclinedCallMessage)
+	})
 	// What settles a permission nobody answered when the turn is
 	// interrupted (DL-020): the page and the supervisor read an ask as
 	// pending until something does.
@@ -1121,6 +1150,7 @@ func TestIntegrationSF1Asks(t *testing.T) {
 		r.note("DELETE /form/%s -> %d %s", fid, code, clip(string(out), 300))
 		wait()
 		dump(r, "question cancelled")
+		endsRefused(t, r, opencode.DismissedQuestionMessage)
 	})
 }
 

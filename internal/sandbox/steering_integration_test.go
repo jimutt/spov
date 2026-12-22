@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/opencode/contract"
 )
 
@@ -1380,120 +1381,61 @@ func TestIntegrationSLS3InterruptVersusReject(t *testing.T) {
 			" pin, so the likelier reading is the timing")
 	}
 
-	// The event must identify the part spov stopped and not the one a
-	// human refused. A reject raises session.execution.interrupted too,
-	// so the frames are grouped by reason rather than counted.
-	interrupts := col.seenNamed("session.execution.interrupted", session)
-	t.Logf("session.execution.interrupted frames for this session: %d", len(interrupts))
-	byReason := map[string][]sseFrame{}
-	for _, f := range interrupts {
-		reason := steerFrameReason(f)
-		byReason[reason] = append(byReason[reason], f)
-		t.Logf("  reason=%q created=%d durable=%t  %s",
-			reason, steerFrameCreated(f), steerIsDurable(f), truncate(f.Data, 300))
+	// Both acts raise session.execution.interrupted, with one reason from
+	// 2.5.1 ("user"; a reject's was "shutdown" at 2.4.4). What tells them
+	// apart is the refused call's own session.tool.failed, which comes
+	// before the interrupt it causes (DL-267).
+	type ending struct {
+		reason   string
+		created  int64
+		declined bool
 	}
-
-	window := int64((5 * time.Second).Milliseconds())
-	gap := func(at int64, p *steerToolPart) int64 {
-		d := p.Time.Completed - at
-		if d < 0 {
-			d = -d
-		}
-		return d
-	}
-	// The negative half, and the one that decides the mechanism: does
-	// correlating on the EVENT alone sweep up the human's refusal?
-	for reason, frames := range byReason {
-		if reason == "user" {
+	var endings []ending
+	declined := false
+	for _, f := range col.seen() {
+		if steerFrameSession(f) != session {
 			continue
 		}
-		for _, f := range frames {
-			if at := steerFrameCreated(f); at > 0 && gap(at, refused) <= window {
-				t.Logf("NOTE: a human's reject raises session.execution.interrupted too,"+
-					" reason %q, %d ms from the part it refused. Correlating on the EVENT"+
-					" alone cannot discriminate — the reason is load-bearing, not"+
-					" decoration.", reason, gap(at, refused))
-			}
+		switch steerFrameName(f) {
+		case "session.execution.started":
+			declined = false
+		case "session.tool.failed":
+			declined = declined || strings.Contains(string(f.Data), opencode.DeclinedCallMessage)
+		case "session.execution.interrupted":
+			endings = append(endings, ending{steerFrameReason(f), steerFrameCreated(f), declined})
+			t.Logf("interrupted: reason=%q created=%d after a declined call=%t durable=%t",
+				steerFrameReason(f), steerFrameCreated(f), declined, steerIsDurable(f))
+		}
+	}
+	if len(endings) != 2 {
+		t.Fatalf("%d turns ended interrupted, want 2: the reject's and the interrupt's", len(endings))
+	}
+	reject, stop := endings[0], endings[1]
+	if !reject.declined {
+		t.Error("no declined session.tool.failed came before the reject's interrupt: spov would read the reject as a person's stop")
+	}
+	if stop.declined || stop.reason != "user" {
+		t.Errorf("the interrupt's own event is %+v, want reason \"user\" and no declined call before it", stop)
+	}
+
+	// Gate 3 also pairs a part with its event by time.
+	window := (5 * time.Second).Milliseconds()
+	for _, c := range []struct {
+		name          string
+		event, ending int64
+	}{{"refused", reject.created, refused.Time.Completed}, {"stopped", stop.created, stopped.Time.Completed}} {
+		if d := max(c.event-c.ending, c.ending-c.event); c.event == 0 || c.ending == 0 || d > window {
+			t.Errorf("the %s part ended %d ms from its event (event %d, part %d), want within %d", c.name, d, c.event, c.ending, window)
 		}
 	}
 
-	correlates := false
-	users := byReason["user"]
-	switch len(users) {
-	case 0:
-		t.Error(`no session.execution.interrupted carried reason "user", though S-LS2` +
-			" measured one at this pin. mechanism (2) has no input it can trust," +
-			" so only the string match is left, or nothing")
-	case 1:
-		at := steerFrameCreated(users[0])
-		stoppedNear, refusedNear := gap(at, stopped), gap(at, refused)
-		t.Logf(`the reason="user" event is %d ms from the INTERRUPTED part and %d ms from`+
-			" the REJECTED one", stoppedNear, refusedNear)
-		switch {
-		case at == 0 || stopped.Time.Completed == 0:
-			t.Errorf("no usable clock: event created=%d, part completed=%d",
-				at, stopped.Time.Completed)
-		case stoppedNear > window:
-			t.Errorf("the INTERRUPTED part is %d ms from the event, wider than the %d ms"+
-				" window: correlation cannot identify the part it marked",
-				stoppedNear, window)
-		case refusedNear <= window:
-			t.Errorf("the REJECTED part is ALSO within %d ms of it (%d ms): the two cannot"+
-				" be told apart by time, which is the whole of what mechanism (2) claims",
-				window, refusedNear)
-		default:
-			correlates = true
-			t.Logf(`CONFIRMED: the reason="user" event identifies the part spov stopped`+
-				" (%d ms) and not the one a human refused (%d ms), on ONE clock and in"+
-				" ONE session. Mechanism (2) works — filtered by reason.",
-				stoppedNear, refusedNear)
-		}
-	default:
-		t.Errorf(`%d events carried reason="user" for one interrupt. A window around each`+
-			" would sweep up parts nobody stopped, so a rule would be needed for which"+
-			" of them owns a part", len(users))
+	if e := refused.State.Error; e.Type != "aborted" || e.Message != opencode.DeclinedCallMessage {
+		t.Errorf("the refused part's error is %q %q, want aborted and %q", e.Type, e.Message, opencode.DeclinedCallMessage)
 	}
-
-	// ---- the verdict ------------------------------------------------
-	sameType := refused.State.Error.Type == stopped.State.Error.Type
-	sameMessage := refused.State.Error.Message == stopped.State.Error.Message
-	switch {
-	case !sameType:
-		t.Logf("ANSWERED — mechanism (1) by TYPE, the cheapest outcome. A reject leaves"+
-			" %q and an interrupt leaves %q, measured in ONE run on ONE build. toolPart"+
-			" already reads error.type and DL-050 already treats it as a set, so the check is"+
-			" a list entry: no new field, no change of posture.",
-			refused.State.Error.Type, stopped.State.Error.Type)
-	case !sameMessage:
-		t.Logf("ANSWERED — the types agree (%q) and the MESSAGES differ: reject says %q,"+
-			" interrupt says %q. This is the pairing that did not exist before, since"+
-			" S6 read its wording at 18684 and S-LS2 read the other at 19151. Mechanism"+
-			" (1) is available but it is a string match on text DL-050 documents as"+
-			" never matched on, and nothing would catch a rewording.",
-			refused.State.Error.Type, refused.State.Error.Message, stopped.State.Error.Message)
-		if correlates {
-			t.Log("PREFER mechanism (2), WITH the reason filter: it needs no string, both" +
-				" wordings come from the model-adjacent side of the part, and the run" +
-				" above shows the filter is what makes it work at all. Correlating on" +
-				" the event alone is measurably wrong. Use the message as corroboration" +
-				" if a second signal is wanted — option (3).")
-		}
-	case correlates:
-		t.Logf("ANSWERED — mechanism (2) ALONE. An interrupt and a human reject are"+
-			" identical in the part (type %q, message %q), so no string can separate"+
-			" them and option (1) is dead. The correlation above is confirmed and"+
-			" is what to build on.",
-			refused.State.Error.Type, refused.State.Error.Message)
-	default:
-		t.Errorf("NO DISCRIMINATOR. The parts are identical (type %q, message %q) and the"+
-			" correlation did not hold either, so all three options are"+
-			" exhausted: there is no mechanism. Before"+
-			" concluding that, read the raw parts logged below for any field toolPart"+
-			" drops — that is the first and cheapest answer and it is what turned S-LS2"+
-			" around.", refused.State.Error.Type, refused.State.Error.Message)
-		for _, raw := range toolParts(t, body) {
-			t.Logf("raw part: %s", truncate(raw, 1200))
-		}
+	// An interrupted shell call is "tool.execution" at 2.6.5 and was
+	// "aborted" before; either way it is not a decline.
+	if stopped.State.Error.Message == opencode.DeclinedCallMessage {
+		t.Error("the interrupted part carries the reject's message, so nothing tells them apart")
 	}
 }
 
