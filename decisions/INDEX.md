@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-278 | The composer's plus grows into a speech bubble holding its choices, Send is the size of the plus, and the options panel slides open | accepted | web | web, composer, image-attachments, phone |
 | DL-267 | A turn that ended because a person refused a call is not a turn they stopped | accepted | jobs | jobs, steering, interrupt, opencode-2-5 |
 | DL-266 | The contract validator reads a class lookahead in a pattern through its RE2 equivalent | accepted | opencode | opencode, contract, opencode-2-6 |
 | DL-265 | The composer's working-subagents status opens a list of them, each linking to its own view | accepted | web | web, composer, subagents |
