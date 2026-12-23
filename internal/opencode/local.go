@@ -163,9 +163,15 @@ func (l Locator) Locate(ctx context.Context, want string) (Located, error) {
 	// beats a binary whose version could not be read.
 	var best, refused Located
 	var mismatch error
+	desktop := ""
 	rank := -1
 	for _, candidate := range candidates {
 		got, err := l.version(ctx, candidate)
+		// @decision(DL-270)
+		if errors.Is(err, errDesktopApp) {
+			desktop = candidate
+			continue
+		}
 		if err != nil {
 			if rank < 0 {
 				rank, mismatch = 0, fmt.Errorf("opencode: %s exists but its version could not be read: %w", candidate, err)
@@ -193,6 +199,10 @@ func (l Locator) Locate(ctx context.Context, want string) (Located, error) {
 	}
 	if best.Path != "" {
 		return best, nil
+	}
+	if mismatch == nil && desktop != "" {
+		return Located{}, fmt.Errorf("%w: %s is the OpenCode desktop app, not the CLI; let spov manage a copy with `spov update --finish-client`",
+			ErrBinaryNotFound, desktop)
 	}
 	return refused, mismatch
 }
@@ -254,8 +264,16 @@ func (l Locator) version(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("run %s --version: %w", path, err)
 	}
+	if _, ok := parseDesktopVersion(string(out)); ok {
+		return "", errDesktopApp
+	}
 	return ParseVersion(string(out))
 }
+
+// errDesktopApp says a binary under the CLI's name is the desktop app.
+//
+// @decision(DL-270)
+var errDesktopApp = errors.New("this is the OpenCode desktop app")
 
 // ParseVersion extracts the version from `opencode --version` output,
 // which prints "opencode v2.0.22". The server reports the same build as

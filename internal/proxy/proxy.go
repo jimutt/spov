@@ -303,10 +303,14 @@ func (p *Proxy) handler() http.Handler {
 		// until the connection closes.
 		FlushInterval: -1,
 		Transport:     newTransport(),
-		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			// The upstream error can carry the edge host; the client is
 			// a local TUI or browser, so a generic message is enough.
-			p.warnf("proxy: upstream request failed: %v", err)
+			// One whose client went away, as closing does, is no failure
+			// to report.
+			if r.Context().Err() == nil {
+				p.warnf("proxy: upstream request failed: %v", err)
+			}
 			w.WriteHeader(http.StatusBadGateway)
 		},
 		ModifyResponse: p.modifyResponse,
@@ -407,6 +411,12 @@ func (p *Proxy) allowedHost(host string) bool {
 	}
 	switch name {
 	case "localhost", "127.0.0.1", "::1":
+		return true
+	// 127.0.0.1 mapped into IPv6, as the desktop app is given it, in both
+	// ways a client may write it.
+	//
+	// @decision(DL-277)
+	case "::ffff:127.0.0.1", "::ffff:7f00:1":
 		return true
 	}
 	return false

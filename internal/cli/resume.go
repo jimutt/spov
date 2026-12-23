@@ -60,6 +60,7 @@ func newResumeCmd(env *Env) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("json", "keep")
 	cmd.MarkFlagsMutuallyExclusive("web", "no-attach")
 	cmd.MarkFlagsMutuallyExclusive("web", "json")
+	addDesktopFlag(cmd, &opts.Desktop, "web", "no-attach", "json")
 	cmd.Flags().BoolVar(&opts.Sync, "sync", false,
 		"sync the session's repository changes back to the current checkout when the TUI exits; refused for a session that was not synced or outside its checkout")
 	cmd.Flags().BoolVar(&opts.NoSync, "no-sync", false,
@@ -75,10 +76,11 @@ type resumeOptions struct {
 	NoAttach bool
 	Yes      bool
 	JSON     bool
-	// Web and AllowVersionMismatch are fly's.
+	// Web, Desktop and AllowVersionMismatch are fly's.
 	//
-	// @decision(DL-254)
+	// @decision(DL-254) @decision(DL-268)
 	Web                  bool
+	Desktop              bool
 	AllowVersionMismatch bool
 	// Sync and NoSync are --sync and --no-sync: a synced session syncs back
 	// on exit by default, inside its checkout.
@@ -135,11 +137,17 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 	// start its TUI.
 	//
 	// @decision(DL-240)
-	if !opts.NoAttach && !opts.JSON && !opts.Web {
+	if !opts.NoAttach && !opts.JSON && !opts.Web && !opts.Desktop {
 		if err := checkLocalClient(ctx, env, res.Config, flyOptions{AllowVersionMismatch: opts.AllowVersionMismatch}); err != nil {
 			return err
 		}
 	}
+	// @decision(DL-268) @decision(DL-270)
+	app, err := env.findDesktop(ctx, res.Config, opts.Desktop)
+	if err != nil {
+		return err
+	}
+	defer app.release()
 	if err := env.agreeToResume(view, opts.Yes); err != nil {
 		return err
 	}
@@ -147,6 +155,9 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 		leaving := "leaving the TUI"
 		if opts.Web {
 			leaving = "closing the web UI"
+		}
+		if opts.Desktop {
+			leaving = "closing the desktop app"
 		}
 		_, _ = fmt.Fprintf(env.Err, "note: %v\n  %s will keep the session running; `spov stop %s --sync` from the checkout brings its work back\n",
 			cerr, leaving, viewName(view))
@@ -219,23 +230,28 @@ func runResume(ctx context.Context, env *Env, opts resumeOptions) error {
 	}
 	cfg := res.Config
 	// @decision(DL-254) @decision(DL-025)
-	if opts.Web {
+	if opts.Web || opts.Desktop {
 		expected, source := expectedOpenCodeVersion(ctx, env, cfg)
-		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil {
+		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil && ctx.Err() == nil {
 			closeView(env)
 			printSessionSummary(env, sess)
 			printAttachHintMode(env, sess.Name(), synced)
 			detach(env, sess)
 			return err
 		}
+		env.warnDesktop(app, expected, source)
 		closeView(env)
 		printSessionSummary(env, sess)
-		if err := runWebSession(ctx, env, sess.URL); err != nil {
+		conversation := ""
+		if opts.Desktop {
+			conversation = openingConversation(ctx, env, c, view.ID)
+		}
+		if err := env.openGUI(ctx, c, sess, app, conversation); err != nil {
 			printAttachHintMode(env, sess.Name(), synced)
 			detach(env, sess)
 			return err
 		}
-		finish := finishOptions{keep: opts.Keep, sync: synced, web: true}
+		finish := finishOptions{keep: opts.Keep, sync: synced, web: opts.Web, desktop: opts.Desktop}
 		if synced {
 			finish.noCheckout = cerr
 		}

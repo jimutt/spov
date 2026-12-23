@@ -91,6 +91,19 @@ type Config struct {
 	//
 	// @decision(DL-198)
 	Updates Updates `koanf:"updates"`
+	// Desktop is the OpenCode desktop app on this computer. Only the
+	// user file or the environment may set it.
+	//
+	// @decision(DL-270)
+	Desktop Desktop `koanf:"desktop"`
+}
+
+// Desktop names the OpenCode desktop app `--desktop` opens.
+//
+// @decision(DL-270)
+type Desktop struct {
+	// Path is the app's executable; empty searches the usual places.
+	Path string `koanf:"path"`
 }
 
 // Updates configures the update check.

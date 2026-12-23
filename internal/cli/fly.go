@@ -32,6 +32,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 		allowVersionMismatch bool
 		noAttach             bool
 		web                  bool
+		desktop              bool
 		repos                []string
 		gitName              string
 		gitEmail             string
@@ -71,6 +72,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 				AllowVersionMismatch: allowVersionMismatch,
 				NoAttach:             noAttach,
 				Web:                  web,
+				Desktop:              desktop,
 				Repos:                repos,
 				Identity:             git.Identity{Name: gitName, Email: gitEmail},
 				GitAccess:            gitAccess,
@@ -94,6 +96,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "launch the sandbox and print how to attach, without starting the TUI")
 	cmd.Flags().BoolVar(&web, "web", false, "open the OpenCode web UI in a browser instead of the terminal TUI")
 	cmd.MarkFlagsMutuallyExclusive("web", "no-attach")
+	addDesktopFlag(cmd, &desktop, "web", "no-attach")
 	cmd.Flags().StringArrayVar(&repos, "repo", nil,
 		"repository to bootstrap as owner/name, or platform:owner/name (repeatable); overrides the configured list")
 	cmd.Flags().StringVar(&gitName, "git-name", "", "name for commits made in the sandbox (defaults to your git config)")
@@ -149,6 +152,10 @@ type flyOptions struct {
 	//
 	// @decision(DL-025)
 	Web bool
+	// Desktop opens the OpenCode desktop app instead of the TUI.
+	//
+	// @decision(DL-268)
+	Desktop bool
 	// Repos are --repo values, which take precedence over config.
 	Repos []string
 	// Identity overrides the git identity for this launch. Empty fields
@@ -272,11 +279,18 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// Before the view opens and before anything starts.
 	//
 	// @decision(DL-240)
-	if !opts.NoAttach && !opts.Web {
+	if !opts.NoAttach && !opts.Web && !opts.Desktop {
 		if err := checkLocalClient(ctx, env, cfg, opts); err != nil {
 			return err
 		}
 	}
+
+	// @decision(DL-268) @decision(DL-270)
+	app, err := env.findDesktop(ctx, cfg, opts.Desktop)
+	if err != nil {
+		return err
+	}
+	defer app.release()
 
 	// The drawn view replaces the plain progress lines only on a
 	// terminal. Its teardown is deferred rather than called at the end
@@ -347,24 +361,25 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// whichever client is about to talk to it.
 	//
 	// @decision(DL-025) @decision(DL-035)
-	if opts.Web {
+	if opts.Web || opts.Desktop {
 		expected, source := expectedOpenCodeVersion(ctx, env, cfg)
-		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil {
+		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil && ctx.Err() == nil {
 			closeView(env)
 			printSessionSummary(env, sess)
 			printAttachHintMode(env, name, syncMode)
 			detach(env, sess)
 			return err
 		}
+		env.warnDesktop(app, expected, source)
 		closeView(env)
 		printSessionSummary(env, sess)
-		if err := runWebSession(ctx, env, sess.URL); err != nil {
+		if err := env.openGUI(ctx, c, sess, app, ""); err != nil {
 			printAttachHintMode(env, name, syncMode)
 			detach(env, sess)
 			return err
 		}
 		// @decision(DL-242)
-		return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode, web: true})
+		return env.finishSession(ctx, c, cfg, sess, finishOptions{keep: opts.Keep, sync: syncMode, web: opts.Web, desktop: opts.Desktop})
 	}
 
 	// Prepared while the view is still up: finding the client and
