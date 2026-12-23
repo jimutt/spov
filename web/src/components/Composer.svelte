@@ -9,8 +9,10 @@
   // toolbar is folded away and Send sits beside the field.
   //
   // @decision(DL-059) @decision(DL-019) @decision(DL-052) @decision(DL-106) @decision(DL-117) @decision(DL-211)
-  // @decision(DL-207) @decision(DL-208)
+  // @decision(DL-207) @decision(DL-208) @decision(DL-278)
   import { tick, untrack } from 'svelte';
+  import { cubicOut } from 'svelte/easing';
+  import { Tween, prefersReducedMotion } from 'svelte/motion';
   import { api, unwrap } from '../lib/api/client';
   import { type Command, type Option, type Picked, attached, labelled, listNote, options, pick, pickCommand, row, slashQuery } from '../lib/slash';
   import type { Skill } from '../lib/slash';
@@ -469,6 +471,20 @@
   //
   // @decision(DL-106)
   let optionsOpen = $state(false);
+  // How much of the options panel is drawn, from none (0) to all (1).
+  //
+  // @decision(DL-278)
+  const panel = Tween.of(() => (optionsOpen ? 1 : 0), {
+    duration: () => (prefersReducedMotion.current ? 0 : 220),
+    easing: cubicOut,
+  });
+  // Focus inside the panel goes back to the chip as it closes, or the
+  // toolbar would fold under the reader. @decision(DL-278)
+  function toggleOptions(event: MouseEvent) {
+    const chipButton = event.currentTarget as HTMLElement;
+    if (optionsOpen && document.getElementById('composer-options')?.contains(document.activeElement)) chipButton.focus();
+    optionsOpen = !optionsOpen;
+  }
   // The model and its reasoning mode, if any.
   //
   // @decision(DL-161)
@@ -492,7 +508,7 @@
   // @decision(DL-117)
   let focused = $state(false);
   // The toolbar is folded only when nothing asks for it: no focus, no
-  // words, no options, no send in flight.
+  // words, no options (nor any still closing), no send in flight.
   //
   // @decision(DL-117)
   // From `md` it is always shown, except on a box that would resume,
@@ -506,7 +522,7 @@
     mq.addEventListener?.('change', on);
     return () => mq.removeEventListener?.('change', on);
   });
-  const toolbar = $derived((wide && !compact) || focused || text !== '' || optionsOpen || sending || drafted.length > 0);
+  const toolbar = $derived((wide && !compact) || focused || text !== '' || optionsOpen || panel.current > 0 || sending || drafted.length > 0);
   // Focus that left the form folds it; focus that moved inside does not.
   //
   // @decision(DL-117)
@@ -1193,11 +1209,11 @@
           aria-controls="composer-options"
           data-testid="composer-options-toggle"
           onmousedown={keepFocus}
-          onclick={() => (optionsOpen = !optionsOpen)}
+          onclick={toggleOptions}
         >
           <Icon name="sliders" class="size-4 shrink-0" />
           <span class="truncate">{chip}</span>
-          <Icon name="chevron" class="size-3 shrink-0 transition-transform {optionsOpen ? '-rotate-90' : 'rotate-90'}" />
+          <Icon name="chevron" class="size-3 shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none {optionsOpen ? '-rotate-90' : 'rotate-90'}" />
         </button>
       </span>
 
@@ -1220,35 +1236,41 @@
       </span>
 
       <!-- What the chip opens, inside the container under the toolbar, at
-           every width. @decision(DL-106) @decision(DL-208) -->
+           every width. Clipped only while it moves, since the model list
+           opens out of it. @decision(DL-106) @decision(DL-208) @decision(DL-278) -->
       <div
         id="composer-options"
-        style="grid-row: {fieldRow + 2}"
-        class="{optionsOpen && !compact ? 'flex' : 'hidden'} col-span-2 mt-1 flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center"
+        inert={!optionsOpen}
+        style="grid-row: {fieldRow + 2}; grid-template-rows: {panel.current}fr"
+        class="{(optionsOpen || panel.current > 0) && !compact ? 'grid' : 'hidden'} col-span-2 grid-cols-[minmax(0,1fr)]"
       >
-        <!-- On a running job only: what follows this one message.
-             @decision(DL-059) @decision(DL-052) -->
-        {#if choosesAfter}
-          <label class="flex items-center gap-2 text-md text-soft">
-            Then
-            <select
-              class="rounded-ctl border border-rule-2 bg-raised px-2 py-1 text-md text-ink disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-1"
-              data-testid="composer-after"
-              bind:value={after}
-              disabled={sending}
-            >
-              <option value="continue">continue autonomously</option>
-              <option value="handover">hand over to me</option>
-            </select>
-          </label>
-        {/if}
+        <div class="min-h-0 {panel.current < 1 ? 'overflow-hidden' : ''}" style="opacity: {panel.current}">
+          <div class="mt-1 flex flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center">
+            <!-- On a running job only: what follows this one message.
+                 @decision(DL-059) @decision(DL-052) -->
+            {#if choosesAfter}
+              <label class="flex items-center gap-2 text-md text-soft">
+                Then
+                <select
+                  class="rounded-ctl border border-rule-2 bg-raised px-2 py-1 text-md text-ink disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-1"
+                  data-testid="composer-after"
+                  bind:value={after}
+                  disabled={sending}
+                >
+                  <option value="continue">continue autonomously</option>
+                  <option value="handover">hand over to me</option>
+                </select>
+              </label>
+            {/if}
 
-        <!-- Switching applies from the agent's next step; the reasoning
-             choice is a cell of its own beside it.
-             @decision(DL-014) @decision(DL-161) -->
-        {#if model !== undefined}
-          <ModelSwitch {ref} current={model} {variants} onStale={onVariantsStale} />
-        {/if}
+            <!-- Switching applies from the agent's next step; the reasoning
+                 choice is a cell of its own beside it.
+                 @decision(DL-014) @decision(DL-161) -->
+            {#if model !== undefined}
+              <ModelSwitch {ref} current={model} {variants} onStale={onVariantsStale} />
+            {/if}
+          </div>
+        </div>
       </div>
     </form>
     <!-- Which files were not attached, and whether the model may not read

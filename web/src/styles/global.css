@@ -202,10 +202,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* The one place this app animates: a disclosure's chevron. Off for a
-   reader who asked for less motion.
+/* A disclosure's chevron. Off for a reader who asked for less motion.
 
-   @decision(DL-056) */
+   @decision(DL-056) @decision(DL-278) */
 .chevron {
   transition: transform 150ms ease-out;
 }

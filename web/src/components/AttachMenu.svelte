@@ -3,7 +3,7 @@
   // outline that is a 32 px circle when shut and a speech bubble when
   // open, the button its stem. Nothing in the toolbar moves or is covered.
   //
-  // @decision(DL-207)
+  // @decision(DL-207) @decision(DL-278)
   import { cubicOut } from 'svelte/easing';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import Icon from './Icon.svelte';
