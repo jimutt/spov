@@ -2,6 +2,11 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-272 | The --desktop flag stays hidden until remote files work | proposed | cli | desktop-app, cli |
+| DL-271 | spov runs the desktop app in reusable profiles of its own | proposed | cli | desktop-app, cli |
+| DL-270 | The desktop app is found by what it says it is, and its version only ever warns | proposed | opencode | desktop-app, versions |
+| DL-269 | The server opens the conversation the desktop app joins | proposed | server | desktop-app, api |
+| DL-268 | The --desktop flag opens the OpenCode desktop app on a session, and closing the app ends it as quitting the TUI does | proposed | cli | desktop-app, cli |
 | DL-267 | A turn that ended because a person refused a call is not a turn they stopped | accepted | jobs | jobs, steering, interrupt, opencode-2-5 |
 | DL-266 | The contract validator reads a class lookahead in a pattern through its RE2 equivalent | accepted | opencode | opencode, contract, opencode-2-6 |
 | DL-265 | The composer's working-subagents status opens a list of them, each linking to its own view | accepted | web | web, composer, subagents |
