@@ -54,6 +54,7 @@
   } from '../lib/steer';
   import { Committed } from '../lib/jobform';
   import { type ResumeView, resumed } from '../lib/resume';
+  import AttachMenu from './AttachMenu.svelte';
   import Icon from './Icon.svelte';
   import ImageDialog from './ImageDialog.svelte';
   import InfoToggle from './InfoToggle.svelte';
@@ -597,7 +598,6 @@
     if (!toolbar) menuOpen = false;
   });
   let picker = $state<HTMLInputElement | null>(null);
-  let plus = $state<HTMLElement | null>(null);
   // The models list, read once an image is first attached, says whether
   // the session's model takes images. @decision(DL-207)
   let imageModels = $state<{ models: string[]; image_input?: string[] | null }[] | undefined>(undefined);
@@ -712,25 +712,7 @@
     };
   });
 
-  // The menu closes on Escape, a press outside it, or a choice.
-  $effect(() => {
-    if (!menuOpen) return;
-    const away = (e: PointerEvent) => {
-      if (plus && e.target instanceof Node && !plus.parentElement?.contains(e.target)) menuOpen = false;
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') menuOpen = false;
-    };
-    window.addEventListener('pointerdown', away);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('pointerdown', away);
-      window.removeEventListener('keydown', key);
-    };
-  });
-
   function pickImages() {
-    menuOpen = false;
     picker?.click();
   }
 
@@ -1191,46 +1173,18 @@
            @decision(DL-207) @decision(DL-208) @decision(DL-229) -->
       <span class="{toolbar && !compact ? 'flex' : 'hidden'} col-start-1 min-w-0 items-center gap-1.5 py-0.5 pl-1" style="grid-row: {fieldRow + 1}">
         {#if attachable}
-          <span class="relative shrink-0">
-            <button
-              type="button"
-              bind:this={plus}
-              class="relative grid size-8 cursor-pointer place-items-center rounded-full border border-rule-2 bg-transparent p-0 text-soft after:absolute after:-inset-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
-              aria-label="Attach"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? 'composer-attach-menu' : undefined}
-              data-testid="composer-attach"
-              onmousedown={keepFocus}
-              onclick={() => (menuOpen = !menuOpen)}><Icon name="plus" class="size-4" /></button
-            >
-            {#if menuOpen}
-              <div
-                id="composer-attach-menu"
-                aria-label="Attach"
-                class="absolute bottom-full left-0 z-20 mb-2 min-w-36 rounded-ctl border border-rule-2 bg-raised py-1 shadow-sm"
-                data-testid="composer-attach-menu"
-              >
-                <button
-                  type="button"
-                  class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-md text-ink hover:bg-sunk focus-visible:outline-2 focus-visible:outline-olive"
-                  data-testid="composer-attach-image"
-                  onmousedown={keepFocus}
-                  onclick={pickImages}><Icon name="image" class="size-4 text-soft" /> Image</button
-                >
-              </div>
-            {/if}
-            <input
-              bind:this={picker}
-              type="file"
-              multiple
-              accept={ImageAccept}
-              class="hidden"
-              tabindex="-1"
-              aria-hidden="true"
-              data-testid="composer-picker"
-              onchange={onPicked}
-            />
-          </span>
+          <AttachMenu bind:open={menuOpen} onimage={pickImages} />
+          <input
+            bind:this={picker}
+            type="file"
+            multiple
+            accept={ImageAccept}
+            class="hidden"
+            tabindex="-1"
+            aria-hidden="true"
+            data-testid="composer-picker"
+            onchange={onPicked}
+          />
         {/if}
         <button
           type="button"
@@ -1249,7 +1203,7 @@
 
       <!-- The toolbar's right: a faint Enter hint with a keyboard from
            `lg`, and Send. @decision(DL-208) @decision(DL-106) -->
-      <span class="col-start-2 flex items-center gap-2 py-0.5 pr-0.5" style="grid-row: {toolbar ? fieldRow + 1 : fieldRow}">
+      <span class="col-start-2 flex items-center gap-2 py-0.5 pr-1" style="grid-row: {toolbar ? fieldRow + 1 : fieldRow}">
         {#if !touch}
           <span class="hidden text-xs text-faint lg:inline" data-testid="composer-enter-hint"
             ><kbd class={kbd}>Enter</kbd> to send, <kbd class={kbd}>Shift</kbd> + <kbd class={kbd}>Enter</kbd> for a new line</span
@@ -1258,10 +1212,10 @@
         <button
           type="submit"
           data-testid="composer-send"
-          class="relative grid size-9 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b bg-olive-b p-0 text-on-accent after:absolute after:-inset-1 after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
+          class="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b bg-olive-b p-0 text-on-accent after:absolute after:-inset-[7px] after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
           disabled={sending || committed || queued || problem !== ''}
           onmousedown={keepFocus}
-          ><Icon name="send" class="size-5" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
+          ><Icon name="send" class="size-4" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
         >
       </span>
 

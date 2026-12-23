@@ -1426,11 +1426,13 @@ describe("attaching images", () => {
     expect(down.defaultPrevented).toBe(true);
     plus.click();
     flushSync();
-    expect(q(c, "composer-attach-menu")).not.toBeNull();
+    expect(q(c, "composer-attach-menu")!.inert).toBe(false);
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     flushSync();
-    expect(q(c, "composer-attach-menu")).toBeNull();
+    // Shut, the menu is still in the surface but out of reach.
+    expect(q(c, "composer-attach-menu")!.inert).toBe(true);
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
     c.done();
   });
 
