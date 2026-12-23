@@ -478,11 +478,13 @@
     duration: () => (prefersReducedMotion.current ? 0 : 220),
     easing: cubicOut,
   });
+  let panelBody = $state<HTMLElement | null>(null);
+  const panelHeight = $derived(panel.current < 1 ? `${panel.current * (panelBody?.offsetHeight ?? 0)}px` : 'auto');
   // Focus inside the panel goes back to the chip as it closes, or the
   // toolbar would fold under the reader. @decision(DL-278)
   function toggleOptions(event: MouseEvent) {
     const chipButton = event.currentTarget as HTMLElement;
-    if (optionsOpen && document.getElementById('composer-options')?.contains(document.activeElement)) chipButton.focus();
+    if (optionsOpen && panelBody?.contains(document.activeElement)) chipButton.focus();
     optionsOpen = !optionsOpen;
   }
   // The model and its reasoning mode, if any.
@@ -1241,11 +1243,11 @@
       <div
         id="composer-options"
         inert={!optionsOpen}
-        style="grid-row: {fieldRow + 2}; grid-template-rows: {panel.current}fr"
-        class="{(optionsOpen || panel.current > 0) && !compact ? 'grid' : 'hidden'} col-span-2 grid-cols-[minmax(0,1fr)]"
+        style="grid-row: {fieldRow + 2}; height: {panelHeight}; opacity: {panel.current}"
+        class="{(optionsOpen || panel.current > 0) && !compact ? 'block' : 'hidden'} col-span-2 {panel.current < 1 ? 'overflow-clip' : ''}"
       >
-        <div class="min-h-0 {panel.current < 1 ? 'overflow-hidden' : ''}" style="opacity: {panel.current}">
-          <div class="mt-1 flex flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center">
+        <div class="pt-1" bind:this={panelBody}>
+          <div class="flex flex-col gap-3 border-t border-rule px-3 pt-2.5 pb-1.5 md:flex-row md:flex-wrap md:items-center">
             <!-- On a running job only: what follows this one message.
                  @decision(DL-059) @decision(DL-052) -->
             {#if choosesAfter}

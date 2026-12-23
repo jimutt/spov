@@ -895,7 +895,7 @@ describe("the options a phone folds away", () => {
     c.chip().click();
     flushSync();
     expect(c.options().inert).toBe(false);
-    await vi.waitFor(() => expect(c.options().style.gridTemplateRows).toBe("1fr"));
+    await vi.waitFor(() => expect(c.options().style.height).toBe("auto"));
     c.after()!.focus();
     c.chip().click();
     flushSync();
