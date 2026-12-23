@@ -14,8 +14,11 @@
   const t = Tween.of(() => (open ? 1 : 0), { duration: () => (prefersReducedMotion.current ? 0 : 220), easing: cubicOut });
 
   const Plus = 32; // the circle, and the toolbar row's height
-  const Swell = 2; // how far the open outline passes the circle, left and below
-  const Stem = 35; // the open stem's right edge, short of the model chip
+  // How far the open stem passes the circle: as much on the left as on the
+  // right, where the model chip is, so the cross stays in its middle.
+  const Swell = 3;
+  const Stem = Plus + Swell;
+  const Drop = 2; // how far it passes the circle below
   const Foot = 35; // the bubble's lower edge, short of the model chip
   const Width = 104;
   const Height = 71;
@@ -30,7 +33,7 @@
     const stem = mix(Plus - 0.5, Stem - 0.5);
     const right = mix(Plus - 0.5, Width - 0.5);
     const top = y(mix(Plus - 0.5, Height - 0.5));
-    const base = y(left);
+    const base = y(mix(0.5, 0.5 - Drop));
     const r = (stem - left) / 2;
     // Clears the toolbar row early, so it hardly passes over the chip.
     const foot = y(16 + (Foot - 16) * Math.min(1, t * 1.6));
@@ -104,7 +107,7 @@
     data-testid="composer-attach"
     onmousedown={keepFocus}
     onclick={() => (open ? close() : (open = true))}
-    ><span class="grid" style="transform: translate({t.current}px, {-Lift * t.current}px) rotate({45 * t.current}deg)"><Icon name="plus" class="size-4" /></span></button
+    ><span class="grid" style="transform: translateY({-Lift * t.current}px) rotate({45 * t.current}deg)"><Icon name="plus" class="size-4" /></span></button
   >
   <span
     id="composer-attach-menu"
