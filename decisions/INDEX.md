@@ -2,7 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-273 | The desktop app is given an address it takes for another computer's | accepted | cli | desktop-app, security |
+| DL-277 | The desktop app is given an address it takes for another computer's | accepted | cli | desktop-app, security |
 | DL-272 | The --desktop flag stays hidden until remote files work | accepted | cli | desktop-app, cli |
 | DL-271 | spov runs the desktop app in reusable profiles of its own | accepted | cli | desktop-app, cli |
 | DL-270 | The desktop app is found by what it says it is, and its version only ever warns | accepted | opencode | desktop-app, versions |

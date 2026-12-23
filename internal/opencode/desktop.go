@@ -246,7 +246,7 @@ func (d Desktop) Command() (*exec.Cmd, error) {
 // remoteHost is 127.0.0.1 as the desktop app is given it. The brackets
 // are also how its NO_PROXY names it.
 //
-// @decision(DL-273)
+// @decision(DL-277)
 const remoteHost = "[::ffff:127.0.0.1]"
 
 // remoteAddress writes the proxy's address so that the app takes the
@@ -254,7 +254,7 @@ const remoteHost = "[::ffff:127.0.0.1]"
 // address is refused, since the app would let the sandbox's agent use
 // this computer's network through one it takes for local.
 //
-// @decision(DL-273)
+// @decision(DL-277)
 func remoteAddress(proxy string) (string, error) {
 	u, err := url.Parse(proxy)
 	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" {

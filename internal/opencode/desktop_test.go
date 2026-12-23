@@ -153,7 +153,7 @@ func TestTheDesktopAppIsStartedOnTheSessionInSpovsProfile(t *testing.T) {
 		"profile": func(d *Desktop) { d.ProfileDir = "" },
 		// The app takes these for this computer, or they are not the proxy.
 		//
-		// @decision(DL-273)
+		// @decision(DL-277)
 		"port":           func(d *Desktop) { d.ServerURL = "http://127.0.0.1" },
 		"mapped address": func(d *Desktop) { d.ServerURL = "http://localhost:9" },
 		"proxy address":  func(d *Desktop) { d.ServerURL = "https://sandbox.example:9" },

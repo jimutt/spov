@@ -415,7 +415,7 @@ func (p *Proxy) allowedHost(host string) bool {
 	// 127.0.0.1 mapped into IPv6, as the desktop app is given it, in both
 	// ways a client may write it.
 	//
-	// @decision(DL-273)
+	// @decision(DL-277)
 	case "::ffff:127.0.0.1", "::ffff:7f00:1":
 		return true
 	}

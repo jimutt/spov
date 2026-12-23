@@ -442,7 +442,7 @@ func TestProxyAllowsItsOwnClients(t *testing.T) {
 			r.Host = "localhost:" + port
 			r.Header.Set("Origin", "http://localhost:"+port)
 		}},
-		// @decision(DL-273)
+		// @decision(DL-277)
 		{"the address the desktop app is given", func(r *http.Request) { r.Host = "[::ffff:127.0.0.1]:" + port }},
 		{"the same, normalised", func(r *http.Request) { r.Host = "[::ffff:7f00:1]:" + port }},
 	}
@@ -459,7 +459,7 @@ func TestProxyAllowsItsOwnClients(t *testing.T) {
 // Only this computer's own address is accepted mapped into IPv6, and only
 // on the proxy's port.
 //
-// @decision(DL-273) @decision(DL-030)
+// @decision(DL-277) @decision(DL-030)
 func TestProxyRefusesOtherMappedAddresses(t *testing.T) {
 	u := newUpstream("tok", "pw")
 	srv := httptest.NewServer(u)
