@@ -1,0 +1,120 @@
+<script lang="ts">
+  // The composer's "+", which grows into its own menu: one bordered
+  // outline that is a 32 px circle when shut and a speech bubble when
+  // open, the button its stem. Nothing in the toolbar moves or is covered.
+  //
+  // @decision(DL-207)
+  import { cubicOut } from 'svelte/easing';
+  import { Tween, prefersReducedMotion } from 'svelte/motion';
+  import Icon from '/workspace/spov/web/src/components/Icon.svelte';
+
+  let { open = $bindable(false), onimage }: { open?: boolean; onimage: () => void } = $props();
+
+  // How far open it is, from the circle (0) to the bubble (1).
+  const t = Tween.of(() => (open ? 1 : 0), { duration: () => (prefersReducedMotion.current ? 0 : 220), easing: cubicOut });
+
+  const Stem = 32; // the "+", and the stem under the bubble
+  const Width = 132;
+  const Height = 80;
+  const Foot = 38; // the bubble's lower edge, clear of the toolbar row
+
+  // One closed outline in a box whose foot is at y = Height: the stem,
+  // the inner curve where it meets the bubble, and the bubble.
+  function outline(t: number): string {
+    const r = Stem / 2 - 0.5;
+    const l = 0.5;
+    const stem = Stem - 0.5;
+    const right = stem + (Width - Stem) * t;
+    const y = (up: number) => Height - up;
+    const top = y(Stem - 0.5 + (Height - Stem) * t);
+    // Clears the toolbar row early, so it hardly passes over the chip.
+    const foot = y(16 + (Foot - 16) * Math.min(1, t * 1.6));
+    const extra = right - stem;
+    const inner = Math.min(9, extra / 2);
+    const corner = Math.min(14, extra - inner, foot - top - r);
+    return [
+      `M${l} ${y(16)}V${top + r}A${r} ${r} 0 0 1 ${l + r} ${top}`,
+      `H${right - r}A${r} ${r} 0 0 1 ${right} ${top + r}`,
+      `V${foot - corner}A${corner} ${corner} 0 0 1 ${right - corner} ${foot}`,
+      `H${stem + inner}A${inner} ${inner} 0 0 0 ${stem} ${foot + inner}`,
+      `V${y(16)}A${r} ${r} 0 0 1 ${l} ${y(16)}Z`,
+    ].join('');
+  }
+
+  let root = $state<HTMLElement | null>(null);
+  let plus = $state<HTMLButtonElement | null>(null);
+  let menu = $state<HTMLElement | null>(null);
+
+  // A press takes no focus from the message box. @decision(DL-117)
+  const keepFocus = (event: Event) => event.preventDefault();
+
+  // Focus inside the menu goes back to the "+" before the menu is inert.
+  function close() {
+    if (menu?.contains(document.activeElement)) plus?.focus();
+    open = false;
+  }
+
+  function choose(act: () => void) {
+    close();
+    act();
+  }
+
+  // The menu closes on Escape, a press outside it, or a choice.
+  $effect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (e.target instanceof Node && !root?.contains(e.target)) close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', key);
+    };
+  });
+</script>
+
+<span class="relative block size-8 shrink-0" bind:this={root}>
+  <svg
+    class="pointer-events-none absolute bottom-0 left-0 z-20 overflow-visible stroke-rule-2 {t.current > 0 ? 'fill-raised' : 'fill-none'}"
+    style="filter: drop-shadow(0 2px 3px rgb(0 0 0 / {0.14 * t.current}))"
+    width={Width}
+    height={Height}
+    aria-hidden="true"><path d={outline(t.current)} /></svg
+  >
+  <button
+    type="button"
+    bind:this={plus}
+    class="relative z-20 grid size-8 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-soft after:absolute after:-inset-x-1.5 after:-bottom-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive {open
+      ? 'after:top-0'
+      : 'after:-top-1.5'}"
+    aria-label="Attach"
+    aria-expanded={open}
+    aria-controls="composer-attach-menu"
+    data-testid="composer-attach"
+    onmousedown={keepFocus}
+    onclick={() => (open ? close() : (open = true))}
+    ><span class="grid" style="transform: rotate({45 * t.current}deg)"><Icon name="plus" class="size-4" /></span></button
+  >
+  <span
+    id="composer-attach-menu"
+    bind:this={menu}
+    role="group"
+    aria-label="Attach"
+    inert={!open}
+    class="absolute left-0 z-20 block p-[3px]"
+    style="bottom: {Foot}px; width: {Width}px; opacity: {Math.max(0, t.current * 2 - 1)}; transform: translateY({(1 - t.current) * (Height - Stem)}px); visibility: {t.current > 0 ? 'visible' : 'hidden'}"
+    data-testid="composer-attach-menu"
+  >
+    <button
+      type="button"
+      class="relative flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-xl border-0 bg-transparent px-2 text-left text-md whitespace-nowrap text-ink after:absolute after:-inset-[3px] after:content-[''] hover:bg-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive"
+      data-testid="composer-attach-image"
+      onmousedown={keepFocus}
+      onclick={() => choose(onimage)}><Icon name="image" class="size-4 shrink-0 text-soft" /> Image</button
+    >
+  </span>
+</span>
