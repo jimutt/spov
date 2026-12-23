@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-278 | The composer's plus grows into a speech bubble holding its choices, Send is the size of the plus, and the options panel slides open | accepted | web | web, composer, image-attachments, phone |
 | DL-277 | The desktop app is given an address it takes for another computer's | accepted | cli | desktop-app, security |
 | DL-272 | The --desktop flag stays hidden until remote files work | accepted | cli | desktop-app, cli |
 | DL-271 | spov runs the desktop app in reusable profiles of its own | accepted | cli | desktop-app, cli |

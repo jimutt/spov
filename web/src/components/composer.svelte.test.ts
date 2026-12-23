@@ -886,6 +886,26 @@ describe("the options a phone folds away", () => {
     c.done();
   });
 
+  // The panel shrinks away before it is hidden, and is out of reach from
+  // the press on. Focus in it goes to the chip, so the toolbar stays.
+  //
+  // @decision(DL-278)
+  it("closes the options out of reach, and gives their focus back to the chip", async () => {
+    const c = draw("running", { model: "anthropic/claude-sonnet-4-5" });
+    c.chip().click();
+    flushSync();
+    expect(c.options().inert).toBe(false);
+    await vi.waitFor(() => expect(c.options().style.height).toBe("auto"));
+    c.after()!.focus();
+    c.chip().click();
+    flushSync();
+    expect(document.activeElement).toBe(c.chip());
+    expect(c.options().inert).toBe(true);
+    await vi.waitFor(() => expect(c.options().className).toContain("hidden"));
+    expect(c.form().getAttribute("data-toolbar")).toBe("open");
+    c.done();
+  });
+
   // @decision(DL-161) @decision(DL-117)
   it("folds the reasoning choice away with the model, as one cell of the options", () => {
     const c = draw("running", {
@@ -1426,11 +1446,13 @@ describe("attaching images", () => {
     expect(down.defaultPrevented).toBe(true);
     plus.click();
     flushSync();
-    expect(q(c, "composer-attach-menu")).not.toBeNull();
+    expect(q(c, "composer-attach-menu")!.inert).toBe(false);
     expect(plus.getAttribute("aria-expanded")).toBe("true");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     flushSync();
-    expect(q(c, "composer-attach-menu")).toBeNull();
+    // Shut, the menu is still in the surface but out of reach.
+    expect(q(c, "composer-attach-menu")!.inert).toBe(true);
+    expect(plus.getAttribute("aria-expanded")).toBe("false");
     c.done();
   });
 
