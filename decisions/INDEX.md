@@ -2,6 +2,10 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-276 | The sandbox guide tells the agent how to start a server a person can preview | proposed | opencode | sandbox-previews |
+| DL-275 | Previews are opened by port from the session page or with spov preview | proposed | web | sandbox-previews |
+| DL-274 | A server administrator can turn previews off for the whole deployment | proposed | server | sandbox-previews, security |
+| DL-273 | A preview link is a connect token for one port of a running sandbox, minted when a person asks | proposed | server | sandbox-previews |
 | DL-267 | A turn that ended because a person refused a call is not a turn they stopped | accepted | jobs | jobs, steering, interrupt, opencode-2-5 |
 | DL-266 | The contract validator reads a class lookahead in a pattern through its RE2 equivalent | accepted | opencode | opencode, contract, opencode-2-6 |
 | DL-265 | The composer's working-subagents status opens a list of them, each linking to its own view | accepted | web | web, composer, subagents |
