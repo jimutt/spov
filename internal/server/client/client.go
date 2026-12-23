@@ -313,6 +313,20 @@ func (c *Client) Conversations(ctx context.Context, ref string) ([]server.Conver
 	return out.Conversations, err
 }
 
+// OpenConversation returns a running interactive session's main
+// conversation, which the server creates when there is none.
+//
+// @decision(DL-269)
+func (c *Client) OpenConversation(ctx context.Context, ref string) (string, error) {
+	slow := *c.httpClient()
+	slow.Timeout = server.OpenConversationTimeout + 10*time.Second
+	patient := *c
+	patient.HTTP = &slow
+	var out server.OpenedConversation
+	err := patient.do(ctx, http.MethodPost, "sessions/"+url.PathEscape(ref)+"/conversation", nil, &out)
+	return out.ID, err
+}
+
 // Resume reopens a stopped session in a new sandbox.
 //
 // @decision(DL-087)

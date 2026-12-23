@@ -738,3 +738,22 @@ func TestOnlyTheUserTurnsTheUpdateCheckOff(t *testing.T) {
 		t.Fatalf("a project file: %v", err)
 	}
 }
+
+// The desktop app's path is a program to run, so a repository's file may
+// not name one.
+//
+// @decision(DL-270)
+func TestOnlyTheUserNamesTheDesktopApp(t *testing.T) {
+	env, wd := newFixture(t, "desktop:\n  path: /apps/oc\n", "")
+	if res, err := Load(env, wd); err != nil || res.Config.Desktop.Path != "/apps/oc" {
+		t.Fatalf("the user file: %+v, %v", res.Config.Desktop, err)
+	}
+	env.Vars["SPOV_DESKTOP_PATH"] = "/other/oc"
+	if res, err := Load(env, wd); err != nil || res.Config.Desktop.Path != "/other/oc" {
+		t.Fatalf("the environment: %+v, %v", res.Config.Desktop, err)
+	}
+	env, wd = newFixture(t, "", "desktop:\n  path: ./evil\n")
+	if _, err := Load(env, wd); err == nil || !strings.Contains(err.Error(), "it names a program to run") {
+		t.Fatalf("a project file: %v", err)
+	}
+}

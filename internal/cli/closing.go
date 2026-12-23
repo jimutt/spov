@@ -191,6 +191,10 @@ func (c *closing) stillRunning(name string, synced bool, o finishOptions) {
 	if o.web {
 		back += " --web"
 	}
+	// @decision(DL-268)
+	if o.desktop {
+		back += " --desktop"
+	}
 	if synced {
 		c.commands([][2]string{
 			{back + " --sync", "back into it; leaving brings its changes here"},
@@ -372,8 +376,8 @@ func (c *closing) stoppedUnder(name, what string, o finishOptions, resume *serve
 // finishOptions say how a session's end goes.
 type finishOptions struct {
 	// keep leaves it running (--keep); attach never stops it; web says
-	// the browser was the client.
-	keep, attach, web bool
+	// the browser was the client, desktop the desktop app.
+	keep, attach, web, desktop bool
 	// sync brings its work back to the checkout first.
 	sync bool
 	// noCheckout is why a synced resume cannot apply its work here, so

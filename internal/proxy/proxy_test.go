@@ -442,6 +442,9 @@ func TestProxyAllowsItsOwnClients(t *testing.T) {
 			r.Host = "localhost:" + port
 			r.Header.Set("Origin", "http://localhost:"+port)
 		}},
+		// @decision(DL-273)
+		{"the address the desktop app is given", func(r *http.Request) { r.Host = "[::ffff:127.0.0.1]:" + port }},
+		{"the same, normalised", func(r *http.Request) { r.Host = "[::ffff:7f00:1]:" + port }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -450,6 +453,54 @@ func TestProxyAllowsItsOwnClients(t *testing.T) {
 				t.Errorf("status = %d, want 200 (body %q)", resp.StatusCode, body)
 			}
 		})
+	}
+}
+
+// Only this computer's own address is accepted mapped into IPv6, and only
+// on the proxy's port.
+//
+// @decision(DL-273) @decision(DL-030)
+func TestProxyRefusesOtherMappedAddresses(t *testing.T) {
+	u := newUpstream("tok", "pw")
+	srv := httptest.NewServer(u)
+	t.Cleanup(srv.Close)
+	p := startProxy(t, u, staticMint(srv.URL, "tok", "pw"))
+	_, port, err := net.SplitHostPort(strings.TrimPrefix(p.URL, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"[::ffff:10.0.0.1]:" + port, "[::ffff:127.0.0.2]:" + port, "[::ffff:127.0.0.1]:1", "[::ffff:127.0.0.1]"} {
+		resp, _ := get(t, p.URL+"/api/info", func(r *http.Request) { r.Host = host })
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("host %s = %d, want 403", host, resp.StatusCode)
+		}
+	}
+}
+
+// A client that closes mid-request is no failure to report.
+//
+// @decision(DL-268)
+func TestAClientThatWentAwayIsNotWarnedAbout(t *testing.T) {
+	var warned []string
+	p, err := Start(context.Background(), Options{
+		Mint: staticMint("http://127.0.0.1:1", "tok", "pw"), Warn: func(s string) { warned = append(warned, s) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	ask := func(ctx context.Context) int {
+		rec := httptest.NewRecorder()
+		p.handler().ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, p.URL+"/x", nil))
+		return rec.Code
+	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if code := ask(gone); code != http.StatusBadGateway || len(warned) != 0 {
+		t.Errorf("a client that went away: %d, warned %q", code, warned)
+	}
+	if code := ask(context.Background()); code != http.StatusBadGateway || len(warned) != 1 {
+		t.Errorf("an unreachable sandbox: %d, warned %q", code, warned)
 	}
 }
 

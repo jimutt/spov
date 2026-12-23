@@ -147,6 +147,16 @@ type Env struct {
 	RunTUI func(ctx context.Context, tui opencode.TUI) (int, error)
 	// LocateBinary finds the local opencode. Nil means the real locator.
 	LocateBinary func(ctx context.Context, version string) (opencode.Located, error)
+	// LocateDesktop finds the OpenCode desktop app, graded against a
+	// version. Nil means the real locator.
+	//
+	// @decision(DL-270)
+	LocateDesktop func(ctx context.Context, want string) (opencode.Located, error)
+	// RunDesktop opens the desktop app and waits until it closes. Nil
+	// means run the real one.
+	//
+	// @decision(DL-268)
+	RunDesktop func(ctx context.Context, d opencode.Desktop) (opencode.DesktopExit, error)
 	// NewPlatform builds a git platform. Nil means the real one, which
 	// contacts the server during construction.
 	NewPlatform func(ctx context.Context, p config.Platform, token string) (git.Platform, error)

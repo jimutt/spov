@@ -22,6 +22,7 @@ func newAttachCmd(env *Env) *cobra.Command {
 		allowVersionMismatch bool
 		noTUI                bool
 		web                  bool
+		desktop              bool
 		noWait               bool
 		timeout              time.Duration
 		sync                 bool
@@ -48,6 +49,7 @@ func newAttachCmd(env *Env) *cobra.Command {
 				AllowVersionMismatch: allowVersionMismatch,
 				NoTUI:                noTUI,
 				Web:                  web,
+				Desktop:              desktop,
 				NoWait:               noWait,
 				Timeout:              timeout,
 				Sync:                 sync,
@@ -59,6 +61,7 @@ func newAttachCmd(env *Env) *cobra.Command {
 	cmd.Flags().BoolVar(&noTUI, "no-tui", false, "print how to reach the sandbox without starting the TUI")
 	cmd.Flags().BoolVar(&web, "web", false, "open the OpenCode web UI in a browser instead of the terminal TUI")
 	cmd.MarkFlagsMutuallyExclusive("web", "no-tui")
+	addDesktopFlag(cmd, &desktop, "web", "no-tui")
 	// @decision(DL-025)
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "fail at once if the session cannot be joined yet")
 	// @decision(DL-248)
@@ -80,6 +83,10 @@ type attachOptions struct {
 	//
 	// @decision(DL-025)
 	Web bool
+	// Desktop opens the OpenCode desktop app instead of the TUI.
+	//
+	// @decision(DL-268)
+	Desktop bool
 	// NoWait fails at once on a session that cannot be joined yet, and
 	// Timeout bounds the wait; zero is no limit.
 	//
@@ -119,6 +126,12 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 	if err != nil {
 		return sessionError(opts.Ref, err)
 	}
+	// @decision(DL-268) @decision(DL-270)
+	app, err := env.findDesktop(ctx, cfg, opts.Desktop)
+	if err != nil {
+		return err
+	}
+	defer app.release()
 	// A stopped session can be resumed rather than only refused.
 	//
 	// @decision(DL-090)
@@ -201,19 +214,20 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 	}
 
 	// @decision(DL-025)
-	if opts.Web {
+	if opts.Web || opts.Desktop {
 		expected, source := expectedOpenCodeVersion(ctx, env, cfg)
-		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil {
+		if err := checkServerVersion(env, expected, source, sess, opts.AllowVersionMismatch); err != nil && ctx.Err() == nil {
 			printReachHintMode(env, ref, opts.Sync)
 			detach(env, sess)
 			return err
 		}
-		if err := runWebSession(ctx, env, sess.URL); err != nil {
+		env.warnDesktop(app, expected, source)
+		if err := env.openGUI(ctx, c, sess, app, conv); err != nil {
 			printReachHintMode(env, ref, opts.Sync)
 			detach(env, sess)
 			return err
 		}
-		finish.web = true
+		finish.web, finish.desktop = opts.Web, opts.Desktop
 		return env.finishSession(ctx, c, cfg, sess, finish)
 	}
 

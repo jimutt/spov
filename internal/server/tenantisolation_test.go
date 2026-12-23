@@ -616,6 +616,8 @@ func (w *tenantWorld) byRef() []route {
 		{op: "POST /api/v1/sessions/{ref}/model", refs: sess, body: map[string]string{"model": "openrouter/some-model"}},
 		// @decision(DL-260)
 		{op: "POST /api/v1/sessions/{ref}/compact", refs: sess, body: map[string]string{}},
+		// @decision(DL-269)
+		{op: "POST /api/v1/sessions/{ref}/conversation", refs: sess},
 		// @decision(DL-160)
 		{op: "GET /api/v1/sessions/{ref}/model-variants", refs: sess},
 		// @decision(DL-209) @decision(DL-212)

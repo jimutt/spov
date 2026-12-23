@@ -81,6 +81,8 @@ var userOnly = []userOnlyKey{
 	{"reports", "", "", credentialsReason},
 	// @decision(DL-198)
 	{"updates", "", "SPOV_UPDATES_CHECK", "a repository may not silence your update notices"},
+	// @decision(DL-270)
+	{"desktop", "", "SPOV_DESKTOP_PATH", "it names a program to run on your computer"},
 }
 
 const credentialsReason = "it decides where your credentials are sent"
