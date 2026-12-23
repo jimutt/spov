@@ -1,12 +1,47 @@
 <script lang="ts">
   // The composer's "+", which grows into its own menu: one bordered
-  // surface that is a 32 px circle when shut and a pill holding the
-  // choices beside the button when open. The chip after it gives way.
+  // outline that is a 32 px circle when shut and a speech bubble when
+  // open, the button its stem. Nothing in the toolbar moves or is covered.
   //
   // @decision(DL-207)
+  import { cubicOut } from 'svelte/easing';
+  import { Tween, prefersReducedMotion } from 'svelte/motion';
   import Icon from './Icon.svelte';
 
   let { open = $bindable(false), onimage }: { open?: boolean; onimage: () => void } = $props();
+
+  // How far open it is, from the circle (0) to the bubble (1).
+  const t = Tween.of(() => (open ? 1 : 0), { duration: () => (prefersReducedMotion.current ? 0 : 220), easing: cubicOut });
+
+  const Stem = 32; // the "+", and the stem under the bubble
+  const Width = 104;
+  const Height = 68;
+  const Foot = 36; // the bubble's lower edge, clear of the toolbar row
+
+  // One closed outline in a box whose foot is at y = Height: the stem,
+  // the inner curve where it meets the bubble, and the bubble.
+  function outline(t: number): string {
+    const r = Stem / 2 - 0.5;
+    const l = 0.5;
+    const stem = Stem - 0.5;
+    const right = stem + (Width - Stem) * t;
+    const y = (up: number) => Height - up;
+    const top = y(Stem - 0.5 + (Height - Stem) * t);
+    // Clears the toolbar row early, so it hardly passes over the chip.
+    const foot = y(16 + (Foot - 16) * Math.min(1, t * 1.6));
+    const extra = right - stem;
+    const inner = Math.min(16, extra / 2);
+    // The bubble's right corners share its height while it is low.
+    const lower = Math.min(r, extra - inner, (foot - top) / 2);
+    const upper = Math.min(r, foot - top - lower);
+    return [
+      `M${l} ${y(16)}V${top + r}A${r} ${r} 0 0 1 ${l + r} ${top}`,
+      `H${right - upper}A${upper} ${upper} 0 0 1 ${right} ${top + upper}`,
+      `V${foot - lower}A${lower} ${lower} 0 0 1 ${right - lower} ${foot}`,
+      `H${stem + inner}A${inner} ${inner} 0 0 0 ${stem} ${foot + inner}`,
+      `V${y(16)}A${r} ${r} 0 0 1 ${l} ${y(16)}Z`,
+    ].join('');
+  }
 
   let root = $state<HTMLElement | null>(null);
   let plus = $state<HTMLButtonElement | null>(null);
@@ -44,21 +79,27 @@
   });
 </script>
 
-<span
-  bind:this={root}
-  class="flex h-8 shrink-0 items-center rounded-full border border-rule-2 transition-colors duration-200 motion-reduce:transition-none {open ? 'bg-raised' : 'bg-transparent'}"
->
+<span class="relative block size-8 shrink-0" bind:this={root}>
+  <svg
+    class="pointer-events-none absolute bottom-0 left-0 z-20 overflow-visible stroke-rule-2 {t.current > 0 ? 'fill-raised' : 'fill-none'}"
+    style="filter: drop-shadow(0 2px 3px rgb(0 0 0 / {0.14 * t.current}))"
+    width={Width}
+    height={Height}
+    aria-hidden="true"><path d={outline(t.current)} /></svg
+  >
   <button
     type="button"
     bind:this={plus}
-    class="relative grid size-[30px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-soft after:absolute after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive {open ? 'after:-inset-y-[7px] after:inset-x-0' : 'after:-inset-[7px]'}"
+    class="relative z-20 grid size-8 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-soft after:absolute after:-inset-x-1.5 after:-bottom-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive {open
+      ? 'after:top-0'
+      : 'after:-top-1.5'}"
     aria-label="Attach"
     aria-expanded={open}
     aria-controls="composer-attach-menu"
     data-testid="composer-attach"
     onmousedown={keepFocus}
     onclick={() => (open ? close() : (open = true))}
-    ><Icon name="plus" class="size-4 transition-transform duration-200 ease-out motion-reduce:transition-none {open ? 'rotate-45' : ''}" /></button
+    ><span class="grid" style="transform: rotate({45 * t.current}deg)"><Icon name="plus" class="size-4" /></span></button
   >
   <span
     id="composer-attach-menu"
@@ -66,20 +107,16 @@
     role="group"
     aria-label="Attach"
     inert={!open}
-    class="grid transition-[grid-template-columns,opacity] duration-200 ease-out motion-reduce:transition-none {open ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0'}"
+    class="absolute left-0 z-20 block p-[3px]"
+    style="bottom: {Foot}px; width: {Width}px; opacity: {Math.max(0, t.current * 2 - 1)}; transform: translateY({(1 - t.current) * (Height - Stem)}px); visibility: {t.current > 0 ? 'visible' : 'hidden'}"
     data-testid="composer-attach-menu"
   >
-    <!-- Clipped sideways only, so a choice's tap area may be taller than
-         the pill. -->
-    <span class="flex min-w-0 items-center overflow-x-clip">
-      <span class="h-4 w-px shrink-0 bg-rule-2"></span>
-      <button
-        type="button"
-        class="relative mx-0.5 flex h-[26px] cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-2.5 text-sm whitespace-nowrap text-ink after:absolute after:-inset-y-[9px] after:inset-x-0 after:content-[''] hover:bg-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive"
-        data-testid="composer-attach-image"
-        onmousedown={keepFocus}
-        onclick={() => choose(onimage)}><Icon name="image" class="size-4 shrink-0 text-soft" /> Image</button
-      >
-    </span>
+    <button
+      type="button"
+      class="relative flex h-[26px] w-full cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-[5px] text-left text-md whitespace-nowrap text-ink after:absolute after:-inset-x-[3px] after:-top-[15px] after:-bottom-[3px] after:content-[''] hover:bg-sunk focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-olive"
+      data-testid="composer-attach-image"
+      onmousedown={keepFocus}
+      onclick={() => choose(onimage)}><Icon name="image" class="size-4 shrink-0 text-soft" /> Image</button
+    >
   </span>
 </span>
