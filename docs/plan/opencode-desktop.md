@@ -1,6 +1,30 @@
 # Plan: launching the OpenCode desktop app from spov
 
-Status: **exploration**. Nothing here is decided. This page collects what a desk spike found, so a local session with the real app can test it and then split the work into DLD records.
+Status: **phase 1 planned**. The work is in three phases:
+
+1. **Opening the app** (steps 1 to 4 below): decided in DL-268 to DL-272, not built yet. The flag stays hidden until phase 2.
+2. **Remote files** (step 5): not decided. It gets its own plan.
+3. **A spov plugin in the app**: an idea to prototype, perhaps. Decide once phases 1 and 2 are done.
+
+The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
+
+## What the hands-on tests found (2026-12-23)
+
+Run with the Linux app 2.6.7 on WSL (Ubuntu 24.04, WSLg), through spov's own proxy, against a local OpenCode 2.6.5 server. No Mac and no Modal sandbox was used.
+
+| Test | Result |
+|---|---|
+| Runs on WSL | Yes, as a native Wayland window. |
+| 2.6.7 app with a 2.6.5 server | Connects and opens a session. The terminal, diff and review views were not tried. |
+| `--session` through the proxy, for a directory this computer does not have | Works. |
+| `--directory` without `--session`, on a new profile | Ignored: the app creates and opens a local `Documents/Default Project` (DL-269). |
+| A second launch on the same profile | Exits at once with code 0 and opens nothing. |
+| `RUNE_DIRS_ROOT` in the release build | Honoured. Each new profile downloads a 358 MB browser engine (DL-271). |
+| Process lifetime | One process until the window closes, then exit code 0. SIGTERM ends it. |
+| The proxy goes away | The app stays open (DL-268). |
+| Name of the executable | The `.deb` installs it as `/usr/bin/opencode`, the CLI's name. `--version` prints `opencode-rune 2.6.7 (stable)` (DL-270). |
+
+Still to test: everything on a Mac; a real sandbox; the terminal and review views; and, for phase 2, addresses the app does not treat as loopback.
 
 ## The question
 
