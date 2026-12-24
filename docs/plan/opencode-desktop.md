@@ -4,7 +4,7 @@ Status: **phases 1 and 2 built, on Linux**. The work is in three phases:
 
 1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-271, DL-277).
 2. **Remote files** (step 5): built (DL-279, DL-280). DL-277's address did most of it.
-3. **A spov plugin in the app**: an idea to prototype, perhaps. Decide once phases 1 and 2 are done.
+3. **A spov plugin in the app**: prototyped, and its first version is planned (DL-281 to DL-285). Carrying the conversation over comes after it.
 
 The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
 
