@@ -3,7 +3,7 @@
 Status: **phase 1 built, hidden**. The work is in three phases:
 
 1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-272, DL-277). The flag stays hidden until phase 2.
-2. **Remote files** (step 5): not decided. It gets its own plan. DL-277 already gives the app option (a)'s address, for a security reason, so what is left is to find out what works with it.
+2. **Remote files** (step 5): tested, nothing decided. DL-277's address already makes nearly all of it work; see "What phase 2 has left".
 3. **A spov plugin in the app**: an idea to prototype, perhaps. Decide once phases 1 and 2 are done.
 
 The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
@@ -26,7 +26,29 @@ Run with the Linux app 2.6.7 on WSL (Ubuntu 24.04, WSLg), through spov's own pro
 | The same, with the app on `[::ffff:127.0.0.1]` | Reads the sandbox's. |
 | Name of the executable | The `.deb` installs it as `/usr/bin/opencode`, the CLI's name. `--version` prints `opencode-rune 2.6.7 (stable)` (DL-270). |
 
-Still to test: everything on a Mac, the terminal and review views, and for phase 2 attachments, comments on files, "Open in" and previews.
+### Files on a remote server (2026-12-24)
+
+With the address of DL-277, headless, against a local 2.6.5 server whose files this computer cannot see. Rows marked "sandbox" were also run through `spov fly --desktop` on Modal.
+
+| Feature | Result |
+|---|---|
+| Review and diffs, file tree, file search, text view, image preview, git branch | Work, from the server's files. |
+| Terminal | Works, in the server's directory (sandbox). |
+| An image the model reads | Sent inline; the model described it. |
+| A file the model does not read | Uploaded to `/tmp/opencode/uploads/` on the server and named by that path; a 4.3 MB file arrived whole (sandbox). |
+| A comment on a line | Reaches the agent with the file, the line and its text. |
+| "Open in" and "Reveal" | Not offered for a remote server. |
+| Download | Works, but saves into the app profile's own `downloads` folder. |
+| The server's name | Shown as `[::ffff:127.0.0.1]:<port>`. |
+
+Files were attached by pasting an image, on a model that takes images and on one that does not. The file picker, drag and drop, and folders were not tried; by the source they share the upload, and a folder is refused with a message. No control for a comment on a whole file was found.
+
+### What phase 2 has left
+
+- **Downloads.** `RUNE_DIRS_ROOT` moves the download folder into spov's profile, where nobody looks. A symlink from the profile's `downloads` to the user's own folder worked in a test. DL-271 says spov writes nothing inside a profile, so this needs a decision.
+- **The server's name.** No launch flag or variable for it was found in the app's source.
+- **Showing the flag** (DL-272), with the documentation.
+- **A Mac**, before macOS is called supported. This includes DL-277's two-page test.
 
 ## The question
 
