@@ -335,21 +335,157 @@ func TestSessionsAtTheSameTimeGetAProfileEach(t *testing.T) {
 	}
 }
 
-// Phase 2 shows the flag, and changes this test.
+// Files saved in the app land where the user looks for them, and nothing
+// saved earlier is lost.
 //
-// @decision(DL-272)
-func TestTheDesktopFlagIsHidden(t *testing.T) {
+// @decision(DL-279)
+func TestDownloadsGoToTheUsersOwnFolder(t *testing.T) {
+	home := t.TempDir()
+	mk := func(parts ...string) string {
+		dir := filepath.Join(append([]string{home}, parts...)...)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	env := &Env{Environ: config.MapEnv{Home: home}}
+	if got := env.downloadsDir(); got != "" {
+		t.Errorf("with no folder: %q", got)
+	}
+	plain := mk("Downloads")
+	if got := env.downloadsDir(); got != plain {
+		t.Errorf("found %q, want %q", got, plain)
+	}
+	named := mk("H\u00e4mtningar")
+	mk(".config")
+	for file, want := range map[string]string{
+		"# a comment\nXDG_DESKTOP_DIR=\"$HOME/x\"\nXDG_DOWNLOAD_DIR=\"$HOME/H\u00e4mtningar\"\n":       named,
+		"XDG_DOWNLOAD_DIR=\"" + named + "\"\n":                                                         named,
+		"XDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\nXDG_DOWNLOAD_DIR=\"$HOME/H\\\u00e4mtningar\" # moved\n": named,
+		"XDG_DOWNLOAD_DIR=\"$HOMEH\u00e4mtningar\"\n":                                                  plain,
+		"XDG_DOWNLOAD_DIR=\"$HOME/\"\n":                                                                plain,
+		"XDG_DOWNLOAD_DIR=\"$HOME/not-there\"\n":                                                       plain,
+		"XDG_DOWNLOAD_DIR=\"relative\"\n":                                                              plain,
+	} {
+		if err := os.WriteFile(filepath.Join(home, ".config", "user-dirs.dirs"), []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := env.downloadsDir(); got != want {
+			t.Errorf("%q: found %q, want %q", file, got, want)
+		}
+	}
+
+	own := filepath.Join(mk("profile"), "downloads")
+	target := func() string { to, _ := os.Readlink(own); return to }
+	if linkDownloads(own, "") {
+		t.Error("linked to nothing")
+	}
+	for range 2 {
+		if !linkDownloads(own, plain) || target() != plain {
+			t.Errorf("the link goes to %q", target())
+		}
+	}
+	if !linkDownloads(own, named) || target() != named {
+		t.Errorf("a moved folder: the link goes to %q", target())
+	}
+	if linkDownloads(own, "") {
+		t.Error("linked to a folder that is gone")
+	}
+	if _, err := os.Lstat(own); !os.IsNotExist(err) {
+		t.Errorf("a link to a folder that is gone was kept: %v", err)
+	}
+	if err := os.WriteFile(own, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if linkDownloads(own, plain) {
+		t.Error("a file was replaced")
+	}
+	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+	mk("profile", "downloads")
+	if !linkDownloads(own, plain) || target() != plain {
+		t.Error("an empty folder was not replaced")
+	}
+	if err := os.Remove(own); err != nil {
+		t.Fatal(err)
+	}
+	kept := filepath.Join(mk("profile", "downloads"), "kept.txt")
+	if err := os.WriteFile(kept, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if linkDownloads(own, plain) {
+		t.Error("a folder with files was replaced")
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Error(err)
+	}
+}
+
+// The app finds the link in place when it starts.
+//
+// @decision(DL-279)
+func TestTheAppStartsWithItsDownloadsLinked(t *testing.T) {
+	f := newDesktopFixture(t)
+	home := t.TempDir()
+	want := filepath.Join(home, "Downloads")
+	if err := os.Mkdir(want, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.env.Environ = config.MapEnv{Vars: f.env.Environ.(config.MapEnv).Vars, Home: home}
+	linked := ""
+	f.runHook = func() { linked, _ = os.Readlink(filepath.Join(f.runs[0].ProfileDir, "downloads")) }
+	_, stderr, err := runWith(t, f.env, "fly", "--desktop")
+	if err != nil || linked != want {
+		t.Errorf("downloads linked to %q, %v; want %q", linked, err, want)
+	}
+	if strings.Contains(stderr, "are saved in") {
+		t.Errorf("a linked folder was named:\n%s", stderr)
+	}
+}
+
+// @decision(DL-279)
+func TestAnUnlinkedDownloadFolderIsNamed(t *testing.T) {
+	f := newDesktopFixture(t)
+	_, stderr, err := runWith(t, f.env, "fly", "--desktop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(f.env.dataDir(), "desktop", "1", "downloads"); !strings.Contains(stderr, want) {
+		t.Errorf("%s is not named:\n%s", want, stderr)
+	}
+}
+
+// @decision(DL-280)
+func TestOnlyACheckedPlatformHasNoWarning(t *testing.T) {
+	const risk = "reach this computer's network"
+	for goos, want := range map[string]bool{"linux": false, "darwin": true} {
+		f := newDesktopFixture(t)
+		f.env.DesktopOS = goos
+		_, stderr, err := runWith(t, f.env, "fly", "--desktop")
+		if err != nil || len(f.runs) != 1 {
+			t.Fatalf("%s: %v", goos, err)
+		}
+		at := strings.Index(stderr, risk)
+		if (at >= 0) != want {
+			t.Errorf("%s: warned %v, want %v:\n%s", goos, at >= 0, want, stderr)
+		}
+		if want && at > strings.Index(stderr, "starting sandbox") {
+			t.Errorf("%s: the warning came after the launch began:\n%s", goos, stderr)
+		}
+	}
+}
+
+// @decision(DL-280)
+func TestTheDesktopFlagIsShown(t *testing.T) {
 	for _, name := range []string{"fly", "attach", "resume"} {
 		cmd, _, err := NewRoot(Env{Environ: config.MapEnv{}}).Find([]string{name})
 		if err != nil {
 			t.Fatal(err)
 		}
 		flag := cmd.Flags().Lookup("desktop")
-		if flag == nil || !flag.Hidden {
-			t.Errorf("%s: --desktop must exist and be hidden", name)
-		}
-		if strings.Contains(cmd.UsageString()+cmd.Long+cmd.Example, "--desktop") {
-			t.Errorf("%s names --desktop in its help", name)
+		if flag == nil || flag.Hidden || !strings.Contains(flag.Usage, "Linux") {
+			t.Errorf("%s: --desktop must be shown, with where it works", name)
 		}
 	}
 }

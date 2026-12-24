@@ -1,9 +1,9 @@
 # Plan: launching the OpenCode desktop app from spov
 
-Status: **phase 1 built, hidden**. The work is in three phases:
+Status: **phases 1 and 2 built, on Linux**. The work is in three phases:
 
-1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-272, DL-277). The flag stays hidden until phase 2.
-2. **Remote files** (step 5): tested, nothing decided. DL-277's address already makes nearly all of it work; see "What phase 2 has left".
+1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-271, DL-277).
+2. **Remote files** (step 5): built (DL-279, DL-280). DL-277's address did most of it.
 3. **A spov plugin in the app**: an idea to prototype, perhaps. Decide once phases 1 and 2 are done.
 
 The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
@@ -38,17 +38,15 @@ With the address of DL-277, headless, against a local 2.6.5 server whose files t
 | A file the model does not read | Uploaded to `/tmp/opencode/uploads/` on the server and named by that path; a 4.3 MB file arrived whole (sandbox). |
 | A comment on a line | Reaches the agent with the file, the line and its text. |
 | "Open in" and "Reveal" | Not offered for a remote server. |
-| Download | Works, but saves into the app profile's own `downloads` folder. |
+| Download | Worked, but saved into the app profile's own `downloads` folder. Now the user's own (DL-279). |
 | The server's name | Shown as `[::ffff:127.0.0.1]:<port>`. |
 
 Files were attached by pasting an image, on a model that takes images and on one that does not. The file picker, drag and drop, and folders were not tried; by the source they share the upload, and a folder is refused with a message. No control for a comment on a whole file was found.
 
-### What phase 2 has left
+### What is left
 
-- **Downloads.** `RUNE_DIRS_ROOT` moves the download folder into spov's profile, where nobody looks. A symlink from the profile's `downloads` to the user's own folder worked in a test. DL-271 says spov writes nothing inside a profile, so this needs a decision.
-- **The server's name.** No launch flag or variable for it was found in the app's source.
-- **Showing the flag** (DL-272), with the documentation.
-- **A Mac**, before macOS is called supported. This includes DL-277's two-page test.
+- **A Mac**: the app's place and process, and DL-277's two-page test. Until then the flag says Linux only and warns elsewhere (DL-280).
+- **The server's name** is shown as an address. No launch flag or variable for it was found in the app's source.
 
 ## The question
 

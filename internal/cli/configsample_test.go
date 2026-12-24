@@ -50,15 +50,6 @@ func TestTheConfigurationSampleIsComplete(t *testing.T) {
 	}
 
 	for _, key := range configKeys(reflect.TypeOf(config.Config{}), "") {
-		// Undocumented until remote files work.
-		//
-		// @decision(DL-272)
-		if key == "desktop.path" {
-			if strings.Contains(sample, "desktop:") {
-				t.Error("the sample names the hidden desktop setting")
-			}
-			continue
-		}
 		if sampleOnlyCommented[key] {
 			if !strings.Contains(sample, "# "+key[strings.LastIndex(key, ".")+1:]+":") {
 				t.Errorf("the sample does not show %s, even commented out", key)

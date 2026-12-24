@@ -2,9 +2,11 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-280 | The --desktop flag is shown for Linux, and warns elsewhere | accepted | cli | desktop-app, cli |
+| DL-279 | Files downloaded in the desktop app go to the user's own Downloads folder | accepted | cli | desktop-app, cli |
 | DL-278 | The composer's plus grows into a speech bubble holding its choices, Send is the size of the plus, and the options panel slides open | accepted | web | web, composer, image-attachments, phone |
 | DL-277 | The desktop app is given an address it takes for another computer's | accepted | cli | desktop-app, security |
-| DL-272 | The --desktop flag stays hidden until remote files work | accepted | cli | desktop-app, cli |
+| DL-272 | The --desktop flag stays hidden until remote files work | superseded | cli | desktop-app, cli |
 | DL-271 | spov runs the desktop app in reusable profiles of its own | accepted | cli | desktop-app, cli |
 | DL-270 | The desktop app is found by what it says it is, and its version only ever warns | accepted | opencode | desktop-app, versions |
 | DL-269 | The server opens the conversation the desktop app joins | accepted | server | desktop-app, api |

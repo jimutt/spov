@@ -89,6 +89,8 @@ type shownConfig struct {
 	Metrics config.Metrics `json:"metrics" yaml:"metrics"`
 	// @decision(DL-198)
 	Updates config.Updates `json:"updates" yaml:"updates"`
+	// @decision(DL-270)
+	Desktop shownDesktop `json:"desktop" yaml:"desktop"`
 	// Credentials names the backend secrets are stored in, so a user can
 	// tell where their tokens actually live.
 	//
@@ -183,6 +185,11 @@ type shownHistory struct {
 	MaxSessionMiB int    `json:"max_session_mib" yaml:"max_session_mib"`
 }
 
+// shownDesktop is the desktop app's settings as config show prints them.
+type shownDesktop struct {
+	Path string `json:"path" yaml:"path"`
+}
+
 // shownReports is config.Reports with its retention as a string.
 //
 // @decision(DL-234)
@@ -262,6 +269,7 @@ func newShownConfig(res config.Result, credentialBackend string, stored *shownSt
 		Prep:        c.Prep,
 		Metrics:     c.Metrics,
 		Updates:     c.Updates,
+		Desktop:     shownDesktop(c.Desktop),
 		Platforms:   c.Platforms,
 		Repos:       c.Repos,
 		Landing:     c.Landing,
