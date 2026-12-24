@@ -152,6 +152,11 @@ type Env struct {
 	//
 	// @decision(DL-270)
 	LocateDesktop func(ctx context.Context, want string) (opencode.Located, error)
+	// DesktopOS overrides the system --desktop believes it is on; empty
+	// means the running one.
+	//
+	// @decision(DL-280)
+	DesktopOS string
 	// RunDesktop opens the desktop app and waits until it closes. Nil
 	// means run the real one.
 	//

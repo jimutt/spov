@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -27,13 +29,12 @@ const desktopStartGrace = 10 * time.Second
 // maxDesktopProfiles bounds the search for a free profile.
 const maxDesktopProfiles = 64
 
-// addDesktopFlag registers --desktop, hidden, against the flags it
-// cannot be combined with.
+// addDesktopFlag registers --desktop against the flags it cannot be
+// combined with.
 //
-// @decision(DL-268) @decision(DL-272)
+// @decision(DL-268) @decision(DL-280)
 func addDesktopFlag(cmd *cobra.Command, desktop *bool, excludes ...string) {
-	cmd.Flags().BoolVar(desktop, "desktop", false, "open the OpenCode desktop app instead of the terminal TUI")
-	_ = cmd.Flags().MarkHidden("desktop")
+	cmd.Flags().BoolVar(desktop, "desktop", false, "open the OpenCode desktop app instead of the terminal TUI (Linux only for now)")
 	for _, other := range excludes {
 		cmd.MarkFlagsMutuallyExclusive("desktop", other)
 	}
@@ -48,7 +49,11 @@ func (e *Env) findDesktop(ctx context.Context, cfg config.Config, wanted bool) (
 	if !wanted {
 		return nil, nil
 	}
-	if !hasDisplay(runtime.GOOS, e.Environ.Getenv) {
+	goos := e.DesktopOS
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	if !hasDisplay(goos, e.Environ.Getenv) {
 		return nil, errors.New("--desktop needs a graphical display, and neither DISPLAY nor WAYLAND_DISPLAY is set")
 	}
 	want, _ := expectedOpenCodeVersion(ctx, e, cfg)
@@ -67,6 +72,10 @@ func (e *Env) findDesktop(ctx context.Context, cfg config.Config, wanted bool) (
 	profile, err := e.takeDesktopProfile()
 	if err != nil {
 		return nil, err
+	}
+	// Said before the launch, while a Ctrl-C still costs nothing.
+	if note := uncheckedPlatform(goos); note != "" {
+		e.launchWarning(note)
 	}
 	return &desktopApp{Located: app, profile: profile}, nil
 }
@@ -91,6 +100,18 @@ func (a *desktopApp) release() {
 // @decision(DL-268)
 func hasDisplay(goos string, getenv func(string) string) bool {
 	return goos != "linux" || getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+}
+
+// uncheckedPlatform is the warning where the app's handling of a
+// sandbox's address was never measured, empty where it was.
+//
+// @decision(DL-280) @decision(DL-277)
+func uncheckedPlatform(goos string) string {
+	if goos == "linux" {
+		return ""
+	}
+	return "--desktop is checked only on Linux so far; here the sandbox's agent may be able to reach this computer's network" +
+		" through the app's browser"
 }
 
 // warnDesktop warns about an app of another release than the pin.
@@ -134,11 +155,17 @@ func (e *Env) openGUI(ctx context.Context, c *client.Client, sess *liveSession, 
 			return fmt.Errorf("opening a conversation for the desktop app: %w", err)
 		}
 	}
+	// @decision(DL-245) @decision(DL-280)
+	e.pauseForWarnings(ctx)
 	if ctx.Err() != nil {
 		return nil
 	}
 
 	_, _ = fmt.Fprint(e.Err, "\nOpening the OpenCode desktop app. Close it, or press Ctrl-C, when you are done.\n")
+	// @decision(DL-279)
+	if own := filepath.Join(app.profile.dir, "downloads"); !linkDownloads(own, e.downloadsDir()) {
+		_, _ = fmt.Fprintf(e.Err, "Files you download in it are saved in %s\n", own)
+	}
 	run := e.RunDesktop
 	if run == nil {
 		run = func(ctx context.Context, d opencode.Desktop) (opencode.DesktopExit, error) { return d.Run(ctx) }
@@ -203,4 +230,81 @@ func (e *Env) takeDesktopProfile() (desktopProfile, error) {
 		}
 	}
 	return desktopProfile{}, fmt.Errorf("all %d desktop app profiles under %s are in use", maxDesktopProfiles, root)
+}
+
+// downloadsDir is the user's own download folder, "" when there is none:
+// what the desktop's user-dirs.dirs names, else Downloads in the home
+// folder.
+//
+// @decision(DL-279)
+func (e *Env) downloadsDir() string {
+	home := e.homeDir()
+	if home == "" {
+		return ""
+	}
+	config := e.Environ.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		config = filepath.Join(home, ".config")
+	}
+	dirs := []string{filepath.Join(home, "Downloads")}
+	if data, err := os.ReadFile(filepath.Join(config, "user-dirs.dirs")); err == nil {
+		// The home folder itself is how that file says there is none.
+		if dir := userDownloads(string(data), home); dir != "" && dir != filepath.Clean(home) {
+			dirs = append([]string{dir}, dirs...)
+		}
+	}
+	for _, dir := range dirs {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
+
+// userDownloads reads XDG_DOWNLOAD_DIR from a user-dirs.dirs file, whose
+// values are quoted and absolute or under $HOME.
+func userDownloads(file, home string) string {
+	// A shell reads the file, so the last assignment counts.
+	all := downloadDirLine.FindAllStringSubmatch(file, -1)
+	if len(all) == 0 {
+		return ""
+	}
+	value := shellEscape.ReplaceAllString(all[len(all)-1][1], "$1")
+	if rest, under := strings.CutPrefix(value, "$HOME"); under && (rest == "" || rest[0] == '/') {
+		value = home + rest
+	}
+	if !filepath.IsAbs(value) {
+		return ""
+	}
+	return filepath.Clean(value)
+}
+
+var (
+	downloadDirLine = regexp.MustCompile(`(?m)^[ \t]*XDG_DOWNLOAD_DIR="((?:[^"\\\n]|\\.)*)"`)
+	shellEscape     = regexp.MustCompile(`\\(.)`)
+)
+
+// linkDownloads makes a profile's download folder a link to the user's,
+// and reports whether it is one. With no such folder an older link is
+// removed, so the app makes a folder of its own again. Anything but a link
+// or an empty folder is left as it is.
+//
+// @decision(DL-279)
+func linkDownloads(own, user string) bool {
+	info, err := os.Lstat(own)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return false
+	case info.Mode()&os.ModeSymlink != 0:
+		if to, err := os.Readlink(own); err == nil && user != "" && to == user {
+			return true
+		}
+		if os.Remove(own) != nil {
+			return false
+		}
+	case !info.IsDir() || user == "" || os.Remove(own) != nil:
+		return false
+	}
+	return user != "" && os.Symlink(user, own) == nil
 }

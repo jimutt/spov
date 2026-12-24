@@ -1,9 +1,9 @@
 # Plan: launching the OpenCode desktop app from spov
 
-Status: **phase 1 built, hidden**. The work is in three phases:
+Status: **phases 1 and 2 built, on Linux**. The work is in three phases:
 
-1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-272, DL-277). The flag stays hidden until phase 2.
-2. **Remote files** (step 5): not decided. It gets its own plan. DL-277 already gives the app option (a)'s address, for a security reason, so what is left is to find out what works with it.
+1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-271, DL-277).
+2. **Remote files** (step 5): built (DL-279, DL-280). DL-277's address did most of it.
 3. **A spov plugin in the app**: an idea to prototype, perhaps. Decide once phases 1 and 2 are done.
 
 The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
@@ -26,7 +26,27 @@ Run with the Linux app 2.6.7 on WSL (Ubuntu 24.04, WSLg), through spov's own pro
 | The same, with the app on `[::ffff:127.0.0.1]` | Reads the sandbox's. |
 | Name of the executable | The `.deb` installs it as `/usr/bin/opencode`, the CLI's name. `--version` prints `opencode-rune 2.6.7 (stable)` (DL-270). |
 
-Still to test: everything on a Mac, the terminal and review views, and for phase 2 attachments, comments on files, "Open in" and previews.
+### Files on a remote server (2026-12-24)
+
+With the address of DL-277, headless, against a local 2.6.5 server whose files this computer cannot see. Rows marked "sandbox" were also run through `spov fly --desktop` on Modal.
+
+| Feature | Result |
+|---|---|
+| Review and diffs, file tree, file search, text view, image preview, git branch | Work, from the server's files. |
+| Terminal | Works, in the server's directory (sandbox). |
+| An image the model reads | Sent inline; the model described it. |
+| A file the model does not read | Uploaded to `/tmp/opencode/uploads/` on the server and named by that path; a 4.3 MB file arrived whole (sandbox). |
+| A comment on a line | Reaches the agent with the file, the line and its text. |
+| "Open in" and "Reveal" | Not offered for a remote server. |
+| Download | Worked, but saved into the app profile's own `downloads` folder. Now the user's own (DL-279). |
+| The server's name | Shown as `[::ffff:127.0.0.1]:<port>`. |
+
+Files were attached by pasting an image, on a model that takes images and on one that does not. The file picker, drag and drop, and folders were not tried; by the source they share the upload, and a folder is refused with a message. No control for a comment on a whole file was found.
+
+### What is left
+
+- **A Mac**: the app's place and process, and DL-277's two-page test. Until then the flag says Linux only and warns elsewhere (DL-280).
+- **The server's name** is shown as an address. No launch flag or variable for it was found in the app's source.
 
 ## The question
 

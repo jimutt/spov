@@ -9,7 +9,7 @@ spov loads configuration in four layers, with each layer overriding the previous
 
 Later layers **replace** lists rather than appending to them (so a project `.spov.yaml` declaring `repos:` replaces your user `repos:`), while `sandbox.env` maps merge by key. Never put secrets in config files — store them with `spov credentials add`. Run `spov config show` to inspect the merged config and where each value came from.
 
-**Project file restrictions:** Because `.spov.yaml` comes from a repository you may not control, spov refuses a project file that sets `platforms`, `server` (`server.url`), `updates`, `snapshots`, `history`, `sandbox.template`, or `sandbox.job_template`. Set those in your user file (or use `SPOV_SERVER` / `--server` / `SPOV_UPDATES_CHECK`).
+**Project file restrictions:** Because `.spov.yaml` comes from a repository you may not control, spov refuses a project file that sets `platforms`, `server` (`server.url`), `updates`, `desktop`, `snapshots`, `history`, `sandbox.template`, or `sandbox.job_template`. Set those in your user file (or use `SPOV_SERVER` / `--server` / `SPOV_UPDATES_CHECK`).
 
 **`spov serve` never reads `.spov.yaml`:** Both local and hosted servers load only their user config file and environment variables. See [`deploy/README.md`](../deploy/README.md) for hosted server config.
 
@@ -101,6 +101,10 @@ server:
 # --- Update notices (user file only) ------------------------------------------------
 updates:
   check: true                       # check GitHub once per day for a newer release; default true
+
+# --- OpenCode desktop app (user file only) -------------------------------------------
+desktop:
+  path: ~/apps/opencode-desktop     # the app --desktop opens; default: opencode-desktop on PATH, then where its installer puts it
 
 # --- Server-only settings (read only by spov serve) ----------------------------------
 quotas:                             # per-user defaults; 0 means built-in default, not unlimited

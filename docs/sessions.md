@@ -61,6 +61,7 @@ A `--repo` launch clones each repo's default branch and does **not** sync back a
 | `--model provider/model` | Starting model, e.g. `anthropic/claude-sonnet-5`. Can be switched inside the TUI. |
 | `--reasoning <mode>` | Reasoning mode for `--model` (or your default model), e.g. `high`, or `default` for the model's default. Tab completion lists modes offered by the server. |
 | `--web` | Open OpenCode's web UI in your browser instead of the terminal TUI |
+| `--desktop` | Open the [OpenCode desktop app](#the-opencode-desktop-app) instead of the terminal TUI (Linux only for now) |
 | `--keep` | Keep the sandbox running after the TUI exits |
 | `--no-attach` | Launch and print connection details without opening the TUI |
 | `--name` | Custom session name (generated automatically if omitted) |
@@ -115,11 +116,11 @@ You can also sync manually at any time:
 
 ## Joining, leaving, and stopping
 
-`spov attach` supports `--web`, `--no-tui`, `--sync`, and `--allow-version-mismatch`. Detaching from `spov attach` never stops the sandbox — use `spov stop` when you are done.
+`spov attach` supports `--web`, `--desktop`, `--no-tui`, `--sync`, and `--allow-version-mismatch`. Detaching from `spov attach` never stops the sandbox — use `spov stop` when you are done.
 
 If a session is still starting (or a job is queued/provisioning), `spov attach` waits and prints state changes until it can join. Pressing Ctrl-C cancels only the wait, leaving the session or job running. Pass `--timeout 10m` to bound the wait, or `--no-wait` to fail immediately instead.
 
-spov automatically stops interactive sessions after their idle timeout (**30 minutes** by default). Messages, agent activity, and an attached TUI or `--web` session all keep it alive; an open dashboard tab does not. If a session stops while you are attached, the CLI prints why when you exit the TUI along with the `spov resume` command to reopen it. See [Cost](sandbox.md#cost).
+spov automatically stops interactive sessions after their idle timeout (**30 minutes** by default). Messages, agent activity, and an attached TUI, `--web` or `--desktop` session all keep it alive; an open dashboard tab does not. If a session stops while you are attached, the CLI prints why when you exit the TUI along with the `spov resume` command to reopen it. See [Cost](sandbox.md#cost).
 
 ## Resuming a stopped session
 
@@ -128,7 +129,7 @@ Reopen a stopped interactive session using `spov resume <name>`, the **Resume** 
 - **Snapshot resume** (when the server took an exit snapshot, which happens whenever the credential proxy is enabled): restores the exact workspace filesystem, including uncommitted edits and installed packages. Snapshots are kept for **7 days** and up to **20 per user** by default (`snapshots` in server config).
 - **Transcript resume** (fallback when no compatible snapshot exists): clones repositories fresh and restores the conversation transcript, without uncommitted files. The CLI prompts before proceeding (`--yes` skips the prompt). For a synced session, running `spov resume` inside the original checkout re-seeds from the starting commit (even if unpushed); resuming from the browser or another directory starts from the default branch if that commit wasn't pushed.
 
-Resumed sessions keep their original settings (`--timeout` sets a new lifetime). Like `spov fly`, `spov resume` takes `--web` to use OpenCode's web UI in a browser and `--allow-version-mismatch` for a local client from another major release. Quitting the TUI stops the session again unless you pass `--keep`. Running `spov attach` on a stopped session offers to resume it. Jobs cannot be resumed.
+Resumed sessions keep their original settings (`--timeout` sets a new lifetime). Like `spov fly`, `spov resume` takes `--web` to use OpenCode's web UI in a browser, `--desktop` for the desktop app, and `--allow-version-mismatch` for a local client from another major release. Quitting the TUI stops the session again unless you pass `--keep`. Running `spov attach` on a stopped session offers to resume it. Jobs cannot be resumed.
 
 ### Resuming synced sessions
 
@@ -158,6 +159,16 @@ spov searches for `opencode` in `~/.local/share/spov/bin/<version>/`, then `~/.o
 - **Different major:** refused unless you pass `--allow-version-mismatch`
 
 `spov fly --web` does not require a local `opencode` binary.
+
+## The OpenCode desktop app
+
+`spov fly --desktop` opens the session in the OpenCode desktop app instead of the terminal. `spov attach` and `spov resume` take it too. It works on Linux, including WSL with a graphical display; it has not been checked on macOS yet, where spov warns before opening it.
+
+- **Install it first**, from [opencode.ai/download](https://opencode.ai/download), version 2.6 or newer. spov looks for `opencode-desktop` on your `$PATH` and then where the Linux package puts it. For an AppImage or another place, set `desktop.path` in your user file (or `SPOV_DESKTOP_PATH`). A version other than the server's only gives a warning.
+- **Closing the app ends the session**, as quitting the TUI does: its work is synced back and the sandbox stops, unless you pass `--keep`. Ctrl-C in the terminal does the same and closes the app. An app that closes within 10 seconds of opening leaves the sandbox running, in case it failed to start; `spov stop` ends it. After `spov attach`, both only detach.
+- **It runs beside your own OpenCode**, with settings of its own, kept in `~/.local/share/spov/desktop`. The first launch downloads the app's browser (about 360 MB) in the background, and so does the first time you have two of these sessions open at once.
+- **Files are the sandbox's.** The review, terminal, file and preview tabs show the sandbox. Images and files you attach are uploaded to it, and files you download go to your own Downloads folder (spov says where when it cannot arrange that, because you have no such folder or the app's own already holds files). "Open in" an editor on your computer is not offered.
+- **The app's browser** opens pages from the sandbox's network rather than yours, so the agent should not reach your computer through it. That was tested on Linux with version 2.6.7 of the app and depends on how the app treats spov's address, so another version could behave differently.
 
 ## Shell completion
 
