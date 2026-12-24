@@ -177,7 +177,7 @@
     "name": "Gemini 4 Carbon",
     "released": "2026-11-10",
     "context": 1048576,
-    "output": 32768,
+    "output": 65536,
     "image": true
    },
    {
@@ -801,15 +801,6 @@
     "image": true
    },
    {
-    "id": "subq-savant-1.4-free",
-    "name": "SubQ Savant 1.4 Free",
-    "released": "2026-12-04",
-    "beta": true,
-    "context": 4194304,
-    "output": 4194304,
-    "image": true
-   },
-   {
     "id": "flint-v1.1-free",
     "name": "Flint 1.1 Free",
     "released": "2026-12-02",
@@ -849,7 +840,7 @@
    },
    {
     "id": "hy4-flash-free",
-    "name": "Hy4 flash Free",
+    "name": "Hy4.1 flash Free",
     "released": "2026-11-16",
     "context": 1048576,
     "output": 65536,
@@ -931,8 +922,7 @@
     "name": "Nemotron 3.5 Super VL Free",
     "released": "2026-10-15",
     "context": 1048576,
-    "output": 131072,
-    "image": true
+    "output": 131072
    },
    {
     "id": "gemini-4-argon",
@@ -1466,6 +1456,24 @@
     "image": true
    },
    {
+    "id": "subq-savant-1.4",
+    "name": "SubQ Savant 1.4",
+    "released": "2026-12-22",
+    "beta": true,
+    "context": 4194304,
+    "output": 4194304,
+    "image": true
+   },
+   {
+    "id": "subq-savant-1.5",
+    "name": "SubQ Savant 1.5",
+    "released": "2026-12-22",
+    "beta": true,
+    "context": 4194304,
+    "output": 4194304,
+    "image": true
+   },
+   {
     "id": "glm-5.3-fast",
     "name": "GLM-5.3 Fast",
     "released": "2026-12-20",
@@ -1505,15 +1513,6 @@
     "image": true
    },
    {
-    "id": "subq-savant-1.4-free",
-    "name": "SubQ Savant 1.4 Free",
-    "released": "2026-12-06",
-    "beta": true,
-    "context": 4194304,
-    "output": 4194304,
-    "image": true
-   },
-   {
     "id": "glm-5.4",
     "name": "GLM-5.4",
     "released": "2026-12-03",
@@ -1546,7 +1545,7 @@
    },
    {
     "id": "hy4-flash",
-    "name": "Hy4 flash",
+    "name": "Hy4.1 flash",
     "released": "2026-11-30",
     "context": 1048576,
     "output": 65536,
@@ -1720,6 +1719,14 @@
   ],
   "openrouter": [
    {
+    "id": "tencent/hy4.1-flash",
+    "name": "Hy4.1 flash",
+    "released": "2026-12-24",
+    "context": 1048576,
+    "output": 65536,
+    "image": true
+   },
+   {
     "id": "anthropic/claude-opus-5.6",
     "name": "Claude Opus 5.6",
     "released": "2026-12-21",
@@ -1806,8 +1813,8 @@
     "image": true
    },
    {
-    "id": "scaledown/toolcall-fast:free",
-    "name": "Toolcall Fast (free)",
+    "id": "scaledown/toolcall-fast",
+    "name": "Toolcall Fast",
     "released": "2026-12-15",
     "context": 100000,
     "output": 90000
@@ -1817,7 +1824,7 @@
     "name": "DeepSeek V4.1 Flash 1214",
     "released": "2026-12-14",
     "context": 1048576,
-    "output": 384000,
+    "output": 262144,
     "image": true
    },
    {
@@ -1825,7 +1832,7 @@
     "name": "DeepSeek V4.1 Flash 1214 (TEE)",
     "released": "2026-12-14",
     "context": 1048576,
-    "output": 393216,
+    "output": 65536,
     "image": true
    },
    {
@@ -1873,7 +1880,7 @@
     "name": "MiniMax-M4",
     "released": "2026-12-03",
     "context": 1048576,
-    "output": 262144,
+    "output": 524288,
     "image": true
    },
    {
@@ -2237,7 +2244,7 @@
     "name": "DeepSeek V4.1 Flash 1017 (TEE)",
     "released": "2026-10-17",
     "context": 1048576,
-    "output": 384000,
+    "output": 65536,
     "image": true
    },
    {
@@ -2419,14 +2426,6 @@
     "image": true
    },
    {
-    "id": "fireworks/ember-1",
-    "name": "Ember-1",
-    "released": "2026-09-22",
-    "context": 1048576,
-    "output": 131072,
-    "image": true
-   },
-   {
     "id": "openai/gpt-6-luna",
     "name": "GPT-6 Luna",
     "released": "2026-09-22",
@@ -2519,7 +2518,7 @@
     "name": "DeepSeek Flash Latest",
     "released": "2026-09-14",
     "context": 1048576,
-    "output": 943718,
+    "output": 262144,
     "image": true
    },
    {
@@ -2527,7 +2526,7 @@
     "name": "DeepSeek Flash Latest (TEE)",
     "released": "2026-09-14",
     "context": 1048576,
-    "output": 393216,
+    "output": 65536,
     "image": true
    },
    {
@@ -2724,7 +2723,7 @@
     "name": "Qwen3.8 27B (TEE)",
     "released": "2026-08-14",
     "context": 262144,
-    "output": 65536,
+    "output": 131072,
     "image": true
    },
    {
@@ -2754,13 +2753,6 @@
     "released": "2026-08-13",
     "context": 1048576,
     "output": 393216
-   },
-   {
-    "id": "qwen/qwen3.8-2.4t-a95b",
-    "name": "Qwen3.8 2.4T A95B",
-    "released": "2026-08-12",
-    "context": 1000000,
-    "output": 131072
    },
    {
     "id": "x-ai/grok-4.6",
@@ -2836,13 +2828,6 @@
     "context": 1000000,
     "output": 128000,
     "image": true
-   },
-   {
-    "id": "inclusionai/ling-3.0-flash",
-    "name": "Ling 3.0 Flash",
-    "released": "2026-07-23",
-    "context": 262144,
-    "output": 32768
    },
    {
     "id": "google/gemini-3.5-flash-lite",
@@ -3245,6 +3230,13 @@
     "image": true
    },
    {
+    "id": "openrouter/pareto-code",
+    "name": "Pareto Code Router",
+    "released": "2026-04-21",
+    "context": 2000000,
+    "output": 200000
+   },
+   {
     "id": "~anthropic/claude-opus-latest",
     "name": "Claude Opus Latest",
     "released": "2026-04-21",
@@ -3477,7 +3469,7 @@
     "name": "Qwen3.5 35B-A3B",
     "released": "2026-02-23",
     "context": 262144,
-    "output": 131072,
+    "output": 81920,
     "image": true
    },
    {
@@ -3617,13 +3609,6 @@
     "context": 1048576,
     "output": 65536,
     "image": true
-   },
-   {
-    "id": "nvidia/nemotron-3-nano-30b-a3b",
-    "name": "Nemotron 3 Nano 30B A3B",
-    "released": "2025-12-15",
-    "context": 262144,
-    "output": 262144
    },
    {
     "id": "openai/gpt-5.2",
@@ -3831,7 +3816,7 @@
     "name": "Qwen3-Next 80B-A3B Instruct",
     "released": "2025-09",
     "context": 262144,
-    "output": 32768
+    "output": 16384
    },
    {
     "id": "deepseek/deepseek-chat-v3.1",
@@ -4111,7 +4096,7 @@
     "name": "Llama-3.1-8B-Instruct",
     "released": "2024-07-23",
     "context": 131072,
-    "output": 4096
+    "output": 16384
    },
    {
     "id": "mistralai/mistral-nemo",
@@ -4319,6 +4304,7 @@
    "seaglass-alpha-free",
    "space-bunny-free",
    "step-5-preview-free",
+   "subq-savant-1.4-free",
    "tidepool-alpha-free",
    "tinsel-alpha-free",
    "trinity-large-preview-free",
@@ -4345,10 +4331,12 @@
    "muse-spark-1.3-contributor",
    "space-bunny",
    "step-5-preview",
-   "step-5-preview-free"
+   "step-5-preview-free",
+   "subq-savant-1.4-free"
   ],
   "openrouter": [
    "anthropic/claude-opus-4.1",
+   "fireworks/ember-1",
    "google/gemini-2.5-flash-image",
    "google/gemini-2.5-pro-preview",
    "google/gemini-3-pro-image-preview",
@@ -4366,8 +4354,8 @@
    "openai/gpt-5-nano",
    "openai/gpt-audio",
    "openai/gpt-audio-mini",
-   "thinkingmachines/inkling-small"
+   "qwen/qwen3.8-2.4t-a95b"
   ]
  },
- "as_of": "2026-12-22T00:00:00Z"
+ "as_of": "2026-12-24T00:00:00Z"
 }
