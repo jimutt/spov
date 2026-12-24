@@ -459,7 +459,7 @@ func TestAnUnlinkedDownloadFolderIsNamed(t *testing.T) {
 // @decision(DL-280)
 func TestOnlyACheckedPlatformHasNoWarning(t *testing.T) {
 	const risk = "reach this computer's network"
-	for goos, want := range map[string]bool{"linux": false, "darwin": true} {
+	for goos, want := range map[string]bool{"linux": false, "darwin": false, "freebsd": true} {
 		f := newDesktopFixture(t)
 		f.env.DesktopOS = goos
 		_, stderr, err := runWith(t, f.env, "fly", "--desktop")
@@ -484,8 +484,8 @@ func TestTheDesktopFlagIsShown(t *testing.T) {
 			t.Fatal(err)
 		}
 		flag := cmd.Flags().Lookup("desktop")
-		if flag == nil || flag.Hidden || !strings.Contains(flag.Usage, "Linux") {
-			t.Errorf("%s: --desktop must be shown, with where it works", name)
+		if flag == nil || flag.Hidden {
+			t.Errorf("%s: --desktop must be shown", name)
 		}
 	}
 }

@@ -1,10 +1,10 @@
 # Plan: launching the OpenCode desktop app from spov
 
-Status: **phases 1 and 2 built, on Linux**. The work is in three phases:
+Status: **phases 1 and 2 built, on Linux and macOS**. The work is in three phases:
 
 1. **Opening the app** (steps 1 to 4 below): built (DL-268 to DL-271, DL-277).
 2. **Remote files** (step 5): built (DL-279, DL-280). DL-277's address did most of it.
-3. **A spov plugin in the app**: prototyped, and its first version is planned (DL-281 to DL-285). Carrying the conversation over comes after it.
+3. **A spov plugin in the app**: the first version is built (DL-281 to DL-285): `spov desktop-plugin install` adds it to the app. Carrying the conversation over comes after it.
 
 The rest of this page is the desk spike of 2026-12-21. Where the records or the next section differ, they win.
 
@@ -45,7 +45,7 @@ Files were attached by pasting an image, on a model that takes images and on one
 
 ### What is left
 
-- **A Mac**: the app's place and process, and DL-277's two-page test. Until then the flag says Linux only and warns elsewhere (DL-280).
+- **On a Mac**: `--desktop` beside your own open OpenCode, and the Intel app. The rest was checked on 2026-12-24 (DL-286).
 - **The server's name** is shown as an address. No launch flag or variable for it was found in the app's source.
 
 ## The question
@@ -132,6 +132,8 @@ A second launch of the app passes on only its `opencode://` links. The source sa
 From 2.6 the web UI that `opencode serve` embeds is the Rune app compiled to WebAssembly, and it needs a browser with WebAssembly JSPI: Chrome or Edge 137+, Firefox 153+ or Safari 27+. Once the pin moves to 2.6 (#179), `spov fly --web` needs a recent browser, and it already shows the desktop app's interface. Check this independently of `--desktop`.
 
 ## To test on a Mac
+
+Run on 2026-12-24 with 2.6.7 on Apple silicon; DL-286 has what was found. Below, the program is really `Contents/MacOS/OpenCode`.
 
 Each test is cheap. Start a session with `spov fly --no-attach`, then `spov attach <name> --no-tui` prints how to reach it (or `--web` prints the proxy URL and holds it open).
 

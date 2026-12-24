@@ -1,0 +1,10 @@
+id = "spov"
+name = "spov"
+version = "1.0.0"
+contract = "1.22"
+description = "Send a project to a spov sandbox, bring its work back, and open, stop and resume your sandboxes"
+app = "app.js"
+capabilities = ["process", "servers"]
+
+[[stores]]
+name = "origins"

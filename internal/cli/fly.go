@@ -31,6 +31,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 		name                 string
 		allowVersionMismatch bool
 		noAttach             bool
+		asJSON               bool
 		web                  bool
 		desktop              bool
 		repos                []string
@@ -70,7 +71,8 @@ func newFlyCmd(env *Env) *cobra.Command {
 				Model:                model,
 				Reasoning:            reasoning,
 				AllowVersionMismatch: allowVersionMismatch,
-				NoAttach:             noAttach,
+				NoAttach:             noAttach || asJSON,
+				JSON:                 asJSON,
 				Web:                  web,
 				Desktop:              desktop,
 				Repos:                repos,
@@ -96,7 +98,10 @@ func newFlyCmd(env *Env) *cobra.Command {
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "launch the sandbox and print how to attach, without starting the TUI")
 	cmd.Flags().BoolVar(&web, "web", false, "open the OpenCode web UI in a browser instead of the terminal TUI")
 	cmd.MarkFlagsMutuallyExclusive("web", "no-attach")
-	addDesktopFlag(cmd, &desktop, "web", "no-attach")
+	// @decision(DL-281)
+	cmd.Flags().BoolVar(&asJSON, "json", false, "launch without attaching and print the session's JSON view, and nothing else on stdout")
+	cmd.MarkFlagsMutuallyExclusive("web", "json")
+	addDesktopFlag(cmd, &desktop, "web", "no-attach", "json")
 	cmd.Flags().StringArrayVar(&repos, "repo", nil,
 		"repository to bootstrap as owner/name, or platform:owner/name (repeatable); overrides the configured list")
 	cmd.Flags().StringVar(&gitName, "git-name", "", "name for commits made in the sandbox (defaults to your git config)")
@@ -148,6 +153,10 @@ type flyOptions struct {
 	Name                 string
 	AllowVersionMismatch bool
 	NoAttach             bool
+	// JSON prints the ready session's view; it implies NoAttach.
+	//
+	// @decision(DL-281)
+	JSON bool
 	// Web opens the browser instead of the TUI.
 	//
 	// @decision(DL-025)
@@ -298,7 +307,7 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	// so a failure or a Ctrl-C must restore the terminal too.
 	//
 	// @decision(DL-024)
-	if view := env.launchView(); view != nil {
+	if view := env.launchView(); view != nil && !opts.JSON {
 		view.Open()
 		defer view.Close()
 		defer func() { env.activeView = nil }()
@@ -347,6 +356,10 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		return err
 	}
 
+	if opts.JSON {
+		detach(env, sess)
+		return writeJSON(env.Out, sess.View)
+	}
 	if opts.NoAttach {
 		closeView(env)
 		printSessionSummary(env, sess)

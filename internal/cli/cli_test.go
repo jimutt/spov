@@ -241,6 +241,8 @@ func TestRootHasNoUnexpectedCommands(t *testing.T) {
 		"init": true,
 		// @decision(DL-199)
 		"update": true,
+		// @decision(DL-285)
+		"desktop-plugin": true,
 	}
 	for _, c := range root.Commands() {
 		if !want[c.Name()] {

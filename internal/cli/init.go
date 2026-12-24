@@ -219,6 +219,9 @@ func runInit(ctx context.Context, env *Env, checkOnly, asJSON bool) error {
 		}
 	} else {
 		r.conclude(ctx, steps, view.Ready)
+		if view.Ready && !checkOnly {
+			r.mentionDesktopPlugin(ctx)
+		}
 	}
 	if !view.Ready {
 		return &ExitError{Code: 1}

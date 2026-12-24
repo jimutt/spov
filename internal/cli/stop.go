@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jimutt/spov/internal/git"
 	"github.com/jimutt/spov/internal/server"
 	"github.com/jimutt/spov/internal/server/client"
 	"github.com/jimutt/spov/internal/store"
@@ -19,9 +20,10 @@ import (
 // @decision(DL-023) @decision(DL-029) @decision(DL-002)
 func newStopCmd(env *Env) *cobra.Command {
 	var (
-		all  bool
-		sync bool
-		yes  bool
+		all    bool
+		sync   bool
+		yes    bool
+		asJSON bool
 	)
 	cmd := &cobra.Command{
 		Use:   "stop [name|id]",
@@ -50,6 +52,10 @@ func newStopCmd(env *Env) *cobra.Command {
 				return fmt.Errorf("--sync cannot be used with --all")
 			}
 
+			if all && asJSON {
+				return fmt.Errorf("--json cannot be used with --all")
+			}
+
 			c, err := env.client(cmd.Context())
 			if err != nil {
 				return err
@@ -57,7 +63,7 @@ func newStopCmd(env *Env) *cobra.Command {
 			if all {
 				return stopAll(cmd.Context(), env, c, yes)
 			}
-			return stopOne(cmd.Context(), env, c, args[0], sync)
+			return stopOne(cmd.Context(), env, c, args[0], sync, asJSON)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "stop every running spov session, cancelling the jobs among them")
@@ -66,10 +72,13 @@ func newStopCmd(env *Env) *cobra.Command {
 	// @decision(DL-027)
 	cmd.Flags().BoolVar(&sync, "sync", false,
 		"sync the sandbox repository's commits and working-tree changes back to the local checkout before stopping")
+	// @decision(DL-281)
+	jsonFlag(cmd, &asJSON)
 	return cmd
 }
 
-func stopOne(ctx context.Context, env *Env, c *client.Client, ref string, sync bool) error {
+func stopOne(ctx context.Context, env *Env, c *client.Client, ref string, sync, asJSON bool) error {
+	var back *SyncBackView
 	// Read first only to say whether a job was cancelled (and to resolve
 	// the session when --sync is given); without --sync, a failed read
 	// leaves that out and the delete decides.
@@ -105,13 +114,70 @@ func stopOne(ctx context.Context, env *Env, c *client.Client, ref string, sync b
 			block.syncFailed(repo.Owner+"/"+repo.Name, viewName(view), err)
 			return &ExitError{Code: 1}
 		}
-		block.synced(landed, viewName(view))
+		if asJSON {
+			back = syncBackView(landed)
+		} else {
+			block.synced(landed, viewName(view))
+		}
 	}
 	if err := c.DeleteSession(ctx, ref); err != nil {
-		return sessionError(ref, err)
+		err = sessionError(ref, err)
+		if back != nil && !back.NoChanges {
+			where := back.Branch
+			if !back.InPlace {
+				where = back.FallbackBranch
+			}
+			return fmt.Errorf("the work was brought back, to %s, but the sandbox was not stopped: %w", where, err)
+		}
+		return err
+	}
+	if asJSON {
+		// The sandbox is stopped whatever this read says.
+		after, err := c.GetSession(ctx, ref)
+		if err != nil && getErr != nil {
+			return fmt.Errorf("stopped %s, but it could not be read: %w", ref, err)
+		}
+		if err == nil {
+			view = after
+		} else {
+			view.State = store.StateStopped
+		}
+		return writeJSON(env.Out, StopView{SessionView: view, SyncBack: back})
 	}
 	_, err := fmt.Fprintln(env.Out, stoppedLine(ref, view.Job))
 	return err
+}
+
+// StopView is what `spov stop --json` prints: the stopped session, and
+// where a --sync landed its work.
+//
+// @decision(DL-281) @decision(DL-023)
+type StopView struct {
+	server.SessionView
+	SyncBack *SyncBackView `json:"sync_back,omitempty"`
+}
+
+// SyncBackView is where a sync-back landed.
+type SyncBackView struct {
+	NoChanges bool `json:"no_changes,omitempty"`
+	InPlace   bool `json:"in_place,omitempty"`
+	// Branch is the checkout's branch, and FallbackBranch the new one
+	// the work is on when it did not land in place, with the reason.
+	Branch         string `json:"branch,omitempty"`
+	FallbackBranch string `json:"fallback_branch,omitempty"`
+	Reason         string `json:"reason,omitempty"`
+	// Vetoed says it was kept out of the checkout for safety, so the
+	// branch is to be read before it is checked out.
+	Vetoed       bool `json:"vetoed,omitempty"`
+	Commits      int  `json:"commits"`
+	FilesChanged int  `json:"files_changed"`
+}
+
+func syncBackView(r git.SyncResult) *SyncBackView {
+	return &SyncBackView{
+		NoChanges: r.NoChanges, InPlace: r.InPlace, Branch: r.Branch, FallbackBranch: r.FallbackBranch,
+		Reason: r.Reason, Vetoed: r.Vetoed, Commits: r.Commits, FilesChanged: r.FilesChanged,
+	}
 }
 
 // stoppedLine reports a stop, naming the job it cancelled when the

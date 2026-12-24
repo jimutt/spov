@@ -227,6 +227,16 @@ type Env struct {
 	//
 	// @decision(DL-199)
 	Executable func() (string, error)
+	// CommandPath is the spov the desktop plugin is to run, as it was
+	// called. Nil finds it from the command line.
+	//
+	// @decision(DL-285)
+	CommandPath func() (string, error)
+	// ServeInput is what `attach --serve` watches for its end. Nil means
+	// Stdin.
+	//
+	// @decision(DL-282)
+	ServeInput io.Reader
 	// ReleasesURL is spov's releases page; empty means GitHub's. A test
 	// points it at a fake release server.
 	//
@@ -549,6 +559,7 @@ func NewRoot(env Env) *cobra.Command {
 	root.AddCommand(newVersionCmd(e))
 	// @decision(DL-199)
 	root.AddCommand(newUpdateCmd(e))
+	root.AddCommand(newDesktopPluginCmd(e))
 	root.AddCommand(newConfigCmd(e))
 	root.AddCommand(newFlyCmd(e))
 	root.AddCommand(newAttachCmd(e))
@@ -595,7 +606,7 @@ var commandGroups = []struct {
 	{"sessions", "Sessions:", []string{"fly", "attach", "resume", "ls", "stop"}},
 	{"jobs", "Jobs:", []string{"jobs"}},
 	{"account", "Account:", []string{"login", "logout", "whoami", "credentials", "templates"}},
-	{"setup", "Setup:", []string{"init", "config", "update", "version"}},
+	{"setup", "Setup:", []string{"init", "config", "update", "desktop-plugin", "version"}},
 	{"server", "Server:", []string{"serve"}},
 }
 

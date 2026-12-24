@@ -162,7 +162,8 @@ spov login opencode
 |---|---|
 | `spov fly` | Launch a session in this checkout (or with `--repo owner/name`) |
 | `spov fly --web` | Launch and open OpenCode's web UI in your browser |
-| `spov fly --desktop` | Launch and open the OpenCode desktop app (Linux only for now) |
+| `spov fly --desktop` | Launch and open the OpenCode desktop app |
+| `spov desktop-plugin install` | Add spov to your own OpenCode desktop app |
 | `spov ls` | List your sessions with state and age |
 | `spov attach <name>` | Rejoin a running session |
 | `spov stop <name>` | Stop a session (`--sync` copies its work back first) |
