@@ -36,10 +36,18 @@ type Status struct {
 	Current bool
 }
 
-// Dir is the plugin's folder under the user's data directory.
+// Dir is the plugin's folder on Linux, under the user's data directory.
 //
 // @decision(DL-285)
 func Dir(data string) string { return filepath.Join(data, "rune-opencode", "plugins", "spov") }
+
+// MacDir is the plugin's folder on macOS, under the home directory. The
+// app does not read XDG_DATA_HOME there.
+//
+// @decision(DL-286)
+func MacDir(home string) string {
+	return filepath.Join(home, "Library", "Application Support", "rune-opencode.stable", "plugins", "spov")
+}
 
 // render is the plugin's files, for a copy that runs spov.
 func render(spov string) (map[string][]byte, error) {

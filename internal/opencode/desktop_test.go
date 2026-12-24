@@ -39,10 +39,10 @@ func TestTheDesktopAppIsToldFromTheCLIByItsVersionOutput(t *testing.T) {
 	}
 }
 
-// @decision(DL-270)
+// @decision(DL-270) @decision(DL-286)
 func TestTheDesktopAppIsFoundWhereItIsInstalled(t *testing.T) {
 	const app, cli = desktopVersionOutput, cliVersionOutput
-	mac := "Applications/OpenCode.app/Contents/MacOS/opencode-desktop"
+	mac := "Applications/OpenCode.app/Contents/MacOS/OpenCode"
 	for name, tt := range map[string]struct {
 		goos, configured string
 		installed        map[string]string
@@ -200,7 +200,7 @@ func TestTheDesktopAppsExitIsReported(t *testing.T) {
 func TestAnInterruptClosesTheDesktopApp(t *testing.T) {
 	for name, script := range map[string]string{
 		"asked":  "trap 'echo closing; exit 0' TERM; echo up; while :; do sleep 0.02; done",
-		"killed": "trap '' TERM; echo up; while :; do sleep 0.02; done",
+		"killed": "exec 2>/dev/null; trap '' TERM; echo up; while :; do sleep 0.02; done",
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := desktopScript(t, script)

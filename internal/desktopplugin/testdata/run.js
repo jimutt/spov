@@ -46,6 +46,7 @@ const stopped = (id, extra) => live(id, { state: "stopped", resume: { mode: "sna
 
 function start(sessions) {
     const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, stored: {}, results: {}, hold: null, open: 1 };
+    app.provide = (v) => (app.value = v);
     const closed = signal();
     const services = {
         Process: {
@@ -75,7 +76,7 @@ function start(sessions) {
                 return p;
             },
         },
-        Contracts: { Provide: (_, v) => (app.value = v) },
+        Contracts: { Provide: (_, v) => app.provide(v) },
         App: { HostWindowClosed: closed, HostWindowCount: () => app.open },
         Store: { Value: (name, d) => ({ Get: () => app.stored[name] ?? d, Set: (v) => (app.stored[name] = v) }) },
     };
@@ -99,6 +100,46 @@ function start(sessions) {
     app.entry = (id) => app.entries.find((e) => e.id === id);
     app.lists = () => app.runs.filter((r) => r.args[0] === "ls").length;
     return app;
+}
+
+// The window half of app, on a tab of this computer's own server. Its
+// commands are run by id, and toasts are the errors still shown.
+function openWindow(app) {
+    const win = { commands: {}, toasts: [], tabs: [] };
+    const changed = signal();
+    const provide = app.provide;
+    app.provide = (v) => {
+        provide(v);
+        changed.fire();
+    };
+    changed.Wait = () => new Promise((r) => changed.Connect(r));
+    const services = {
+        Contracts: { Use: () => ({ Get: () => app.value, Changed: changed }) },
+        App: { VisibilityChanged: signal() },
+        Dialog: { Open: () => {}, Close: () => {} },
+        Menu: {},
+        Toast: {
+            Error: (_, text) => {
+                win.toasts.push(text);
+                return { Dismiss: () => (win.toasts = win.toasts.filter((t) => t !== text)) };
+            },
+        },
+        Tabs: { List: () => win.tabs, Changed: signal(), Open: (t) => win.tabs.push(t) },
+        Servers: { Current: () => "local", List: () => [{ key: "local", isLocal: true }] },
+        Composer: { Active: () => true, Directory: () => "/home/me/r" },
+        System: { RandomId: () => `id${(ids += 1)}` },
+        Workspace: {},
+    };
+    let ids = 0;
+    require(path.join(dir, "init.js"))({
+        GetService: (n) => services[n],
+        Disposing: signal(),
+        AddDialog: () => {},
+        AddServerSource: () => {},
+        AddTitlebarItem: () => {},
+        AddCommand: (c) => (win.commands[c.id] = c.run),
+    });
+    return win;
 }
 
 const address = { url: "http://127.0.0.1:4000", conversation: "ses_1", directory: "/workspace/r" };
@@ -146,6 +187,30 @@ const scenarios = {
         assert.ok(!app.procs[0].stdin, "closing the last tab ends the connection");
         assert.equal(app.entry("A").state, "stopped");
         assert.ok(!app.runs.some((r) => r.args[0] === "stop"), "leaving never stops the sandbox");
+    },
+
+    async aSendClearsTheLastFailure() {
+        const app = start([]);
+        await settle();
+        const win = openWindow(app);
+        const dirty = "local checkout in /home/me/r has uncommitted or untracked changes; commit or stash them before syncing";
+        app.results.fly = { ok: false, stderr: `spov: inside a git checkout, fly syncs it by default: ${dirty}, or pass --no-sync\n` };
+        win.commands.send();
+        await settle();
+        assert.deepEqual(win.toasts, [`L${dirty.slice(1)}`]);
+        win.commands.send();
+        await settle();
+        assert.equal(win.toasts.length, 1, "a second failure takes the first one's place");
+
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A", { sync: {} })) };
+        app.sessions = [live("A", { sync: {} })];
+        win.commands.send();
+        await settle();
+        assert.deepEqual(win.toasts, [], "gone as the next send starts");
+        app.procs[0].say(address);
+        await settle();
+        assert.equal(win.tabs.length, 1);
+        assert.deepEqual(win.toasts, []);
     },
 
     async nothingIsConnectedUnasked() {
@@ -361,6 +426,8 @@ const scenarios = {
         assert.equal(words.failure("booting...\nspov: warning: no identity\nspov: commit or stash first\n"), "commit or stash first");
         assert.equal(words.failure("just this\n"), "just this");
         assert.equal(words.failure(""), "spov failed without saying why");
+        assert.equal(words.refused("inside a git checkout, fly syncs it by default: this has no commits; or pass --no-sync to launch without it"), "This has no commits");
+        assert.equal(words.refused("too many sandboxes are running"), "Too many sandboxes are running");
         assert.equal(words.name({ name: "x", title: "a\u202eb\u0007" }), "a b");
         assert.equal(words.facts(live("A", { estimated_cost: 0.128 }), Date.parse("2026-01-01T01:05:00Z")), "running 1h 05m · o/r · sandbox about $0.13");
         assert.match(words.stopQuestion({ ending: { resume: "snapshot", kept_hours: 168 } }), /as they are for up to 7 days\./);

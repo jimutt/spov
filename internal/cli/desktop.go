@@ -34,7 +34,7 @@ const maxDesktopProfiles = 64
 //
 // @decision(DL-268) @decision(DL-280)
 func addDesktopFlag(cmd *cobra.Command, desktop *bool, excludes ...string) {
-	cmd.Flags().BoolVar(desktop, "desktop", false, "open the OpenCode desktop app instead of the terminal TUI (Linux only for now)")
+	cmd.Flags().BoolVar(desktop, "desktop", false, "open the OpenCode desktop app instead of the terminal TUI")
 	for _, other := range excludes {
 		cmd.MarkFlagsMutuallyExclusive("desktop", other)
 	}
@@ -113,10 +113,10 @@ func hasDisplay(goos string, getenv func(string) string) bool {
 //
 // @decision(DL-280) @decision(DL-277)
 func uncheckedPlatform(goos string) string {
-	if goos == "linux" {
+	if goos == "linux" || goos == "darwin" {
 		return ""
 	}
-	return "--desktop is checked only on Linux so far; here the sandbox's agent may be able to reach this computer's network" +
+	return "--desktop is checked only on Linux and macOS; here the sandbox's agent may be able to reach this computer's network" +
 		" through the app's browser"
 }
 

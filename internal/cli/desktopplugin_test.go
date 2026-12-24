@@ -229,9 +229,32 @@ func TestTheDesktopPluginIsInstalledAndRemovedByCommand(t *testing.T) {
 		t.Fatalf("a second remove: %v\n%s", err, out)
 	}
 
+	env.DesktopOS = "freebsd"
+	if _, _, err := runWith(t, env, "desktop-plugin", "install"); err == nil || !strings.Contains(err.Error(), "only on Linux and macOS") {
+		t.Errorf("on an unchecked system: %v", err)
+	}
+}
+
+// On macOS the app's folder is the Library's, whatever XDG_DATA_HOME says.
+//
+// @decision(DL-286)
+func TestTheDesktopPluginGoesToTheMacAppsFolder(t *testing.T) {
+	env, linux := pluginEnv(t)
 	env.DesktopOS = "darwin"
-	if _, _, err := runWith(t, env, "desktop-plugin", "install"); err == nil || !strings.Contains(err.Error(), "only on Linux") {
-		t.Errorf("on a Mac: %v", err)
+	if _, _, err := runWith(t, env, "desktop-plugin", "install"); err == nil || !strings.Contains(err.Error(), "HOME") {
+		t.Errorf("without a home: %v", err)
+	}
+	home := t.TempDir()
+	env.Environ = config.MapEnv{Vars: env.Environ.(config.MapEnv).Vars, Home: home}
+	if _, _, err := runWith(t, env, "desktop-plugin", "install"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, "Library", "Application Support", "rune-opencode.stable", "plugins", "spov")
+	if st, err := desktopplugin.Read(dir); err != nil || !st.Current {
+		t.Errorf("in the app's folder: %+v, %v", st, err)
+	}
+	if _, err := os.Stat(linux); err == nil {
+		t.Error("it was also written under XDG_DATA_HOME")
 	}
 }
 

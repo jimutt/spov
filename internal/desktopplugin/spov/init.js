@@ -84,11 +84,24 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
+    // An error stays until it is dismissed, so the next act clears it.
+    // @decision(DL-284)
+    let failure = null;
+    function settled() {
+        if (failure) failure.Dismiss();
+        failure = null;
+    }
+    function failed(text) {
+        settled();
+        failure = Toast.Error("spov", text);
+    }
+
     // The answer, or null with the failure said.
     async function done(kind, payload) {
+        settled();
         const out = await ask(kind, payload);
         if (out.ok) return out;
-        Toast.Error("spov", out.error);
+        failed(out.error);
         return null;
     }
 
@@ -113,7 +126,7 @@ module.exports = plugin.defineWindow((ctx) => {
             if (Tabs.Open({ server: KEY + id, sessionId: c.conversation, directory: c.directory })) return;
             await task.wait(0.25);
         }
-        Toast.Error("spov", "The sandbox is running, but its tab did not open. Open it from the list.");
+        failed("The sandbox is running, but its tab did not open. Open it from the list.");
     }
 
     // The folder of a tab on this computer, or null.

@@ -180,6 +180,11 @@ func TestAPlainFlyRefusesACheckoutItCannotSync(t *testing.T) {
 					t.Errorf("error %q lacks %q", err, want)
 				}
 			}
+			// The desktop plugin's words.refused takes these two off.
+			if !strings.HasPrefix(err.Error(), "inside a git checkout, fly syncs it by default: ") ||
+				!strings.HasSuffix(err.Error(), ", or pass --no-sync") {
+				t.Errorf("error %q no longer has the ends the desktop plugin drops", err)
+			}
 			if f.provider.Running() != 0 {
 				t.Errorf("a sandbox was created: running=%d", f.provider.Running())
 			}

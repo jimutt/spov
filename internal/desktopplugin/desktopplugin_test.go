@@ -139,7 +139,14 @@ func TestThePluginRuns(t *testing.T) {
 	if err := os.MkdirAll(stub, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(stub, "index.js"), []byte("exports.defineApp = (f) => f;\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(stub, "index.js"), []byte("exports.defineApp = exports.defineWindow = (f) => f;\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stub = filepath.Join(root, "node_modules", "@opencode", "ui")
+	if err := os.MkdirAll(stub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stub, "index.js"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script, err := filepath.Abs("testdata/run.js")

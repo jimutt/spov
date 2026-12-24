@@ -27,6 +27,15 @@ words.failure = (stderr) => {
     return said.length > MAX_FAILURE ? `${said.slice(0, MAX_FAILURE)}...` : said || "spov failed without saying why";
 };
 
+// A refused send without what only the command line can act on.
+// @decision(DL-283)
+words.refused = (error) => {
+    const said = error
+        .replace(/^inside a git checkout, fly syncs it by default: /, "")
+        .replace(/[,;]? or pass --no-sync( to launch without it)?$/, "");
+    return said.charAt(0).toUpperCase() + said.slice(1);
+};
+
 words.live = (s) => s.state === "running" || s.state === "starting";
 
 const STOPPED_SHOWN = 10;

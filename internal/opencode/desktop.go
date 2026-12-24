@@ -91,6 +91,9 @@ func (l DesktopLocator) Locate(ctx context.Context, want string) (Located, error
 	return Located{}, ErrDesktopNotFound
 }
 
+// candidates are the places to look, in order.
+//
+// @decision(DL-270) @decision(DL-286)
 func (l DesktopLocator) candidates() []string {
 	var out []string
 	lookPath := l.LookPath
@@ -104,7 +107,7 @@ func (l DesktopLocator) candidates() []string {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
-	const bundled = "Applications/OpenCode.app/Contents/MacOS/" + DesktopBinaryName
+	const bundled = "Applications/OpenCode.app/Contents/MacOS/OpenCode"
 	switch goos {
 	case "darwin":
 		out = append(out, "/"+bundled)

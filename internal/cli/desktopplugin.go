@@ -23,7 +23,7 @@ const installPluginCommand = "spov desktop-plugin install"
 func newDesktopPluginCmd(env *Env) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "desktop-plugin",
-		Short: "Add spov to your OpenCode desktop app (Linux only for now)",
+		Short: "Add spov to your OpenCode desktop app",
 		Long: "Installs, checks and removes spov's plugin for the OpenCode desktop app. It adds a list of your" +
 			" sandboxes to the app, sends the project you have open to a sandbox, and brings its work back.",
 		Args: cobra.NoArgs,
@@ -135,12 +135,20 @@ func (e *Env) goos() string {
 }
 
 // pluginDir is where the desktop app looks for spov's plugin. The app's
-// folder and what its browser reaches are checked only on Linux.
+// folder and what its browser reaches are checked on Linux and macOS.
 //
-// @decision(DL-285) @decision(DL-281)
+// @decision(DL-285) @decision(DL-286)
 func (e *Env) pluginDir() (string, error) {
-	if e.goos() != "linux" {
-		return "", errors.New("the desktop plugin works only on Linux so far")
+	switch e.goos() {
+	case "linux":
+	case "darwin":
+		home := e.homeDir()
+		if home == "" {
+			return "", errors.New("no home directory to install the plugin in: set HOME")
+		}
+		return desktopplugin.MacDir(home), nil
+	default:
+		return "", errors.New("the desktop plugin works only on Linux and macOS")
 	}
 	data := e.Environ.Getenv("XDG_DATA_HOME")
 	if !filepath.IsAbs(data) {

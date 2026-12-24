@@ -257,7 +257,7 @@ module.exports = plugin.defineApp((ctx) => {
             const args = ["fly", "--no-attach", "--json", "--plain"];
             if (repo) args.push("--repo", repo);
             const out = await runJSON(args, directory, LAUNCH_SECONDS);
-            if (!out.ok) return out;
+            if (!out.ok) return directory ? { ...out, error: words.refused(out.error) } : out;
             // Listed before its tab opens, which needs its entry.
             sessions = [out.view, ...sessions.filter((s) => s.id !== out.view.id)];
             if (directory) {
