@@ -71,6 +71,10 @@ type FinishView struct {
 	OK     bool        `json:"ok"`
 	Client FinishStep  `json:"client"`
 	Image  *FinishStep `json:"image,omitempty"`
+	// Plugin is absent when the desktop plugin is not installed.
+	//
+	// @decision(DL-285)
+	Plugin *FinishStep `json:"desktop_plugin,omitempty"`
 }
 
 // FinishStep is one of the finishing steps: what it found or did.
@@ -535,7 +539,8 @@ func runUpdateFinish(ctx context.Context, env *Env, o updateOptions) error {
 	}
 	pin := env.finishPin(ctx, res.Config, hosted)
 	view := FinishView{Client: env.finishClient(ctx, pin)}
-	view.OK = view.Client.State != "failed"
+	view.Plugin = env.finishPlugin()
+	view.OK = view.Client.State != "failed" && (view.Plugin == nil || view.Plugin.State != "failed")
 	if !hosted {
 		step := env.finishImage(ctx, res.Config)
 		view.Image = &step
@@ -548,6 +553,9 @@ func runUpdateFinish(ctx context.Context, env *Env, o updateOptions) error {
 		env.say(false, "%s", printableLine(view.Client.Detail))
 		if view.Image != nil {
 			env.say(false, "%s", printableLine(view.Image.Detail))
+		}
+		if view.Plugin != nil {
+			env.say(false, "%s", printableLine(view.Plugin.Detail))
 		}
 	}
 	if !view.OK {

@@ -31,6 +31,8 @@ var proseWords = map[string]bool{
 	"wrote": true,
 	// @decision(DL-199)
 	"accepts": true, "command": true, "installed": true, "installs": true, "is": true, "records": true, "was": true,
+	// @decision(DL-285)
+	"has": true, "plugin": true, "to": true,
 }
 
 var namedCommand = regexp.MustCompile(`\bspov ([a-z][a-z-]*)`)

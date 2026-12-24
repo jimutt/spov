@@ -144,6 +144,25 @@ func (b *heartbeat) beat(ctx context.Context, timeout time.Duration) bool {
 	return true
 }
 
+// stoppedUnder waits until ctx ends or a heartbeat finds the session
+// stopped.
+func (b *heartbeat) stoppedUnder(ctx context.Context) {
+	if b != nil {
+		select {
+		case <-ctx.Done():
+			return
+		case <-b.done:
+		}
+		b.mu.Lock()
+		stopped := b.stopped
+		b.mu.Unlock()
+		if stopped != "" {
+			return
+		}
+	}
+	<-ctx.Done()
+}
+
 // stop ends the heartbeats and waits for the last one.
 func (b *heartbeat) stop() {
 	if b == nil {

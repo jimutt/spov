@@ -2,11 +2,11 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-285 | The desktop plugin ships in the spov binary and is installed by a command | proposed | cli | desktop-plugin, desktop-app |
-| DL-284 | The plugin's sandbox list, and when it asks spov for it | proposed | cli | desktop-plugin, desktop-app |
-| DL-283 | Send this project launches the checkout the app shows, and Bring back lands the work there | proposed | cli | desktop-plugin, desktop-app |
-| DL-282 | The plugin reaches a sandbox through spov attach --serve, only while a tab shows it | proposed | cli | desktop-plugin, desktop-app |
-| DL-281 | A plugin shows spov inside the user's own OpenCode app, as a thin window onto the CLI | proposed | cli | desktop-plugin, desktop-app |
+| DL-285 | The desktop plugin ships in the spov binary and is installed by a command | accepted | cli | desktop-plugin, desktop-app |
+| DL-284 | The plugin's sandbox list, and when it asks spov for it | accepted | cli | desktop-plugin, desktop-app |
+| DL-283 | Send this project launches the checkout the app shows, and Bring back lands the work there | accepted | cli | desktop-plugin, desktop-app |
+| DL-282 | The plugin reaches a sandbox through spov attach --serve, only while a tab shows it | accepted | cli | desktop-plugin, desktop-app |
+| DL-281 | A plugin shows spov inside the user's own OpenCode app, as a thin window onto the CLI | accepted | cli | desktop-plugin, desktop-app |
 | DL-280 | The --desktop flag is shown for Linux, and warns elsewhere | accepted | cli | desktop-app, cli |
 | DL-279 | Files downloaded in the desktop app go to the user's own Downloads folder | accepted | cli | desktop-app, cli |
 | DL-278 | The composer's plus grows into a speech bubble holding its choices, Send is the size of the plus, and the options panel slides open | accepted | web | web, composer, image-attachments, phone |

@@ -57,11 +57,7 @@ func (e *Env) findDesktop(ctx context.Context, cfg config.Config, wanted bool) (
 		return nil, errors.New("--desktop needs a graphical display, and neither DISPLAY nor WAYLAND_DISPLAY is set")
 	}
 	want, _ := expectedOpenCodeVersion(ctx, e, cfg)
-	locate := e.LocateDesktop
-	if locate == nil {
-		locate = opencode.DesktopLocator{Configured: cfg.Desktop.Path, HomeDir: e.homeDir(), LookPath: e.LookPath}.Locate
-	}
-	app, err := locate(ctx, want)
+	app, err := e.locateDesktop(ctx, cfg, want)
 	if errors.Is(err, opencode.ErrDesktopNotFound) {
 		return nil, errors.New("the OpenCode desktop app was not found; install it from https://opencode.ai/download," +
 			" set desktop.path in your user file to where it is, or use --web")
@@ -78,6 +74,16 @@ func (e *Env) findDesktop(ctx context.Context, cfg config.Config, wanted bool) (
 		e.launchWarning(note)
 	}
 	return &desktopApp{Located: app, profile: profile}, nil
+}
+
+// locateDesktop finds the installed desktop app.
+//
+// @decision(DL-270)
+func (e *Env) locateDesktop(ctx context.Context, cfg config.Config, want string) (opencode.Located, error) {
+	if e.LocateDesktop != nil {
+		return e.LocateDesktop(ctx, want)
+	}
+	return opencode.DesktopLocator{Configured: cfg.Desktop.Path, HomeDir: e.homeDir(), LookPath: e.LookPath}.Locate(ctx, want)
 }
 
 // desktopApp is the desktop app a command is to open, with the profile it

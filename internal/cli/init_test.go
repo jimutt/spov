@@ -99,7 +99,10 @@ func newInitFixture(t *testing.T, userFile string) *initFixture {
 			return nil
 		},
 		LookPath: func(name string) (string, error) { return "", errors.New("not found") },
-		Spawn:    func(context.Context) error { t.Error("init spawned a server"); return nil },
+		LocateDesktop: func(context.Context, string) (opencode.Located, error) {
+			return opencode.Located{}, opencode.ErrDesktopNotFound
+		},
+		Spawn: func(context.Context) error { t.Error("init spawned a server"); return nil },
 	}
 	return f
 }

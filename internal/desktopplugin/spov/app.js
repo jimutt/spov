@@ -1,0 +1,365 @@
+// The process half: runs the spov CLI, keeps the list of sessions, and
+// lists them as servers. It holds no credential. Windows ask it through
+// the `spov` contract and read the answers from what it publishes.
+
+const plugin = require("@opencode/plugin");
+const words = require("./words");
+const installed = require("./installed");
+
+const LEAVE_SECONDS = 30;
+const FOLDERS_KEPT = 200;
+const LAUNCH_SECONDS = 900;
+const ANSWERS_KEPT = 32;
+
+module.exports = plugin.defineApp((ctx) => {
+    const Process = ctx.GetService("Process");
+    const Contracts = ctx.GetService("Contracts");
+    const App = ctx.GetService("App");
+    const Store = ctx.GetService("Store");
+
+    // Session id to the folder it was sent from.
+    const origins = Store.Value("origins", {});
+    const conns = {};
+    // Why a sandbox's connection ended, by session.
+    const ended = {};
+    const answers = {};
+    // Each window's own report: the sandboxes its tabs show, whether the
+    // list is open and the window visible.
+    const windows = {};
+    let census = 0;
+    let sessions = [];
+    let error = "";
+    let loaded = false;
+    let busy = "";
+    let stale = false;
+    let revision = 0;
+
+    const source = ctx.AddServerSource({
+        id: "spov",
+        title: "spov sandboxes",
+        order: 1,
+        // The sandbox's stream dropped: most often it has stopped.
+        reconnect: () => refresh(),
+    });
+
+    const find = (id) => sessions.find((s) => s.id === id);
+    const reports = () => Object.values(windows);
+    const hasTab = (id) => reports().some((w) => w.tabs.includes(id));
+    const answered = () => reports().filter((w) => w.census === census).length;
+    const allAnswered = () => answered() >= App.HostWindowCount();
+
+    function publish() {
+        // Only a sandbox a tab shows is `ready`: the app holds a stream to
+        // every ready server, which keeps the sandbox billing. A stopped
+        // one stays an entry while a tab shows it, or the tab would go.
+        // @decision(DL-282)
+        const shown = sessions.filter((s) => !s.job && (words.live(s) || hasTab(s.id)));
+        const older = [...new Set(reports().flatMap((w) => w.tabs))].filter((id) => !find(id));
+        const entries = shown
+            .concat(older.map((id) => ({ id, name: "spov sandbox", state: "stopped" })))
+            .map((s) => {
+                const c = conns[s.id];
+                const entry = {
+                    id: s.id,
+                    name: words.name(s),
+                    label: "spov",
+                    state: c ? c.state : "stopped",
+                    listed: words.live(s),
+                    managed: true,
+                };
+                if (c && c.http) entry.http = c.http;
+                return entry;
+            });
+        // The app drops the tabs of a server missing from a complete list,
+        // so it is complete only once every window has said what it shows.
+        source.SetEntries(entries, loaded && error === "" && allAnswered());
+        const connecting = Object.keys(conns).filter((id) => conns[id].state === "starting");
+        revision += 1;
+        Contracts.Provide("spov", {
+            sessions, error, loaded, busy, stale, revision, census, connecting,
+            ended: { ...ended }, answers: { ...answers }, origins: origins.Get() || {},
+            request, report, gone,
+        });
+    }
+
+    // Runs spov to its end. Its stdin is closed, so it never asks.
+    async function run(args, cwd, timeout) {
+        const out = await Process.RunAsync({ program: installed.spov, args, cwd, timeout: timeout || 60 });
+        // A folder that is gone fails the start as a missing program does.
+        if (out.error && cwd && (await Process.RunAsync({ program: installed.spov, args: ["version"], timeout: 10 })).ok) {
+            return { ok: false, noFolder: true, error: `${words.plain(cwd)} is not there any more.` };
+        }
+        if (out.ok) return { ok: true, stdout: out.stdout };
+        if (out.timedOut) return { ok: false, error: "spov took too long to answer." };
+        if (out.error) {
+            return { ok: false, error: `spov could not be started (${words.plain(out.error)}). Run \`spov desktop-plugin install\` again.` };
+        }
+        return { ok: false, error: words.failure(out.stderr) };
+    }
+
+    async function runJSON(args, cwd, timeout) {
+        const out = await run(args, cwd, timeout);
+        if (!out.ok) return out;
+        try {
+            return { ok: true, view: JSON.parse(out.stdout) };
+        } catch (e) {
+            return { ok: false, error: "spov's answer could not be read. Update spov, then try again." };
+        }
+    }
+
+    // ---- The list. @decision(DL-284)
+
+    let timer = null;
+    let reading = null;
+
+    function schedule() {
+        if (timer !== null) task.cancel(timer);
+        timer = null;
+        const seconds = words.pause({
+            dialog: reports().some((w) => w.dialog),
+            visible: reports().some((w) => w.visible),
+            live: words.shown(sessions).live.length > 0 || (error !== "" && reports().some((w) => w.tabs.length > 0)),
+        });
+        if (seconds !== null) timer = task.delay(seconds, refresh);
+    }
+
+    // One read at a time; whoever asks during one gets the next.
+    async function refresh() {
+        while (reading !== null) await reading;
+        reading = read();
+        try {
+            await reading;
+        } finally {
+            reading = null;
+        }
+        publish();
+        schedule();
+    }
+
+    async function read() {
+        const out = await runJSON(["ls", "--json", "-n", "200"]);
+        loaded = true;
+        if (!out.ok) {
+            error = out.error;
+            return;
+        }
+        error = "";
+        sessions = out.view.sessions || [];
+        for (const id of Object.keys(ended)) {
+            if (!find(id)) delete ended[id];
+        }
+        for (const id of Object.keys(conns)) {
+            const s = find(id);
+            if (conns[id].state === "ready" && !(s && words.live(s))) leave(id);
+        }
+    }
+
+    // ---- Connections. @decision(DL-282)
+
+    // Closing its stdin is what ends `attach --serve`.
+    function leave(id) {
+        const c = conns[id];
+        if (!c) return;
+        delete conns[id];
+        if (c.leaving) task.cancel(c.leaving);
+        c.proc.Write("", true);
+        task.delay(10, () => {
+            if (c.proc.Running()) c.proc.Kill();
+        });
+    }
+
+    // Ends each connection that no tab has shown for a while.
+    function settle() {
+        for (const id of Object.keys(conns)) {
+            const c = conns[id];
+            if (c.state !== "ready") continue;
+            if (hasTab(id)) {
+                if (c.leaving) task.cancel(c.leaving);
+                c.leaving = null;
+            } else if (!c.leaving) {
+                c.leaving = task.delay(LEAVE_SECONDS, () => {
+                    c.leaving = null;
+                    if (conns[id] !== c || hasTab(id)) return;
+                    leave(id);
+                    publish();
+                });
+            }
+        }
+    }
+
+    function connect(id) {
+        if (conns[id]) {
+            // Its tab is on the way, so the wait to leave it starts again.
+            if (conns[id].leaving) task.cancel(conns[id].leaving);
+            conns[id].leaving = null;
+            settle();
+            return conns[id].reached;
+        }
+        const c = { state: "starting", http: null, proc: null, leaving: null, reached: null };
+        conns[id] = c;
+        delete ended[id];
+        c.proc = Process.Spawn({ program: installed.spov, args: ["attach", id, "--serve", "--plain"], keepStdin: true });
+        c.reached = new Promise((resolve) => {
+            let said = "";
+            c.proc.Output.Connect((stream, chunk) => {
+                if (stream !== "stdout") {
+                    said = (said + chunk + "\n").slice(-8000);
+                    return;
+                }
+                let got;
+                try {
+                    got = JSON.parse(chunk);
+                } catch (e) {
+                    return;
+                }
+                if (got.stopped) {
+                    ended[id] = words.plain(got.stopped);
+                    publish();
+                }
+                if (!got.url) return;
+                c.state = "ready";
+                c.http = { url: got.url };
+                resolve({ ok: true, conversation: got.conversation, directory: got.directory });
+                settle();
+                publish();
+            });
+            c.proc.Exited.Connect((exit) => {
+                const why = exit.error ? `spov could not be started (${words.plain(exit.error)}).` : words.failure(said);
+                resolve({ ok: false, error: why });
+                if (conns[id] !== c) return;
+                if (c.leaving) task.cancel(c.leaving);
+                delete conns[id];
+                if (!ended[id]) ended[id] = why;
+                refresh();
+            });
+        });
+        publish();
+        return c.reached;
+    }
+
+    // ---- Acts, one at a time.
+
+    async function act(what, fn) {
+        if (busy !== "") return { ok: false, error: `${busy} first. Try again when it is done.` };
+        busy = what;
+        publish();
+        try {
+            return await fn();
+        } finally {
+            busy = "";
+            await refresh();
+        }
+    }
+
+    // @decision(DL-283)
+    const fly = ({ directory, repo }) =>
+        act("Starting a sandbox", async () => {
+            const args = ["fly", "--no-attach", "--json", "--plain"];
+            if (repo) args.push("--repo", repo);
+            const out = await runJSON(args, directory, LAUNCH_SECONDS);
+            if (!out.ok) return out;
+            // Listed before its tab opens, which needs its entry.
+            sessions = [out.view, ...sessions.filter((s) => s.id !== out.view.id)];
+            if (directory) {
+                // Ids sort by age.
+                const all = Object.entries({ ...(origins.Get() || {}), [out.view.id]: directory }).sort(([a], [b]) => (a < b ? -1 : 1));
+                origins.Set(Object.fromEntries(all.slice(-FOLDERS_KEPT)));
+            }
+            return { ok: true, id: out.view.id };
+        });
+
+    const stop = ({ id, folder }) =>
+        act(folder ? "Bringing the work back" : "Stopping the sandbox", async () => {
+            const args = ["stop", id, "--json"];
+            if (folder) args.push("--sync");
+            const out = await runJSON(args, folder, LAUNCH_SECONDS);
+            if (!out.ok) return out;
+            leave(id);
+            ended[id] = "";
+            return { ok: true, back: out.view.sync_back };
+        });
+
+    const resume = ({ id }) =>
+        act("Resuming the sandbox", async () => {
+            const args = ["resume", id, "--json", "--yes"];
+            let out = await runJSON(args, (origins.Get() || {})[id], LAUNCH_SECONDS);
+            // Only some resumes need the folder, and spov says when.
+            if (out.noFolder) out = await runJSON(args, undefined, LAUNCH_SECONDS);
+            if (!out.ok) return out;
+            delete ended[id];
+            return { ok: true, id: out.view.id };
+        });
+
+    const update = () =>
+        act("Updating the plugin", async () => {
+            const out = await run(["desktop-plugin", "install"]);
+            if (out.ok) stale = false;
+            return out;
+        });
+
+    // A contract's function returns nothing to the other half, so a window
+    // asks with a key of its own and reads the answer from `answers`.
+    const again = async () => {
+        await refresh();
+        return error === "" ? { ok: true } : { ok: false, error };
+    };
+    const kinds = { connect, fly, stop, resume, update, again };
+    function request(key, kind, payload) {
+        kinds[kind](payload).then(
+            (out) => answer(key, out),
+            (e) => answer(key, { ok: false, error: words.plain(e) }),
+        );
+    }
+
+    function answer(key, out) {
+        answers[key] = out;
+        for (const old of Object.keys(answers).slice(0, -ANSWERS_KEPT)) delete answers[old];
+        publish();
+    }
+
+    // ---- What the windows show.
+
+    function report(id, state) {
+        const before = windows[id];
+        const opened = state.dialog && !(before && before.dialog);
+        windows[id] = state;
+        const complete = allAnswered();
+        // Everyone open has answered: the rest have closed.
+        if (complete) {
+            for (const w of Object.keys(windows)) {
+                if (windows[w].census !== census) delete windows[w];
+            }
+        }
+        settle();
+        if (opened) {
+            refresh();
+            return;
+        }
+        if (!before || before.census !== state.census || before.tabs.join() !== state.tabs.join()) publish();
+        schedule();
+    }
+
+    // A window's half went away: reloaded, turned off or closed.
+    function gone(id) {
+        delete windows[id];
+        settle();
+        schedule();
+    }
+
+    // A closed window may say nothing, so the ones left report again.
+    App.HostWindowClosed.Connect(() => {
+        census += 1;
+        publish();
+    });
+
+    publish();
+    task.spawn(async () => {
+        await refresh();
+        // @decision(DL-285)
+        const out = await runJSON(["desktop-plugin", "status", "--json"]);
+        if (out.ok && out.view.installed && !out.view.current) {
+            stale = true;
+            publish();
+        }
+    });
+});

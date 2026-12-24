@@ -170,6 +170,19 @@ spov searches for `opencode` in `~/.local/share/spov/bin/<version>/`, then `~/.o
 - **Files are the sandbox's.** The review, terminal, file and preview tabs show the sandbox. Images and files you attach are uploaded to it, and files you download go to your own Downloads folder (spov says where when it cannot arrange that, because you have no such folder or the app's own already holds files). "Open in" an editor on your computer is not offered.
 - **The app's browser** opens pages from the sandbox's network rather than yours, so the agent should not reach your computer through it. That was tested on Linux with version 2.6.7 of the app and depends on how the app treats spov's address, so another version could behave differently.
 
+### spov inside your own OpenCode app
+
+`spov desktop-plugin install` adds spov to the OpenCode desktop app you already use, instead of opening a separate one (Linux only for now). OpenCode asks you to allow it at its next start. It asks for two rights: to run programs, which is how it runs `spov`, and to add servers, which is how a sandbox gets a tab.
+
+- **The list** opens from `spov` at the end of the title bar, or with `/spov`. It shows your running sandboxes and the newest stopped ones, with Open, Stop, Resume and New sandbox. Jobs are not listed.
+- **Send this project** starts a sandbox from the project you have open and shows it in a tab beside it. As with `spov fly`, the checkout must be clean and on a branch. The sandbox starts with an empty conversation.
+- **Bring back** puts the sandbox's work in the checkout it came from, or on a branch of its own when it cannot land there, and stops the sandbox.
+- **A sandbox is connected only while a tab shows it.** That keeps it running, and billing. About 30 seconds after you close its last tab, or when the app exits, it is left to its idle timeout. It is not stopped at once.
+
+`spov update` refreshes an installed plugin; after a Homebrew upgrade the list offers to. OpenCode then asks you to allow the new files. `spov desktop-plugin remove` takes it out again.
+
+The app reads your user file, not your shell. A server set only with `SPOV_SERVER` in a terminal is not the one it uses.
+
 ## Shell completion
 
 Run `spov completion bash|zsh|fish|powershell` to generate completion scripts (run `spov completion <shell> --help` for install instructions).
@@ -191,12 +204,12 @@ Completions only query a server that is already running and time out after 1 sec
 Pass `--json` to get machine-readable output on stdout with hints sent to stderr. Tables and human-readable output can change between releases; scripts should rely on `--json`.
 
 Commands supporting `--json`:
-- Sessions: `spov ls`, `spov resume`
+- Sessions: `spov ls`, `spov fly` and `spov resume` (both without attaching), `spov stop` (not with `--all`; with `--sync` it adds `sync_back`, where the work landed)
 - Jobs: `spov jobs` (`list`, `show`, `create`, `wait`, `apply`, `release`)
 - Schedules: `spov jobs schedule` (`list`, `show`, `create`)
-- Account & config: `spov credentials` (`list`), `spov templates` (`list`, `show`), `spov whoami`, `spov init`, `spov update`
+- Account & config: `spov credentials` (`list`), `spov templates` (`list`, `show`), `spov whoami`, `spov init`, `spov update`, `spov desktop-plugin status`
 
-Each command (except `init` and `update`, which have their own schemas) outputs the exact API response defined in [`docs/api/openapi.yaml`](api/openapi.yaml). A session or job `title` is a one-line summary written by a model (omitted when absent) — always reference sessions by `id` or `name`, never by title.
+Each command (except `init`, `update` and `desktop-plugin status`, which have their own schemas) outputs the exact API response defined in [`docs/api/openapi.yaml`](api/openapi.yaml). A session or job `title` is a one-line summary written by a model (omitted when absent) — always reference sessions by `id` or `name`, never by title.
 
 ```sh
 spov jobs --json | jq -r '.jobs[] | select(.state == "blocked") | .id'

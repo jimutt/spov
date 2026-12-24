@@ -23,6 +23,7 @@ func newAttachCmd(env *Env) *cobra.Command {
 		noTUI                bool
 		web                  bool
 		desktop              bool
+		serve                bool
 		noWait               bool
 		timeout              time.Duration
 		sync                 bool
@@ -50,6 +51,7 @@ func newAttachCmd(env *Env) *cobra.Command {
 				NoTUI:                noTUI,
 				Web:                  web,
 				Desktop:              desktop,
+				Serve:                serve,
 				NoWait:               noWait,
 				Timeout:              timeout,
 				Sync:                 sync,
@@ -72,6 +74,12 @@ func newAttachCmd(env *Env) *cobra.Command {
 	// @decision(DL-027)
 	cmd.Flags().BoolVar(&sync, "sync", false,
 		"sync the sandbox repository's commits and working-tree changes back to the local checkout on exit")
+	// @decision(DL-282)
+	cmd.Flags().BoolVar(&serve, "serve", false, "for the desktop plugin: print the session's local address as JSON and hold it open until stdin closes")
+	_ = cmd.Flags().MarkHidden("serve")
+	for _, other := range []string{"web", "desktop", "no-tui", "sync"} {
+		cmd.MarkFlagsMutuallyExclusive("serve", other)
+	}
 	return cmd
 }
 
@@ -87,6 +95,11 @@ type attachOptions struct {
 	//
 	// @decision(DL-268)
 	Desktop bool
+	// Serve holds the proxy open for another program instead of opening
+	// a client.
+	//
+	// @decision(DL-282)
+	Serve bool
 	// NoWait fails at once on a session that cannot be joined yet, and
 	// Timeout bounds the wait; zero is no limit.
 	//
@@ -112,6 +125,11 @@ type attachOptions struct {
 //
 // @decision(DL-025) @decision(DL-030)
 func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
+	if opts.Serve {
+		var cancel context.CancelFunc
+		ctx, cancel = env.untilStdinCloses(ctx)
+		defer cancel()
+	}
 	res, err := env.config()
 	if err != nil {
 		return err
@@ -135,7 +153,7 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 	// A stopped session can be resumed rather than only refused.
 	//
 	// @decision(DL-090)
-	if view.Resume != nil {
+	if view.Resume != nil && !opts.Serve {
 		if view, err = env.offerResume(ctx, c, view); err != nil {
 			return err
 		}
@@ -211,6 +229,10 @@ func runAttach(ctx context.Context, env *Env, opts attachOptions) error {
 	finish := finishOptions{attach: true, sync: opts.Sync}
 	if opts.NoTUI {
 		return env.finishSession(ctx, c, cfg, sess, finish)
+	}
+
+	if opts.Serve {
+		return env.serveSession(ctx, c, cfg, sess, conv, opts.AllowVersionMismatch)
 	}
 
 	// @decision(DL-025)

@@ -43,6 +43,8 @@ func TestTheReadAndCreateCommandsTakeJSON(t *testing.T) {
 		"init",
 		// @decision(DL-199)
 		"update",
+		// @decision(DL-281) @decision(DL-285)
+		"fly", "stop", "desktop-plugin status",
 	} {
 		want["spov "+path] = true
 	}
