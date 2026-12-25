@@ -1461,6 +1461,45 @@ describe("what the job delivered", () => {
   });
 });
 
+describe("copying a report", () => {
+  // @decision(DL-288)
+  async function openPreview() {
+    stub.withJob("succeeded", {
+      deliverables: [{ kind: "report", status: "verified", path: "findings.md", title: "Findings" }],
+    });
+    const page = await open();
+    const read = Array.from(page.target.querySelectorAll("button")).find((b) => b.textContent?.trim() === "Read");
+    read!.click();
+    await settle();
+    const copy = page.target.querySelector<HTMLButtonElement>('[data-testid="report-copy"]');
+    expect(copy?.textContent?.trim()).toBe("Copy");
+    return { page, copy: copy! };
+  }
+
+  it("writes the Markdown source to the clipboard and says so", async () => {
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const { page, copy } = await openPreview();
+    copy.click();
+    await settle();
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText.mock.calls[0][0]).toMatch(/^# Findings/);
+    expect(copy.textContent?.trim()).toBe("Copied");
+    page.done();
+    vi.unstubAllGlobals();
+  });
+
+  it("says when the clipboard refuses", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: () => Promise.reject(new Error("denied")) } });
+    const { page, copy } = await openPreview();
+    copy.click();
+    await settle();
+    expect(copy.textContent?.trim()).toBe("Could not copy");
+    page.done();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("a report whose files expired", () => {
   // @decision(DL-236)
   it("stays listed with when it expired, and offers neither Read nor Download", async () => {

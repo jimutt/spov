@@ -152,6 +152,7 @@
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
   import { link, primary, secondary, secondarySmall, textButton } from './ui';
+  import { copyText } from '../lib/serviceaccounts';
 
   // The session is named by the query string rather than the path.
   // Read at initialisation, not in an $effect: location is not
@@ -476,6 +477,8 @@
   let previewFailed = $state('');
   // The report's files expired while the page was open. @decision(DL-236)
   let previewExpired = $state(false);
+  // What the last press of the preview's Copy came to. @decision(DL-288)
+  let previewCopied = $state<'' | 'copied' | 'failed'>('');
   // Counts report opens, so a fetch can tell it is no longer the latest.
   let previewSeq = 0;
   // The report as sanitised HTML, rendered only while the preview is
@@ -500,6 +503,7 @@
     previewBody = '';
     previewFailed = '';
     previewExpired = false;
+    previewCopied = '';
     previewOpener = opener;
     previewOpen = true;
     // A body that arrives after another report was opened, or after the
@@ -520,6 +524,16 @@
     } catch (e) {
       if (current()) previewFailed = e instanceof Error ? e.message : String(e);
     }
+  }
+
+  // copyReport copies the open report's Markdown as the agent wrote it,
+  // not the rendered text.
+  //
+  // @decision(DL-288)
+  async function copyReport() {
+    const seq = previewSeq;
+    const ok = await copyText(previewBody, navigator.clipboard);
+    if (seq === previewSeq) previewCopied = ok ? 'copied' : 'failed';
   }
 
   const rendered = new Map<string, string | null>();
@@ -2207,6 +2221,14 @@
             {previewing?.title || previewing?.path}
           </h2>
           <div class="flex shrink-0 items-center gap-2">
+            {#if previewBody}
+              <!-- @decision(DL-288) -->
+              <button type="button" class={secondary} onclick={copyReport} data-testid="report-copy">
+                <span aria-live="polite"
+                  >{previewCopied === 'copied' ? 'Copied' : previewCopied === 'failed' ? 'Could not copy' : 'Copy'}</span
+                >
+              </button>
+            {/if}
             {#if job && previewing?.path && !previewExpired && !reportsExpired(job)}
               <a class={secondary} href={fileURL(job.id, previewing.path, true)}>Download</a>
             {/if}
