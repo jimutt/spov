@@ -1,7 +1,9 @@
 package desktopplugin
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,8 +119,8 @@ func TestThePluginAsksForNoMoreThanItNeeds(t *testing.T) {
 	}
 }
 
-// The plugin's icon is the web app's mark, so a change to one is a change
-// to both.
+// The plugin's icon is the web app's mark with a stroke around it, at the
+// foot of a square view box, so a change to one is a change to both.
 //
 // @decision(DL-287)
 func TestTheIconIsSpovsMark(t *testing.T) {
@@ -130,12 +132,29 @@ func TestTheIconIsSpovsMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, attr := range []string{`viewBox="[^"]+"`, `\sd="[^"]+"`, `fill-rule="evenodd"`} {
+	icon := want["icons/spov.svg"]
+	for _, attr := range []string{`\sd="[^"]+"`, `fill-rule="evenodd"`} {
 		re := regexp.MustCompile(attr)
-		mark, icon := re.Find(favicon), re.Find(want["icons/spov.svg"])
-		if mark == nil || string(mark) != string(icon) {
+		if mark := re.Find(favicon); mark == nil || !bytes.Equal(mark, re.Find(icon)) {
 			t.Errorf("%s: the icon differs from web/public/favicon.svg", attr)
 		}
+	}
+	box := func(svg []byte) (x, y, w, h int) {
+		found := regexp.MustCompile(`viewBox="[^"]+"`).Find(svg)
+		if _, err := fmt.Sscanf(string(found), `viewBox="%d %d %d %d"`, &x, &y, &w, &h); err != nil {
+			t.Fatalf("view box %q: %v", found, err)
+		}
+		return x, y, w, h
+	}
+	var stroke int
+	found := regexp.MustCompile(`stroke-width="[^"]+"`).Find(icon)
+	if _, err := fmt.Sscanf(string(found), `stroke-width="%d"`, &stroke); err != nil {
+		t.Fatalf("stroke width %q: %v", found, err)
+	}
+	x, y, w, h := box(favicon)
+	gotX, gotY, gotW, gotH := box(icon)
+	if gotW != gotH || 2*gotX+gotW != 2*x+w || gotY+gotH != y+h+stroke/2 || gotW < w+stroke {
+		t.Errorf("the icon's view box is %d %d %d %d, not a square with the mark centred at its foot", gotX, gotY, gotW, gotH)
 	}
 }
 
