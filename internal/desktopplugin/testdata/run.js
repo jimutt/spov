@@ -105,7 +105,7 @@ function start(sessions) {
 // The window half of app, on a tab of this computer's own server. Its
 // commands are run by id, and toasts are the errors still shown.
 function openWindow(app) {
-    const win = { commands: {}, toasts: [], tabs: [] };
+    const win = { commands: {}, toasts: [], tabs: [], server: "local" };
     const changed = signal();
     const provide = app.provide;
     app.provide = (v) => {
@@ -116,16 +116,17 @@ function openWindow(app) {
     const services = {
         Contracts: { Use: () => ({ Get: () => app.value, Changed: changed }) },
         App: { VisibilityChanged: signal() },
-        Dialog: { Open: () => {}, Close: () => {} },
+        Dialog: { Open: () => {}, Close: () => {}, ConfirmAsync: async () => true },
         Menu: {},
         Toast: {
+            Success: () => {},
             Error: (_, text) => {
                 win.toasts.push(text);
                 return { Dismiss: () => (win.toasts = win.toasts.filter((t) => t !== text)) };
             },
         },
         Tabs: { List: () => win.tabs, Changed: signal(), Open: (t) => win.tabs.push(t) },
-        Servers: { Current: () => "local", List: () => [{ key: "local", isLocal: true }] },
+        Servers: { Current: () => win.server, List: () => [{ key: "local", isLocal: true }] },
         Composer: { Active: () => true, Directory: () => "/home/me/r" },
         System: { RandomId: () => `id${(ids += 1)}` },
         Workspace: {},
@@ -137,6 +138,7 @@ function openWindow(app) {
         AddDialog: () => {},
         AddServerSource: () => {},
         AddTitlebarItem: () => {},
+        AddComposerPill: (p) => (win.pill = p),
         AddCommand: (c) => (win.commands[c.id] = c.run),
     });
     return win;
@@ -211,6 +213,32 @@ const scenarios = {
         await settle();
         assert.equal(win.tabs.length, 1);
         assert.deepEqual(win.toasts, []);
+    },
+
+    async thePillActsOnTheSandboxItsTabShows() {
+        const app = start([live("A", { sync: {} }), live("B"), stopped("C")]);
+        await settle();
+        const win = openWindow(app);
+        const rows = () => win.pill.show().rows.map((r) => r.id);
+        assert.equal(win.pill.show(), null, "nothing on a tab of this computer");
+        win.server = "spov:C";
+        assert.equal(win.pill.show(), null, "nor on a stopped sandbox");
+        win.server = "spov:A";
+        assert.deepEqual(rows(), ["back", "elsewhere", "stop", "list"]);
+        win.server = "spov:B";
+        assert.deepEqual(rows(), ["stop", "list"]);
+
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        app.results.stop = { ok: true, stdout: JSON.stringify(stopped("B")) };
+        win.pill.show().rows[0].run();
+        await settle();
+        assert.deepEqual(win.pill.show(), { label: "Stopping the sandbox...", icon: "spov" }, "no rows during an act");
+        app.sessions = [stopped("B")];
+        release();
+        await settle();
+        assert.deepEqual(app.runs.find((r) => r.args[0] === "stop").args, ["stop", "B", "--json"]);
+        assert.equal(win.pill.show(), null);
     },
 
     async nothingIsConnectedUnasked() {

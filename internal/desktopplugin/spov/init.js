@@ -1,6 +1,6 @@
 // The window half: the title bar item, the list of sandboxes, the panel
-// over a tab whose sandbox is not connected, and the commands. The
-// process half does the work.
+// over a tab whose sandbox is not connected, the pill above a sandbox's
+// composer, and the commands. The process half does the work.
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
@@ -261,6 +261,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const a = api();
             const off = !a || a.busy !== "";
             const top = ui.row({ w: "full", pad: 16, gap: 8, align: "center" }, [
+                ui.icon("spov", { size: 18, color: "text-strong" }),
                 ui.text("Sandboxes", { size: 15, weight: "semibold", color: "text-strong" }),
                 ui.spacer(),
                 small("spov-send", "Send this project", send, { ...quiet, disabled: off || here() === null }),
@@ -314,7 +315,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const press = { again: () => done("again"), connect: () => done("connect", id), resume: () => resume(id, true) }[cover.act];
             /** @type {UiTextProps} */
             const muted = { size: 13, lineHeight: 20, color: "text-muted", textAlign: "center", wrap: true, maxW: 420 };
-            const children = [ui.text(cover.title, { size: 16, weight: "medium", color: "text-chrome", textAlign: "center" })];
+            const children = [ui.icon("spov", { size: 32, color: "icon-weak" }), ui.text(cover.title, { size: 16, weight: "medium", color: "text-chrome", textAlign: "center" })];
             if (s) children.push(ui.text(words.name(s), muted));
             if (cover.text) children.push(ui.text(cover.text, muted));
             if (cover.waiting) children.push(ui.loader({ size: 16 }));
@@ -335,7 +336,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const a = api();
             if (!a || !a.loaded) return null;
             const label = a.error ? "spov" : `spov ${words.shown(a.sessions).live.length}`;
-            return { label, title: "spov sandboxes", icon: "server", busy: a.busy !== "" };
+            return { label, title: "spov sandboxes", icon: "spov", busy: a.busy !== "" };
         },
         run: showList,
     });
@@ -344,6 +345,29 @@ module.exports = plugin.defineWindow((ctx) => {
         const key = Servers.Current() || "";
         return key.startsWith(KEY) ? session(key.slice(KEY.length)) : undefined;
     };
+    // @decision(DL-287)
+    ctx.AddComposerPill({
+        id: "sandbox",
+        show: () => {
+            const s = current();
+            const a = api();
+            if (!s || s.job || !words.live(s)) return null;
+            if (a.busy !== "") return { label: `${a.busy}...`, icon: "spov" };
+            const rows = [];
+            if (s.sync && s.state === "running") {
+                rows.push(
+                    { id: "back", label: "Bring the work back", run: () => bringBack(s.id) },
+                    { id: "elsewhere", label: "Bring back to another folder...", run: () => bringBack(s.id, true) },
+                    { id: "stop", label: "Stop without bringing the work back", tone: "danger", run: () => stop(s.id) },
+                );
+            } else {
+                rows.push({ id: "stop", label: "Stop sandbox", tone: "danger", run: () => stop(s.id) });
+            }
+            rows.push({ id: "list", label: "All sandboxes", run: showList });
+            return { label: "Sandbox", title: "This spov sandbox", icon: "spov", rows };
+        },
+    });
+
     const group = "spov";
     ctx.AddCommand({ id: "sandboxes", title: "spov: Sandboxes", group, featured: true, slash: { name: "spov" }, run: showList });
     ctx.AddCommand({ id: "send", title: "spov: Send this project to a sandbox", group, enabled: () => here() !== null, run: send });

@@ -26,7 +26,7 @@ func TestInstallReplacesOnlyItsOwnFolder(t *testing.T) {
 
 	// A changed file and one left from an older version are both older
 	// copies, and an install leaves neither.
-	for _, name := range []string{"app.js", "dropped.js"} {
+	for _, name := range []string{"app.js", "dropped.js", "icons/spov.svg", "icons/dropped.svg"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("old"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +101,8 @@ func TestThePluginAsksForNoMoreThanItNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range want {
-		if ext := filepath.Ext(name); ext != ".js" && ext != ".toml" {
+		icon := strings.HasPrefix(name, "icons/") && filepath.Ext(name) == ".svg"
+		if ext := filepath.Ext(name); ext != ".js" && ext != ".toml" && !icon {
 			t.Errorf("%s is not a file the app loads", name)
 		}
 	}
@@ -112,6 +113,28 @@ func TestThePluginAsksForNoMoreThanItNeeds(t *testing.T) {
 	for name, body := range want {
 		if m := regexp.MustCompile(`GetService\("(Http|WebSocket|Secrets|Embeds)"\)`).Find(body); m != nil {
 			t.Errorf("%s uses %s; everything goes through the CLI", name, m)
+		}
+	}
+}
+
+// The plugin's icon is the web app's mark, so a change to one is a change
+// to both.
+//
+// @decision(DL-287)
+func TestTheIconIsSpovsMark(t *testing.T) {
+	want, err := render("/bin/spov")
+	if err != nil {
+		t.Fatal(err)
+	}
+	favicon, err := os.ReadFile("../../web/public/favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, attr := range []string{`viewBox="[^"]+"`, `\sd="[^"]+"`, `fill-rule="evenodd"`} {
+		re := regexp.MustCompile(attr)
+		mark, icon := re.Find(favicon), re.Find(want["icons/spov.svg"])
+		if mark == nil || string(mark) != string(icon) {
+			t.Errorf("%s: the icon differs from web/public/favicon.svg", attr)
 		}
 	}
 }
