@@ -110,8 +110,8 @@ spov templates remove acme           # asks first; --yes when no terminal is att
 
 Modal bills a sandbox for its entire wall-clock lifetime, whether idle or busy. To prevent surprise bills, spov:
 
-- **Terminates on exit:** Quitting the TUI terminates the sandbox unless you pass `--keep`.
-- **Auto-stops idle sessions:** Interactive sessions with no activity for `idle_timeout` (**30 minutes** default) are stopped cleanly and can be resumed (from snapshot when enabled). Messages, agent work, and an attached TUI or `--web` session count as activity; an open dashboard tab does not. Jobs never idle out — they end on completion, wall-clock limit, or cancellation.
+- **Terminates on exit:** Quitting the TUI or closing a `--desktop` window terminates the sandbox unless you pass `--keep`.
+- **Auto-stops idle sessions:** Interactive sessions with no activity for `idle_timeout` (**30 minutes** default) are stopped cleanly and can be resumed (from snapshot when enabled). Messages, agent work, an attached TUI / `--web` / `--desktop` session, and an open sandbox tab in the desktop plugin all count as activity; an open web dashboard tab does not. Jobs never idle out — they end on completion, wall-clock limit, or cancellation.
 - **Caps lifetimes:** Interactive `timeout` defaults to **4 hours** and caps at **12 hours**. Jobs end when delivered and enforce their own wall-clock budget.
 - **Shows estimates:** Displays sandbox age in `spov ls` and estimated sandbox cost at launch and in the dashboard.
 

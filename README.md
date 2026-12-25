@@ -27,7 +27,7 @@
   <a href="https://spov.dev/#video"><img alt="Watch the video (3 min): spov fly's launch view, an ASCII curlew beside the launch steps" src="docs/assets/video-poster.png" width="720"></a>
 </p>
 
-spov runs an [OpenCode](https://opencode.ai) agent inside a fresh [Modal](https://modal.com) sandbox with only the repositories you choose. Connect from your terminal, work normally, and have the agent's commits and edits synced back to your local checkout when you quit — or hand off a goal and let it work unattended until it opens a pull request or writes a report.
+spov runs an [OpenCode](https://opencode.ai) agent inside a fresh [Modal](https://modal.com) sandbox with only the repositories you choose. Work from your terminal or the OpenCode desktop app, and have the agent's commits and edits synced back to your local checkout when you quit — or hand off a goal and let it work unattended until it opens a pull request or writes a report.
 
 ```sh
 cd your-repo
@@ -45,7 +45,7 @@ spov fly
 - **Work syncs back safely.** Inside a git checkout, `spov fly` starts from your current branch (including unpushed commits) and copies commits and uncommitted edits back when you exit. Nothing is overwritten.
 - **Hand off whole tasks.** Autonomous jobs run unattended until they open a PR or write a report, and spov independently verifies the result (your check command passes, the PR or report exists) before marking a job successful.
 - **Sandboxes don't linger.** Modal bills for wall-clock time, so spov stops sandboxes when you quit, shuts down idle sessions automatically, and enforces hard time limits.
-- **Terminal or browser.** Use the OpenCode TUI you already know, OpenCode's web UI, or spov's own [web dashboard](docs/server.md) to launch, watch, and steer sessions and jobs.
+- **Terminal, desktop app, or browser.** Use the OpenCode TUI, the OpenCode desktop app (`spov fly --desktop` or the [desktop plugin](docs/sessions.md#spov-inside-your-own-opencode-app)), OpenCode's web UI, or spov's own [web dashboard](docs/server.md) to launch, watch, and steer sessions and jobs.
 
 ## Get started
 
@@ -71,7 +71,7 @@ This installs `spov` to `~/.local/bin` and updates cleanly with `spov update`. O
 
 - **Install locations:** `spov` goes into `~/.local/bin` (the script warns if it is not on your `PATH`). The pinned OpenCode binary goes into `~/.local/share/spov/bin/`.
 - **Verification:** [scripts/install.sh](scripts/install.sh) verifies download checksums and checks the Sigstore signature when `cosign` is installed. Without `cosign`, it still verifies checksums and prints a one-line notice; set `SPOV_REQUIRE_SIGNATURE=1` to require a signature check.
-- **Updating:** `spov update` always verifies the release signature (via Sigstore, no `cosign` needed; connects to `tuf-repo-cdn.sigstore.dev`), swaps the binary, and installs the matching OpenCode version. Pass `--version 0.11.0` to install a specific release (downgrades prompt for confirmation). If Homebrew complains about an invalid cask, run `brew update` first.
+- **Updating:** `spov update` always verifies the release signature (via Sigstore, no `cosign` needed; connects to `tuf-repo-cdn.sigstore.dev`), swaps the binary, installs the matching OpenCode version, and refreshes an installed desktop plugin (OpenCode asks you to approve updated plugin files on next start). Pass `--version 0.11.0` to install a specific release (downgrades prompt for confirmation). If Homebrew complains about an invalid cask, run `brew update` first.
 - **Update notices:** spov checks for a newer release at most once a day and shows a one-line notice in `spov fly` and `spov version`. Set `updates.check: false` to disable it ([configuration.md](docs/configuration.md#update-notices-updatescheck)).
 - **Pinning on install:** `… | SPOV_VERSION=0.2.0 sh -s -- --with-opencode` installs a specific release. Versions must match `N.N.N` or `N.N.N-prerelease`.
 
@@ -104,6 +104,8 @@ spov fly
 spov creates a sandbox, clones your repo at your current branch, waits for OpenCode, and opens the TUI (showing launch progress and an estimated hourly sandbox cost along the way). When you quit, commits and uncommitted edits are synced back to your checkout and the sandbox is terminated.
 
 Your checkout must be clean and on a branch (untracked files count): commit or stash first, or pass `--no-sync` to skip syncing. From anywhere else, run `spov fly --repo owner/name` to start on a repo's default branch.
+
+Prefer the desktop app? Run `spov fly --desktop` to open a session in the OpenCode desktop app, or run `spov desktop-plugin install` to launch sandboxes directly from inside your own OpenCode app.
 
 <details>
 <summary>Manual setup (for scripting, GitHub Apps, or Forgejo / Gitea / GitLab)</summary>
@@ -189,9 +191,9 @@ A server with Postgres also serves a web dashboard (with GitHub sign-in) for sta
 ## How it works
 
 ```text
-you ── spov (CLI or dashboard) ── spov serve ── Modal sandbox
-                                                 ├── OpenCode + your repos in /workspace
-                                                 └── credential proxy (holds all tokens)
+you ── spov (CLI, desktop app, or dashboard) ── spov serve ── Modal sandbox
+                                                               ├── OpenCode + your repos in /workspace
+                                                               └── credential proxy (holds all tokens)
 ```
 
 `spov serve` is the control plane: it manages credentials, creates sandboxes, and supervises jobs. Both the CLI and the web dashboard talk to it over HTTP. Locally, the CLI starts and stops `spov serve` automatically on demand. Teams run a single shared server backed by Postgres for multi-user access, jobs, schedules, and the dashboard ([deploy/README.md](deploy/README.md)).
@@ -218,7 +220,7 @@ See [Configuration reference](docs/configuration.md) for every key.
 
 Browse the [documentation index](docs/README.md), or jump straight to a guide:
 
-- [Interactive sessions](docs/sessions.md) — launching, syncing, resuming, and scripting with `--json`
+- [Interactive sessions](docs/sessions.md) — launching, the OpenCode desktop app and plugin, syncing, resuming, and scripting with `--json`
 - [Autonomous jobs](docs/jobs.md) — goals, checks, steering, sync jobs, schedules, and verdicts
 - [Credentials](docs/credentials.md) — GitHub, Forgejo, Gitea, GitLab, model providers, and routed credentials
 - [The sandbox](docs/sandbox.md) — toolchain, add-ons, env vars, security, network access, templates, and cost

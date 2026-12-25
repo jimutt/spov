@@ -2,6 +2,8 @@
 
 spov runs OpenCode 2, so OpenCode 2 plugins work in a sandbox just as they do locally: OpenCode installs them from npm and loads them when the first conversation starts.
 
+> Looking for spov's own plugin for the OpenCode desktop app? See [spov inside your own OpenCode app](sessions.md#spov-inside-your-own-opencode-app).
+
 > **OpenCode 2 only.** Plugins written for OpenCode 1 use a different API and do not run until ported. Check a plugin's README or dependencies: OpenCode 2 plugins depend on `@opencode/plugin` (OpenCode 1 used `@opencode-ai/plugin`), and OpenCode 2's config key is `plugins` (plural).
 
 ## Adding plugins
