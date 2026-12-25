@@ -189,7 +189,8 @@ func TestThePluginRuns(t *testing.T) {
 	if err := os.MkdirAll(stub, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(stub, "index.js"), nil, 0o600); err != nil {
+	ui := "module.exports = new Proxy({}, { get: (_, kind) => (...args) => ({ kind, args }) });\n"
+	if err := os.WriteFile(filepath.Join(stub, "index.js"), []byte(ui), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script, err := filepath.Abs("testdata/run.js")

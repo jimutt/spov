@@ -136,7 +136,7 @@ function openWindow(app) {
         GetService: (n) => services[n],
         Disposing: signal(),
         AddDialog: () => {},
-        AddServerSource: () => {},
+        AddServerSource: (s) => (win.source = s),
         AddTitlebarItem: () => {},
         AddComposerPill: (p) => (win.pill = p),
         AddCommand: (c) => (win.commands[c.id] = c.run),
@@ -239,6 +239,17 @@ const scenarios = {
         await settle();
         assert.deepEqual(app.runs.find((r) => r.args[0] === "stop").args, ["stop", "B", "--json"]);
         assert.equal(win.pill.show(), null);
+    },
+
+    async thePanelNamesTheSandboxAndItsRepositories() {
+        const app = start([live("A", { title: "Fix it", clones: ["o/r", "g/p"] }), live("B", { clones: [] }), stopped("C")]);
+        await settle();
+        const win = openWindow(app);
+        const texts = (node) => (node.kind === "text" ? [node.args[0]] : node.args.flat().filter((n) => n && n.kind).flatMap(texts));
+        const panel = (id) => texts(win.source.cover({}, { id }));
+        assert.deepEqual(panel("A").slice(0, 3), ["This sandbox is not connected", "Fix it", "o/r, g/p"]);
+        assert.deepEqual(panel("B").slice(0, 3), ["This sandbox is not connected", "s-B", "Connecting keeps it running, and billing, while its tab is open."]);
+        assert.deepEqual(panel("C"), ["This sandbox has stopped", "s-C", "o/r"]);
     },
 
     async nothingIsConnectedUnasked() {
@@ -458,6 +469,8 @@ const scenarios = {
         assert.equal(words.refused("too many sandboxes are running"), "Too many sandboxes are running");
         assert.equal(words.name({ name: "x", title: "a\u202eb\u0007" }), "a b");
         assert.equal(words.facts(live("A", { estimated_cost: 0.128 }), Date.parse("2026-01-01T01:05:00Z")), "running 1h 05m · o/r · sandbox about $0.13");
+        assert.equal(words.repos({ clones: ["o/r", "g/sub/p"] }), "o/r, g/sub/p");
+        assert.equal(words.repos({}), "");
         assert.match(words.stopQuestion({ ending: { resume: "snapshot", kept_hours: 168 } }), /as they are for up to 7 days\./);
         assert.match(words.stopQuestion({ ending: { resume: "transcript" } }), /not pushed is lost/);
         assert.equal(words.resumeQuestion(stopped("B")), null);

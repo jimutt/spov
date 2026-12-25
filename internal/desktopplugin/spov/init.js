@@ -316,7 +316,10 @@ module.exports = plugin.defineWindow((ctx) => {
             /** @type {UiTextProps} */
             const muted = { size: 13, lineHeight: 20, color: "text-muted", textAlign: "center", wrap: true, maxW: 420 };
             const children = [ui.icon("spov", { size: 32, color: "icon-weak" }), ui.text(cover.title, { size: 16, weight: "medium", color: "text-chrome", textAlign: "center" })];
-            if (s) children.push(ui.text(words.name(s), muted));
+            if (s) {
+                const about = [words.name(s), words.repos(s)].filter(Boolean);
+                children.push(ui.col({ gap: 4, align: "center" }, about.map((text) => ui.text(text, muted))));
+            }
             if (cover.text) children.push(ui.text(cover.text, muted));
             if (cover.waiting) children.push(ui.loader({ size: 16 }));
             else if (press) children.push(ui.button({ key: `spov-cover-${id}`, variant: "neutral", text: cover.button, onPress: press }));
