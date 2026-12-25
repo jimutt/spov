@@ -119,8 +119,9 @@ func TestThePluginAsksForNoMoreThanItNeeds(t *testing.T) {
 	}
 }
 
-// The plugin's icon is the web app's mark with a stroke around it, at the
-// foot of a square view box, so a change to one is a change to both.
+// The plugin's icon is the web app's mark with a stroke around it, in the
+// bottom right corner of a square view box, so a change to one is a change
+// to both.
 //
 // @decision(DL-287)
 func TestTheIconIsSpovsMark(t *testing.T) {
@@ -153,8 +154,8 @@ func TestTheIconIsSpovsMark(t *testing.T) {
 	}
 	x, y, w, h := box(favicon)
 	gotX, gotY, gotW, gotH := box(icon)
-	if gotW != gotH || 2*gotX+gotW != 2*x+w || gotY+gotH != y+h+stroke/2 || gotW < w+stroke {
-		t.Errorf("the icon's view box is %d %d %d %d, not a square with the mark centred at its foot", gotX, gotY, gotW, gotH)
+	if gotW != gotH || gotX+gotW != x+w+stroke/2 || gotY+gotH != y+h+stroke/2 || gotW < w+stroke {
+		t.Errorf("the icon's view box is %d %d %d %d, not a square with the mark in its bottom right corner", gotX, gotY, gotW, gotH)
 	}
 }
 
