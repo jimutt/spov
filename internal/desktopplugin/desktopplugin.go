@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -51,17 +52,13 @@ func MacDir(home string) string {
 
 // render is the plugin's files, for a copy that runs spov.
 func render(spov string) (map[string][]byte, error) {
-	entries, err := fs.ReadDir(files, "spov")
+	root, err := fs.Sub(files, "spov")
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]byte{}
-	for _, e := range entries {
-		body, err := files.ReadFile("spov/" + e.Name())
-		if err != nil {
-			return nil, err
-		}
-		out[e.Name()] = body
+	out, err := readTree(root)
+	if err != nil {
+		return nil, err
 	}
 	record, err := json.Marshal(map[string]string{"spov": spov})
 	if err != nil {
@@ -69,6 +66,21 @@ func render(spov string) (map[string][]byte, error) {
 	}
 	out[installedFile] = []byte("module.exports = " + string(record) + ";\n")
 	return out, nil
+}
+
+// readTree is every file under root, by its slash-separated path.
+//
+// @decision(DL-287)
+func readTree(root fs.FS) (map[string][]byte, error) {
+	out := map[string][]byte{}
+	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		out[path], err = fs.ReadFile(root, path)
+		return err
+	})
+	return out, err
 }
 
 var (
@@ -118,11 +130,8 @@ func Read(dir string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	st.Current = len(entries) == len(want)
-	for name, body := range want {
-		got, err := os.ReadFile(filepath.Join(dir, name))
-		st.Current = st.Current && err == nil && bytes.Equal(got, body)
-	}
+	got, err := readTree(os.DirFS(dir))
+	st.Current = err == nil && maps.EqualFunc(got, want, bytes.Equal)
 	return st, nil
 }
 
@@ -153,7 +162,11 @@ func Install(dir, spov string) error {
 		return err
 	}
 	for name, body := range want {
-		if err := os.WriteFile(filepath.Join(fresh, name), body, 0o644); err != nil {
+		path := filepath.Join(fresh, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, body, 0o644); err != nil {
 			return err
 		}
 	}

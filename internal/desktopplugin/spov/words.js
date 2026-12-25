@@ -57,9 +57,13 @@ function age(s, now) {
     return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-words.facts = (s, now) => {
+words.repos = (s) => {
     const repos = (s.clones || []).length ? s.clones : (s.repos || []).map((r) => `${r.owner}/${r.name}`);
-    const parts = [words.plain(repos.join(", ")) || "no repository", `sandbox about $${(s.estimated_cost || 0).toFixed(2)}`];
+    return words.plain(repos.join(", "));
+};
+
+words.facts = (s, now) => {
+    const parts = [words.repos(s) || "no repository", `sandbox about $${(s.estimated_cost || 0).toFixed(2)}`];
     if (s.state === "running") parts.unshift(`running ${age(s, now)}`);
     else if (words.live(s)) parts.unshift("starting");
     return parts.join(" · ");

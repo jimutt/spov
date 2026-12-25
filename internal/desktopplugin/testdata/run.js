@@ -105,7 +105,7 @@ function start(sessions) {
 // The window half of app, on a tab of this computer's own server. Its
 // commands are run by id, and toasts are the errors still shown.
 function openWindow(app) {
-    const win = { commands: {}, toasts: [], tabs: [] };
+    const win = { commands: {}, toasts: [], tabs: [], server: "local" };
     const changed = signal();
     const provide = app.provide;
     app.provide = (v) => {
@@ -116,16 +116,17 @@ function openWindow(app) {
     const services = {
         Contracts: { Use: () => ({ Get: () => app.value, Changed: changed }) },
         App: { VisibilityChanged: signal() },
-        Dialog: { Open: () => {}, Close: () => {} },
+        Dialog: { Open: () => {}, Close: () => {}, ConfirmAsync: async () => true },
         Menu: {},
         Toast: {
+            Success: () => {},
             Error: (_, text) => {
                 win.toasts.push(text);
                 return { Dismiss: () => (win.toasts = win.toasts.filter((t) => t !== text)) };
             },
         },
         Tabs: { List: () => win.tabs, Changed: signal(), Open: (t) => win.tabs.push(t) },
-        Servers: { Current: () => "local", List: () => [{ key: "local", isLocal: true }] },
+        Servers: { Current: () => win.server, List: () => [{ key: "local", isLocal: true }] },
         Composer: { Active: () => true, Directory: () => "/home/me/r" },
         System: { RandomId: () => `id${(ids += 1)}` },
         Workspace: {},
@@ -135,8 +136,9 @@ function openWindow(app) {
         GetService: (n) => services[n],
         Disposing: signal(),
         AddDialog: () => {},
-        AddServerSource: () => {},
+        AddServerSource: (s) => (win.source = s),
         AddTitlebarItem: () => {},
+        AddComposerPill: (p) => (win.pill = p),
         AddCommand: (c) => (win.commands[c.id] = c.run),
     });
     return win;
@@ -211,6 +213,43 @@ const scenarios = {
         await settle();
         assert.equal(win.tabs.length, 1);
         assert.deepEqual(win.toasts, []);
+    },
+
+    async thePillActsOnTheSandboxItsTabShows() {
+        const app = start([live("A", { sync: {} }), live("B"), stopped("C")]);
+        await settle();
+        const win = openWindow(app);
+        const rows = () => win.pill.show().rows.map((r) => r.id);
+        assert.equal(win.pill.show(), null, "nothing on a tab of this computer");
+        win.server = "spov:C";
+        assert.equal(win.pill.show(), null, "nor on a stopped sandbox");
+        win.server = "spov:A";
+        assert.deepEqual(rows(), ["back", "elsewhere", "stop", "list"]);
+        win.server = "spov:B";
+        assert.deepEqual(rows(), ["stop", "list"]);
+
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        app.results.stop = { ok: true, stdout: JSON.stringify(stopped("B")) };
+        win.pill.show().rows[0].run();
+        await settle();
+        assert.deepEqual(win.pill.show(), { label: "Stopping the sandbox...", icon: "spov" }, "no rows during an act");
+        app.sessions = [stopped("B")];
+        release();
+        await settle();
+        assert.deepEqual(app.runs.find((r) => r.args[0] === "stop").args, ["stop", "B", "--json"]);
+        assert.equal(win.pill.show(), null);
+    },
+
+    async thePanelNamesTheSandboxAndItsRepositories() {
+        const app = start([live("A", { title: "Fix it", clones: ["o/r", "g/p"] }), live("B", { clones: [] }), stopped("C")]);
+        await settle();
+        const win = openWindow(app);
+        const texts = (node) => (node.kind === "text" ? [node.args[0]] : node.args.flat().filter((n) => n && n.kind).flatMap(texts));
+        const panel = (id) => texts(win.source.cover({}, { id }));
+        assert.deepEqual(panel("A").slice(0, 3), ["This sandbox is not connected", "Fix it", "o/r, g/p"]);
+        assert.deepEqual(panel("B").slice(0, 3), ["This sandbox is not connected", "s-B", "Connecting keeps it running, and billing, while its tab is open."]);
+        assert.deepEqual(panel("C"), ["This sandbox has stopped", "s-C", "o/r"]);
     },
 
     async nothingIsConnectedUnasked() {
@@ -430,6 +469,8 @@ const scenarios = {
         assert.equal(words.refused("too many sandboxes are running"), "Too many sandboxes are running");
         assert.equal(words.name({ name: "x", title: "a\u202eb\u0007" }), "a b");
         assert.equal(words.facts(live("A", { estimated_cost: 0.128 }), Date.parse("2026-01-01T01:05:00Z")), "running 1h 05m · o/r · sandbox about $0.13");
+        assert.equal(words.repos({ clones: ["o/r", "g/sub/p"] }), "o/r, g/sub/p");
+        assert.equal(words.repos({}), "");
         assert.match(words.stopQuestion({ ending: { resume: "snapshot", kept_hours: 168 } }), /as they are for up to 7 days\./);
         assert.match(words.stopQuestion({ ending: { resume: "transcript" } }), /not pushed is lost/);
         assert.equal(words.resumeQuestion(stopped("B")), null);

@@ -177,6 +177,7 @@ spov searches for `opencode` in `~/.local/share/spov/bin/<version>/`, then `~/.o
 - **The list** opens from `spov` at the end of the title bar, or with `/spov`. It shows your running sandboxes and the newest stopped ones, with Open, Stop, Resume and New sandbox. Jobs are not listed.
 - **Send this project** starts a sandbox from the project you have open and shows it in a tab beside it. As with `spov fly`, the checkout must be clean and on a branch. The sandbox starts with an empty conversation.
 - **Bring back** puts the sandbox's work in the checkout it came from, or on a branch of its own when it cannot land there, and stops the sandbox.
+- **In a sandbox's tab**, the **Sandbox** pill above the message box has Bring back and Stop.
 - **A sandbox is connected only while a tab shows it.** That keeps it running, and billing. About 30 seconds after you close its last tab, or when the app exits, it is left to its idle timeout. It is not stopped at once.
 
 `spov update` refreshes an installed plugin; after a Homebrew upgrade the list offers to. OpenCode then asks you to allow the new files. `spov desktop-plugin remove` takes it out again.
