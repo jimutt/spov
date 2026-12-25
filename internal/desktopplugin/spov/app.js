@@ -9,7 +9,10 @@ const installed = require("./installed");
 const LEAVE_SECONDS = 30;
 const FOLDERS_KEPT = 200;
 const LAUNCH_SECONDS = 900;
+// It may start a local server and ask every forge.
+const REPOS_SECONDS = 120;
 const ANSWERS_KEPT = 32;
+const FLY = ["fly", "--no-attach", "--json", "--plain"];
 
 module.exports = plugin.defineApp((ctx) => {
     const Process = ctx.GetService("Process");
@@ -154,6 +157,35 @@ module.exports = plugin.defineApp((ctx) => {
         }
     }
 
+    // ---- The repositories New sandbox offers, in a contract of their own.
+    // @decision(DL-289) @decision(DL-290)
+
+    let repos = { list: [], platforms: [], warnings: [], error: "", loaded: false, reading: false };
+    let asking = null;
+
+    function publishRepos(change) {
+        repos = { ...repos, ...change };
+        Contracts.Provide("spov.repos", repos);
+    }
+
+    async function readRepos() {
+        publishRepos({ reading: true });
+        const out = await runJSON(["repos", "--json"], undefined, REPOS_SECONDS);
+        if (!out.ok) publishRepos({ reading: false, error: out.error });
+        else publishRepos({ ...words.listing(out.view), reading: false, error: "", loaded: true });
+        return { ok: true };
+    }
+
+    // Windows that ask during a read share it.
+    async function listRepos() {
+        if (asking === null) asking = readRepos();
+        try {
+            return await asking;
+        } finally {
+            asking = null;
+        }
+    }
+
     // ---- Connections. @decision(DL-282)
 
     // Closing its stdin is what ends `attach --serve`.
@@ -251,21 +283,41 @@ module.exports = plugin.defineApp((ctx) => {
         }
     }
 
+    // Listed before its tab opens, which needs its entry.
+    function started(view) {
+        sessions = [view, ...sessions.filter((s) => s.id !== view.id)];
+        return { ok: true, id: view.id };
+    }
+
     // @decision(DL-283)
-    const fly = ({ directory, repo }) =>
+    const send = ({ directory }) =>
         act("Starting a sandbox", async () => {
-            const args = ["fly", "--no-attach", "--json", "--plain"];
-            if (repo) args.push("--repo", repo);
-            const out = await runJSON(args, directory, LAUNCH_SECONDS);
-            if (!out.ok) return directory ? { ...out, error: words.refused(out.error) } : out;
-            // Listed before its tab opens, which needs its entry.
-            sessions = [out.view, ...sessions.filter((s) => s.id !== out.view.id)];
-            if (directory) {
-                // Ids sort by age.
-                const all = Object.entries({ ...(origins.Get() || {}), [out.view.id]: directory }).sort(([a], [b]) => (a < b ? -1 : 1));
-                origins.Set(Object.fromEntries(all.slice(-FOLDERS_KEPT)));
+            const out = await runJSON(FLY, directory, LAUNCH_SECONDS);
+            if (!out.ok) return { ...out, error: words.refused(out.error) };
+            // Ids sort by age.
+            const all = Object.entries({ ...(origins.Get() || {}), [out.view.id]: directory }).sort(([a], [b]) => (a < b ? -1 : 1));
+            origins.Set(Object.fromEntries(all.slice(-FOLDERS_KEPT)));
+            return started(out.view);
+        });
+
+    // Launches on the chosen repositories. A failure that may have left a
+    // sandbox running says so in `left`.
+    // @decision(DL-290)
+    const launch = ({ choice }) =>
+        act("Starting a sandbox", async () => {
+            await refresh();
+            const before = new Set(sessions.map((s) => s.id));
+            const args = [...FLY, "--no-sync", ...choice.flatMap((c) => ["--repo", words.ref(c)])];
+            const out = await runJSON(args, undefined, LAUNCH_SECONDS);
+            if (out.ok) return started(out.view);
+            await refresh();
+            if (error !== "") {
+                return { ...out, left: true, error: `${out.error}\nspov could not say whether a sandbox was started. Look at the list before you try again.` };
             }
-            return { ok: true, id: out.view.id };
+            if (sessions.some((s) => !s.job && words.live(s) && !before.has(s.id) && words.onRepos(s, choice))) {
+                return { ...out, left: true, error: `${out.error}\nA sandbox on the same repositories is running. Open or stop it in the list.` };
+            }
+            return out;
         });
 
     const stop = ({ id, folder }) =>
@@ -303,7 +355,7 @@ module.exports = plugin.defineApp((ctx) => {
         await refresh();
         return error === "" ? { ok: true } : { ok: false, error };
     };
-    const kinds = { connect, fly, stop, resume, update, again };
+    const kinds = { connect, send, launch, stop, resume, update, again, repos: listRepos };
     function request(key, kind, payload) {
         kinds[kind](payload).then(
             (out) => answer(key, out),

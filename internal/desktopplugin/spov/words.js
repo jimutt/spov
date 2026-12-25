@@ -114,6 +114,67 @@ words.cover = (s, { why, connecting, busy, loaded, error }) => {
     return s.resume ? { ...cover, act: "resume", button: "Resume" } : cover;
 };
 
+// ---- Choosing repositories. One is {platform, path}, path being its
+// owner/name; a typed one may have no platform. @decision(DL-290)
+
+words.ref = (r) => (r.platform ? `${r.platform}:${r.path}` : r.path);
+const same = (a, b) => words.ref(a).toLowerCase() === words.ref(b).toLowerCase();
+const samePath = (a, b) => a.path.toLowerCase() === b.path.toLowerCase();
+
+// What a row shows of `spov repos --json`, and the platforms a launch
+// has a credential for.
+words.listing = (view) => {
+    const list = (view.repos || []).map((r) => ({ platform: r.platform, path: `${r.owner}/${r.name}`, archived: !!r.archived }));
+    const tiers = (view.platforms || []).filter((p) => p.tier !== "none").map((p) => p.platform);
+    return { list, platforms: [...new Set([...tiers, ...list.map((r) => r.platform)])], warnings: (view.warnings || []).map(words.plain) };
+};
+
+// The repository a search names, or null when it reads as none.
+function named(query) {
+    const m = /^(?:([^\s:/]+):)?([^\s:/]+(?:\/[^\s:/]+)+)$/.exec(query);
+    return m && !query.startsWith("-") ? { platform: m[1] || "", path: m[2] } : null;
+}
+
+// The rows for a search: the repository it names, the others it matches,
+// then what was typed when no listed one has that name.
+words.found = ({ list, platforms }, search) => {
+    const query = search.trim();
+    if (query === "") return list;
+    const typed = named(query);
+    const terms = (typed ? [typed.platform, typed.path] : query.replace(/^([^\s:/]+):/, "$1 ").split(/\s+/)).filter(Boolean).map((t) => t.toLowerCase());
+    const matches = list.filter((r) => {
+        const hay = `${r.platform} ${r.path}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+    });
+    if (!typed) return matches;
+    const isIt = (r) => samePath(r, typed) && (!typed.platform || same(r, typed));
+    const it = matches.filter(isIt);
+    if (it.length) return [...it, ...matches.filter((r) => !isIt(r))];
+    const where = typed.platform || !platforms.length ? [typed.platform] : platforms;
+    return [...matches, ...where.map((platform) => ({ platform, path: typed.path, typed: true }))];
+};
+
+words.chosen = (choice, r) => choice.some((c) => same(c, r));
+
+words.toggled = (choice, r) =>
+    words.chosen(choice, r) ? choice.filter((c) => !same(c, r)) : [...choice, { platform: r.platform, path: r.path }];
+
+// The choice once the list is known: a name typed without a platform
+// becomes the listed repository, when only one has it.
+words.reconciled = (choice, list) =>
+    choice
+        .map((c) => {
+            const listed = c.platform ? [] : list.filter((r) => samePath(r, c));
+            return listed.length === 1 ? { platform: listed[0].platform, path: listed[0].path } : c;
+        })
+        .filter((c, i, all) => all.findIndex((o) => same(o, c)) === i);
+
+// Whether session s is on exactly these repositories.
+words.onRepos = (s, choice) => {
+    const paths = (all) => [...new Set(all.map((p) => p.toLowerCase()))].sort().join(" ");
+    return paths((s.repos || []).map((r) => `${r.owner}/${r.name}`)) === paths(choice.map((c) => c.path));
+};
+
 // Seconds until the list is asked for again, or null for not until
 // something happens.
 words.pause = ({ dialog, visible, live }) => {

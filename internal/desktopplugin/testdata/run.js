@@ -45,8 +45,11 @@ const live = (id, extra) => ({ id, name: `s-${id}`, state: "running", clones: ["
 const stopped = (id, extra) => live(id, { state: "stopped", resume: { mode: "snapshot" }, ...extra });
 
 function start(sessions) {
-    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, stored: {}, results: {}, hold: null, open: 1 };
-    app.provide = (v) => (app.value = v);
+    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, repos: null, provided: 0, stored: {}, results: {}, hold: null, open: 1 };
+    app.provide = (id, v) => {
+        app[id === "spov" ? "value" : "repos"] = v;
+        if (id !== "spov") app.provided += 1;
+    };
     const closed = signal();
     const services = {
         Process: {
@@ -76,7 +79,7 @@ function start(sessions) {
                 return p;
             },
         },
-        Contracts: { Provide: (_, v) => app.provide(v) },
+        Contracts: { Provide: (id, v) => app.provide(id, v) },
         App: { HostWindowClosed: closed, HostWindowCount: () => app.open },
         Store: { Value: (name, d) => ({ Get: () => app.stored[name] ?? d, Set: (v) => (app.stored[name] = v) }) },
     };
@@ -105,18 +108,18 @@ function start(sessions) {
 // The window half of app, on a tab of this computer's own server. Its
 // commands are run by id, and toasts are the errors still shown.
 function openWindow(app) {
-    const win = { commands: {}, toasts: [], tabs: [], server: "local" };
-    const changed = signal();
+    const win = { commands: {}, toasts: [], tabs: [], server: "local", dialogs: {}, dialog: "", focused: 0 };
+    const changed = { spov: signal(), "spov.repos": signal() };
     const provide = app.provide;
-    app.provide = (v) => {
-        provide(v);
-        changed.fire();
+    app.provide = (id, v) => {
+        provide(id, v);
+        changed[id].fire();
     };
-    changed.Wait = () => new Promise((r) => changed.Connect(r));
+    changed.spov.Wait = () => new Promise((r) => changed.spov.Connect(r));
     const services = {
-        Contracts: { Use: () => ({ Get: () => app.value, Changed: changed }) },
+        Contracts: { Use: (id) => ({ Get: () => (id === "spov" ? app.value : app.repos), Changed: changed[id] }) },
         App: { VisibilityChanged: signal() },
-        Dialog: { Open: () => {}, Close: () => {}, ConfirmAsync: async () => true },
+        Dialog: { Open: (id) => (win.dialog = id), Close: () => (win.dialog = ""), ConfirmAsync: async () => true },
         Menu: {},
         Toast: {
             Success: () => {},
@@ -135,13 +138,71 @@ function openWindow(app) {
     require(path.join(dir, "init.js"))({
         GetService: (n) => services[n],
         Disposing: signal(),
-        AddDialog: () => {},
+        AddDialog: (d) => (win.dialogs[d.id] = d),
+        CreateSignal: () => {
+            const s = signal();
+            return { ...s, Fire: s.fire };
+        },
+        CreateEditor: () => {
+            const e = { text: "", Changed: signal(), Submitted: signal(), KeyPressed: signal() };
+            win.editor = { ...e, Text: () => e.text, SetText: (t) => {
+                    if (t === e.text) return;
+                    e.text = t;
+                    e.Changed.fire(t);
+                }, Focus: () => (win.focused += 1) };
+            return win.editor;
+        },
         AddServerSource: (s) => (win.source = s),
         AddTitlebarItem: () => {},
         AddComposerPill: (p) => (win.pill = p),
         AddCommand: (c) => (win.commands[c.id] = c.run),
     });
+    // What a person does in the New sandbox dialog, and what it shows.
+    win.type = (text) => {
+        win.editor.SetText(text);
+    };
+    win.enter = () => win.editor.Submitted.fire(win.editor.Text());
+    win.key = (k) => win.editor.KeyPressed.fire(k);
+    win.dismiss = () => {
+        const d = win.dialogs[win.dialog];
+        win.dialog = "";
+        d.onDismiss();
+    };
+    win.picker = () => {
+        const all = nodes(win.dialogs.new.render({}, {}));
+        const list = all.find((n) => n.kind === "virtualList");
+        const rows = list ? Array.from({ length: list.args[0].count }, (_, i) => list.args[0].renderRow(i).args[0]) : [];
+        const button = (test) => all.filter((n) => n.kind === "button" && test(n.args[0].key)).map((n) => n.args[0]);
+        return {
+            rows: rows.map((r) => r.key.replace("spov-repo-", "")),
+            ticked: rows.filter((r) => r.selected).map((r) => r.key.replace("spov-repo-", "")),
+            at: rows.findIndex((r) => r.fill),
+            chips: button((k) => k.startsWith("spov-chip-")).map((b) => b.text),
+            texts: all.filter((n) => n.kind === "text").map((n) => n.args[0]),
+            start: button((k) => k === "spov-start")[0],
+            press: (ref) => rows.find((r) => r.key === `spov-repo-${ref}`).onPress(),
+        };
+    };
     return win;
+}
+
+const nodes = (n) => (n && n.kind ? [n, ...n.args.flat().flatMap(nodes)] : []);
+
+const listed = (...paths) => ({
+    ok: true,
+    stdout: JSON.stringify({ repos: paths.map((p) => ({ platform: p.split(":")[0], owner: p.split(":")[1].split("/")[0], name: p.split("/")[1], archived: false })) }),
+});
+const flown = (app) => app.runs.filter((r) => r.args[0] === "fly");
+
+// A window with the New sandbox dialog open on these repositories.
+async function choosing(...paths) {
+    const app = start([]);
+    await settle();
+    app.results.repos = listed(...paths);
+    const win = openWindow(app);
+    win.commands.new();
+    await settle();
+    return { app, win };
 }
 
 const address = { url: "http://127.0.0.1:4000", conversation: "ses_1", directory: "/workspace/r" };
@@ -153,7 +214,7 @@ const scenarios = {
         app.report("w1", []);
         app.results.fly = { ok: true, stdout: JSON.stringify(live("A", { sync: {} })) };
         app.sessions = [live("A", { sync: {} })];
-        const sent = await app.ask("fly", { directory: "/home/me/r" });
+        const sent = await app.ask("send", { directory: "/home/me/r" });
         assert.deepEqual(sent(), { ok: true, id: "A" });
         const fly = app.runs.find((r) => r.args[0] === "fly");
         assert.deepEqual(fly.args, ["fly", "--no-attach", "--json", "--plain"]);
@@ -399,7 +460,7 @@ const scenarios = {
         app.hold = new Promise((r) => (release = r));
         app.results.stop = { ok: false, stderr: "Syncing o/r from the sandbox...\n✗ Could not sync o/r back: too large\n    spov stop A\n" };
         const back = await app.ask("stop", { id: "A", folder: "/home/me/r" });
-        const other = await app.ask("fly", { repo: "o/r" });
+        const other = await app.ask("launch", { choice: [{ platform: "gh", path: "o/r" }] });
         assert.match(other().error, /^Bringing the work back first/);
         assert.equal(app.value.busy, "Bringing the work back");
         release();
@@ -450,6 +511,226 @@ const scenarios = {
         assert.equal(app.entry("A").state, "stopped");
     },
 
+    // @decision(DL-290)
+    async severalRepositoriesAreChosenAndLaunched() {
+        const { app, win } = await choosing("gh:acme/web-app", "gh:acme/web", "gh:acme/api");
+        assert.equal(win.dialog, "new");
+        assert.deepEqual(win.picker().rows, ["gh:acme/web-app", "gh:acme/web", "gh:acme/api"]);
+        assert.ok(win.picker().start.disabled, "nothing is chosen");
+        win.type("w");
+        win.type("");
+        win.enter();
+        assert.deepEqual(win.picker().chips, [], "Enter in an empty field chooses nothing");
+
+        win.type("acme/web");
+        assert.deepEqual([win.picker().rows, win.picker().at], [["gh:acme/web", "gh:acme/web-app"], 0], "the name typed comes first");
+        win.enter();
+        assert.equal(win.editor.Text(), "");
+        win.enter();
+        assert.deepEqual([win.picker().chips, win.picker().ticked], [["acme/web"], ["gh:acme/web"]]);
+
+        win.key("ArrowDown");
+        win.key("ArrowDown");
+        win.key("ArrowDown");
+        win.key("ArrowDown");
+        assert.equal(win.picker().at, 2, "the highlight stops at the last row");
+        win.enter();
+        assert.deepEqual(win.picker().chips, ["acme/web", "acme/api"]);
+        win.picker().press("gh:acme/web");
+        win.picker().press("gh:acme/web");
+        assert.deepEqual(win.picker().chips, ["acme/api", "acme/web"]);
+        assert.equal(flown(app).length, 0, "Enter never starts one");
+
+        const made = live("A", { repos: [{ owner: "acme", name: "api" }, { owner: "acme", name: "web" }] });
+        app.results.fly = { ok: true, stdout: JSON.stringify(made) };
+        app.sessions = [];
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        win.key("Mod+Enter");
+        await settle();
+        win.key("Mod+Enter");
+        win.picker().press("gh:acme/web");
+        assert.deepEqual(win.picker().chips, ["acme/api", "acme/web"], "the choice holds while it starts");
+        app.sessions = [made];
+        release();
+        await settle();
+        assert.deepEqual(flown(app).map((r) => [r.args, r.cwd]), [
+            [["fly", "--no-attach", "--json", "--plain", "--no-sync", "--repo", "gh:acme/api", "--repo", "gh:acme/web"], undefined],
+        ]);
+        assert.equal(win.dialog, "sandboxes", "the list takes its place while the tab is on its way");
+        assert.deepEqual(win.picker().chips, []);
+        app.procs[0].say(address);
+        await settle();
+        assert.equal(win.dialog, "");
+        assert.equal(win.tabs.length, 1);
+    },
+
+    // @decision(DL-290)
+    async aFailedLaunchKeepsTheChoiceUnlessOneIsRunning() {
+        const { app, win } = await choosing("gh:o/r", "gh:o/s");
+        win.picker().press("gh:o/r");
+        app.results.fly = { ok: false, stderr: "spov: too many sandboxes are running" };
+        await pass(1);
+        const focused = win.focused;
+        win.picker().start.onPress();
+        await settle();
+        assert.deepEqual([win.dialog, win.picker().chips, win.toasts], ["new", ["o/r"], ["too many sandboxes are running"]]);
+        assert.ok(!win.picker().start.disabled);
+        await pass(1);
+        assert.equal(win.focused, focused + 1, "the keyboard is back in the field");
+
+        // Another sandbox on other repositories is not this launch's.
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        win.picker().start.onPress();
+        await settle();
+        app.sessions = [live("X", { repos: [{ owner: "o", name: "s" }] })];
+        release();
+        await settle();
+        assert.deepEqual([win.dialog, win.picker().chips], ["new", ["o/r"]]);
+
+        app.hold = new Promise((r) => (release = r));
+        app.results.fly = { ok: false, stderr: "spov: could not reach the sandbox" };
+        win.picker().start.onPress();
+        await settle();
+        app.sessions = [live("A", { repos: [{ owner: "O", name: "r" }] }), ...app.sessions];
+        release();
+        await settle();
+        assert.deepEqual([win.dialog, win.picker().chips], ["sandboxes", []], "a second press would bill twice");
+        assert.match(win.toasts[0], /^could not reach the sandbox\nA sandbox on the same repositories is running\./);
+
+        // Nor is anything claimed when spov cannot be asked.
+        app.hold = null;
+        win.commands.new();
+        win.picker().press("gh:o/r");
+        app.hold = new Promise((r) => (release = r));
+        win.picker().start.onPress();
+        await settle();
+        app.results.ls = { ok: false, stderr: "spov: away" };
+        release();
+        await settle();
+        assert.match(win.toasts[0], /could not say whether a sandbox was started/);
+        assert.deepEqual([win.dialog, win.picker().chips], ["sandboxes", []]);
+    },
+
+    // @decision(DL-290)
+    async aNewListMovesTheHighlightWithItsRepository() {
+        const { app, win } = await choosing("gh:o/a", "gh:o/b");
+        win.key("ArrowDown");
+        win.key("ArrowDown");
+        app.results.repos = listed("gh:o/new", "gh:o/a", "gh:o/b");
+        await app.ask("repos");
+        assert.equal(win.picker().at, 2);
+        app.results.repos = listed("gh:o/new");
+        await app.ask("repos");
+        assert.equal(win.picker().at, -1, "its repository is gone");
+        const focuses = async (act) => {
+            await pass(1);
+            const before = win.focused;
+            act();
+            await pass(1);
+            return win.focused > before;
+        };
+        assert.ok(await focuses(() => win.picker().press("gh:o/new")), "a press leaves the keyboard in the field");
+        assert.ok(!(await focuses(() => win.type("left"))));
+        assert.ok(await focuses(() => win.type("")), "and so does clearing it");
+        assert.ok(!(await focuses(() => win.dismiss())), "a closed one asks for nothing");
+        assert.ok(await focuses(() => win.commands.new()));
+    },
+
+    // @decision(DL-290)
+    async aConnectionThatFailsAfterALaunchLeavesNoChoice() {
+        const { app, win } = await choosing("gh:o/r");
+        win.picker().press("gh:o/r");
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A")) };
+        app.sessions = [live("A")];
+        win.picker().start.onPress();
+        await settle();
+        app.procs[0].Output.fire("stderr", "spov: no route");
+        app.procs[0].exit();
+        await settle();
+        assert.deepEqual([win.dialog, win.picker().chips, win.toasts], ["sandboxes", [], ["no route"]]);
+    },
+
+    // @decision(DL-290)
+    async aRepositoryThatIsNotListedCanBeTyped() {
+        const app = start([]);
+        await settle();
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        app.results.repos = listed("gh:acme/web", "cf:acme/web", "gh:acme/api");
+        const win = openWindow(app);
+        win.commands.new();
+        await settle();
+        for (const name of ["Acme/API", "acme/web"]) {
+            win.type(name);
+            assert.deepEqual(win.picker().rows, [name], "offered before the list is there");
+            win.enter();
+        }
+        release();
+        await settle();
+        assert.deepEqual(win.picker().chips, ["acme/api", "acme/web"]);
+        assert.deepEqual(win.picker().ticked, ["gh:acme/api"], "a name two platforms have stays as typed");
+        win.type("other/thing");
+        assert.deepEqual(win.picker().rows, ["gh:other/thing", "cf:other/thing"]);
+        win.type("cf:Acme/Web");
+        assert.deepEqual(win.picker().rows, ["cf:acme/web"]);
+        win.type("nothing");
+        assert.deepEqual(win.picker().rows, []);
+    },
+
+    // @decision(DL-290) @decision(DL-289)
+    async theLastListIsKeptAndItsReadIsShared() {
+        const { app, win } = await choosing("gh:o/r");
+        const reads = () => app.runs.filter((r) => r.args[0] === "repos").length;
+        assert.deepEqual(app.runs.find((r) => r.args[0] === "repos").args, ["repos", "--json"]);
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        app.results.repos = { ok: false, stderr: "spov: the forge is away" };
+        await app.ask("repos");
+        await app.ask("repos");
+        assert.equal(reads(), 2, "two that ask at once share one read");
+        assert.equal(app.value.busy, "", "a read is no act");
+        assert.deepEqual(win.picker().rows, ["gh:o/r"]);
+        release();
+        await settle();
+        assert.deepEqual(win.picker().rows, ["gh:o/r"]);
+        assert.ok(win.picker().texts.includes("the forge is away"));
+        const before = app.provided;
+        app.report("w1", [], { dialog: true });
+        await pass(60);
+        assert.equal(app.provided, before, "the list goes out only when it changes");
+    },
+
+    // @decision(DL-290)
+    async closingTheDialogLeadsBackAndStopsNothing() {
+        const { app, win } = await choosing("gh:o/r");
+        win.dismiss();
+        assert.equal(win.dialog, "", "opened by its command");
+        win.commands.sandboxes();
+        const openNew = nodes(win.dialogs.sandboxes.render({}, {})).find((n) => n.kind === "button" && n.args[0].key === "spov-new").args[0].onPress;
+        openNew();
+        await settle();
+        const lists = app.lists();
+        await pass(120);
+        assert.equal(app.lists(), lists, "the sandbox list is not asked for behind it");
+        win.picker().press("gh:o/r");
+        let release;
+        app.hold = new Promise((r) => (release = r));
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A")) };
+        win.picker().start.onPress();
+        await settle();
+        win.dismiss();
+        assert.equal(win.dialog, "sandboxes");
+        win.dismiss();
+        app.sessions = [live("A")];
+        release();
+        await settle();
+        app.procs[0].say(address);
+        await settle();
+        assert.deepEqual([win.dialog, win.tabs.length], ["", 1]);
+    },
+
     async anOlderPluginSaysSo() {
         for (const [view, stale] of [[{ installed: true, current: false }, true], [{ installed: true, current: true }, false], [{ installed: false }, false]]) {
             delete require.cache[require.resolve(path.join(dir, "app.js"))];
@@ -488,6 +769,21 @@ const scenarios = {
         assert.ok(words.cover(stopped("A"), { ...quiet, busy: "Resuming the sandbox" }).waiting);
         assert.equal(words.cover(stopped("A", { resume: undefined }), quiet).act, undefined);
         assert.equal(words.cover(undefined, quiet).act, undefined);
+
+        const some = words.listing({
+            repos: [{ platform: "gh", owner: "acme", name: "web", archived: true }],
+            platforms: [{ platform: "gh", tier: "user" }, { platform: "cf", tier: "org" }, { platform: "gl", tier: "none" }],
+            warnings: ["a\u202eb"],
+        });
+        assert.deepEqual(some, { list: [{ platform: "gh", path: "acme/web", archived: true }], platforms: ["gh", "cf"], warnings: ["a b"] });
+        const refs = (search) => words.found(some, search).map(words.ref);
+        assert.deepEqual(refs(" WEB acme "), ["gh:acme/web"]);
+        assert.deepEqual(refs("gh web"), ["gh:acme/web"]);
+        assert.deepEqual(refs("acme/we"), ["gh:acme/web", "gh:acme/we", "cf:acme/we"], "a name typed halfway finds the listed one first");
+        for (const part of ["gh:", "gh:ac", "gh:acme web"]) assert.deepEqual(refs(part), ["gh:acme/web"]);
+        assert.deepEqual(refs("gl:group/sub/p"), ["gl:group/sub/p"]);
+        assert.deepEqual(refs("--repo/x"), []);
+        assert.deepEqual(words.reconciled([{ platform: "", path: "ACME/web" }, { platform: "gh", path: "acme/web" }], some.list), [{ platform: "gh", path: "acme/web" }]);
 
         const many = Array.from({ length: 12 }, (_, i) => stopped(`B${i}`));
         const shown = words.shown([live("A"), live("J", { job: {} }), stopped("X", { resume: undefined }), ...many]);

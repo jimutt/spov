@@ -187,7 +187,8 @@ This adds spov directly to the OpenCode desktop app you already use (Linux and m
 
 The next time OpenCode starts, it asks you to approve two permissions: **running local commands** (so the plugin can call `spov`) and **adding servers** (so sandboxes open as tabs). The plugin runs everything through the `spov` CLI and stores no tokens or credentials of its own.
 
-- **Sandboxes list:** Click the **spov** icon and live count at the end of the title bar, type `/spov`, or run **spov: Sandboxes** from the command palette. It lists your running sandboxes and the newest stopped ones, with **Open**, **Bring back** / **Stop**, **Resume**, and **New sandbox** (which launches any repo as `owner/name` or `platform:owner/name`). Jobs are not listed.
+- **Sandboxes list:** Click the **spov** icon and live count at the end of the title bar, type `/spov`, or run **spov: Sandboxes** from the command palette. It lists your running sandboxes and the newest stopped ones, with **Open**, **Bring back** / **Stop**, **Resume**, and **New sandbox**. Jobs are not listed.
+- **New sandbox:** Pick one or more repositories (or run **spov: New sandbox**). Type to search, move with the arrow keys and press Enter to tick a repository; Cmd-Enter or Ctrl-Enter, or **Start**, launches one sandbox with all of them. For a repository that is not listed, type `owner/name` or `platform:owner/name`. These sandboxes start from a fresh clone rather than from a folder on your computer, so there is no **Bring back**: have the agent push a branch or open a pull request.
 - **Send this project:** While viewing a local project, click **Send this project** in the list (or run **spov: Send this project to a sandbox**) to launch a synced sandbox in a tab beside it. Just like `spov fly`, your checkout must be clean and on a branch. The sandbox starts with a fresh conversation.
 - **Bring back:** Copies the sandbox's commits and edits back into the checkout it came from (or onto a `spov/<session>` branch if your checkout changed), asks before writing, and stops the sandbox. The plugin remembers which folder each sandbox was sent from, and also offers **Bring back to another folder...** from the menu.
 - **Sandbox pill:** Inside a sandbox's tab, the **Sandbox** pill above the message box gives you quick access to **Bring the work back**, **Stop**, and **All sandboxes**.
@@ -224,9 +225,9 @@ Commands supporting `--json`:
 - Sessions: `spov ls`, `spov fly` and `spov resume` (both without attaching), `spov stop` (not with `--all`; with `--sync` it adds `sync_back`, where the work landed)
 - Jobs: `spov jobs` (`list`, `show`, `create`, `wait`, `apply`, `release`)
 - Schedules: `spov jobs schedule` (`list`, `show`, `create`)
-- Account & config: `spov credentials` (`list`), `spov templates` (`list`, `show`), `spov whoami`, `spov init`, `spov update`, `spov desktop-plugin status`
+- Account & config: `spov credentials` (`list`), `spov templates` (`list`, `show`), `spov repos`, `spov whoami`, `spov init`, `spov update`, `spov desktop-plugin status`
 
-Each command (except `init`, `update` and `desktop-plugin status`, which have their own schemas) outputs the exact API response defined in [`docs/api/openapi.yaml`](api/openapi.yaml). A session or job `title` is a one-line summary written by a model (omitted when absent) — always reference sessions by `id` or `name`, never by title.
+Each command (except `init`, `update` and `desktop-plugin status`, which have their own schemas) outputs the exact API response defined in [`docs/api/openapi.yaml`](api/openapi.yaml). `spov repos` leaves out the repositories a launch from your configuration cannot reach, and says so in `warnings`. A session or job `title` is a one-line summary written by a model (omitted when absent) — always reference sessions by `id` or `name`, never by title.
 
 ```sh
 spov jobs --json | jq -r '.jobs[] | select(.state == "blocked") | .id'

@@ -617,6 +617,12 @@ func (c *Client) ListRepos(ctx context.Context) (repos []server.RepoView, warnin
 	return repos, warnings, err
 }
 
+// ReposTimeout bounds the repository listing, which reads every forge
+// page by page: about 20 s for an account with 1,700 repositories.
+//
+// @decision(DL-289)
+const ReposTimeout = 110 * time.Second
+
 // ListReposFor is ListRepos with the platforms whose launch prefers the
 // organisation's credential, and the tier each platform resolves to
 // under that preference.
@@ -632,7 +638,11 @@ func (c *Client) ListReposFor(ctx context.Context, preferShared []string) ([]ser
 	if len(preferShared) > 0 {
 		path += "?prefer_shared=" + url.QueryEscape(strings.Join(preferShared, ","))
 	}
-	err := c.do(ctx, http.MethodGet, path, nil, &out)
+	slow := *c.httpClient()
+	slow.Timeout = ReposTimeout
+	reader := *c
+	reader.HTTP = &slow
+	err := reader.do(ctx, http.MethodGet, path, nil, &out)
 	return out.Repos, out.Warnings, out.Platforms, err
 }
 
