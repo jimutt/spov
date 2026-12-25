@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-288 | A report preview copies its Markdown source to the clipboard | accepted | web | web, reports, deliverables, clipboard |
 | DL-287 | The desktop plugin shows the spov mark, and a pill above a sandbox's composer | accepted | cli | desktop-plugin, desktop-app |
 | DL-286 | The desktop app is found on macOS as it is built there, with its plugins in the Library folder | accepted | cli | desktop-app, desktop-plugin |
 | DL-285 | The desktop plugin ships in the spov binary and is installed by a command | accepted | cli | desktop-plugin, desktop-app |
