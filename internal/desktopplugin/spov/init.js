@@ -261,8 +261,8 @@ module.exports = plugin.defineWindow((ctx) => {
             const a = api();
             const off = !a || a.busy !== "";
             const top = ui.row({ w: "full", pad: 16, gap: 8, align: "center" }, [
-                // The mark sits low in its box; the padding lifts it 2 px, level with this larger text.
-                ui.box({ pb: 4 }, [ui.icon("spov", { size: 18, color: "text-strong" })]),
+                // The mark sits low in its box; the padding lifts it 1 px, level with this larger text.
+                ui.box({ pb: 2 }, [ui.icon("spov", { size: 18, color: "text-strong" })]),
                 ui.text("Sandboxes", { size: 15, weight: "semibold", color: "text-strong" }),
                 ui.spacer(),
                 small("spov-send", "Send this project", send, { ...quiet, disabled: off || here() === null }),
