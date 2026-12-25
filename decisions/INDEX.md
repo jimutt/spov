@@ -2,6 +2,8 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-290 | New sandbox in the desktop plugin is a searchable list to choose several repositories from | accepted | cli | desktop-plugin, desktop-app |
+| DL-289 | spov repos lists the repositories a launch from here can reach | accepted | cli | desktop-plugin, command-surface |
 | DL-288 | A report preview copies its Markdown source to the clipboard | accepted | web | web, reports, deliverables, clipboard |
 | DL-287 | The desktop plugin shows the spov mark, and a pill above a sandbox's composer | accepted | cli | desktop-plugin, desktop-app |
 | DL-286 | The desktop app is found on macOS as it is built there, with its plugins in the Library folder | accepted | cli | desktop-app, desktop-plugin |

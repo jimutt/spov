@@ -171,14 +171,7 @@ func (e *Env) refsInteractively(ctx context.Context, c *client.Client, cfg confi
 			config.ProjectFileName)
 	}
 
-	// @decision(DL-042)
-	var shared []string
-	for _, p := range cfg.Platforms {
-		if p.Prefer == config.PreferShared {
-			shared = append(shared, p.Name)
-		}
-	}
-	repos, warnings, platforms, err := c.ListReposFor(ctx, shared)
+	list, err := reachableRepos(ctx, c, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("listing repositories: %w", err)
 	}
@@ -187,27 +180,24 @@ func (e *Env) refsInteractively(ctx context.Context, c *client.Client, cfg confi
 	// ones that answered.
 	//
 	// @decision(DL-028)
-	for _, w := range warnings {
+	for _, w := range list.Warnings {
 		// @decision(DL-245)
 		e.launchWarning(w)
 	}
-	if len(repos) == 0 {
+	// @decision(DL-042)
+	for _, h := range list.hidden {
+		e.deferWarning("spov: " + h)
+	}
+	if len(list.Repos) == 0 {
+		if len(list.hidden) > 0 {
+			return nil, fmt.Errorf("no repository is reachable with the credential a launch from here uses")
+		}
 		return nil, fmt.Errorf("no repositories to choose from on %s; check the platform tokens grant access to the repositories you want",
 			strings.Join(platformNames(cfg), ", "))
 	}
-	// @decision(DL-042)
-	repos, hidden := reachableFromHere(repos, platforms)
-	for _, h := range hidden {
-		e.deferWarning("spov: " + h)
-	}
-	if len(repos) == 0 {
-		return nil, fmt.Errorf("no repository is reachable with the credential a launch from here uses")
-	}
-	choices := make([]RepoChoice, 0, len(repos))
-	for _, r := range repos {
-		choices = append(choices, RepoChoice{Platform: r.Platform, Repo: git.Repo{
-			Owner: r.Owner, Name: r.Name, Private: r.Private, Archived: r.Archived, UpdatedAt: r.UpdatedAt,
-		}, MaybeReadOnly: r.MaybeReadOnly})
+	choices := make([]RepoChoice, 0, len(list.Repos))
+	for _, r := range list.Repos {
+		choices = append(choices, choice(r))
 	}
 
 	chosen, err := e.SelectRepos(choices)

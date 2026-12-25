@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/jimutt/spov/internal/config"
 	"github.com/jimutt/spov/internal/store"
 )
 
@@ -61,25 +60,18 @@ func completeRepos(env *Env) cobra.CompletionFunc {
 		if !ok {
 			return nil
 		}
-		var shared []string
-		for _, p := range res.Config.Platforms {
-			if p.Prefer == config.PreferShared {
-				shared = append(shared, p.Name)
-			}
-		}
-		repos, _, platforms, err := c.ListReposFor(ctx, shared)
+		list, err := reachableRepos(ctx, c, res.Config)
 		if err != nil {
 			return nil
 		}
-		repos, _ = reachableFromHere(repos, platforms)
 		// Prefixed whenever the listing spans platforms: a hosted
 		// server's often do while the CLI's file names none.
 		seen := map[string]bool{}
-		for _, r := range repos {
+		for _, r := range list.Repos {
 			seen[r.Platform] = true
 		}
 		var out []cobra.Completion
-		for _, r := range repos {
+		for _, r := range list.Repos {
 			ref := r.Owner + "/" + r.Name
 			if len(seen) > 1 || len(res.Config.Platforms) > 1 {
 				ref = r.Platform + ":" + ref

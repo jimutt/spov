@@ -578,6 +578,7 @@ func NewRoot(env Env) *cobra.Command {
 	root.AddCommand(newInitCmd(e))
 	root.AddCommand(newJobsCmd(e))
 	root.AddCommand(newTemplatesCmd(e))
+	root.AddCommand(newReposCmd(e))
 	root.AddCommand(newStopCmd(e))
 	root.AddCommand(newServeCmd(e))
 	groupCommands(root)
@@ -605,7 +606,7 @@ var commandGroups = []struct {
 }{
 	{"sessions", "Sessions:", []string{"fly", "attach", "resume", "ls", "stop"}},
 	{"jobs", "Jobs:", []string{"jobs"}},
-	{"account", "Account:", []string{"login", "logout", "whoami", "credentials", "templates"}},
+	{"account", "Account:", []string{"login", "logout", "whoami", "credentials", "repos", "templates"}},
 	{"setup", "Setup:", []string{"init", "config", "update", "desktop-plugin", "version"}},
 	{"server", "Server:", []string{"serve"}},
 }

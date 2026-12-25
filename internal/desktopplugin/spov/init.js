@@ -10,6 +10,7 @@ const KEY = "spov:";
 
 module.exports = plugin.defineWindow((ctx) => {
     const spov = ctx.GetService("Contracts").Use("spov");
+    const offered = ctx.GetService("Contracts").Use("spov.repos");
     const App = ctx.GetService("App");
     const Dialog = ctx.GetService("Dialog");
     const Menu = ctx.GetService("Menu");
@@ -31,7 +32,8 @@ module.exports = plugin.defineWindow((ctx) => {
 
     const me = System.RandomId();
     let visible = true;
-    let listOpen = false;
+    // The plugin's dialog on show: "", "sandboxes" or "new".
+    let dialog = "";
     let told = "";
 
     function tell() {
@@ -40,7 +42,7 @@ module.exports = plugin.defineWindow((ctx) => {
         const tabs = Tabs.List()
             .filter((t) => t.server.startsWith(KEY))
             .map((t) => t.server.slice(KEY.length));
-        const state = { tabs: [...new Set(tabs)].sort(), dialog: listOpen, visible, census: a.census };
+        const state = { tabs: [...new Set(tabs)].sort(), dialog: dialog === "sandboxes", visible, census: a.census };
         const text = JSON.stringify(state);
         if (text === told) return;
         told = text;
@@ -53,13 +55,16 @@ module.exports = plugin.defineWindow((ctx) => {
         tell();
     });
 
-    function showList() {
-        listOpen = true;
-        Dialog.Open("sandboxes");
+    // Opening one closes the other without its onDismiss.
+    function show(id) {
+        dialog = id;
+        Dialog.Open(id);
         tell();
     }
-    function hideList() {
-        listOpen = false;
+    const showList = () => show("sandboxes");
+    function hide(id) {
+        if (dialog !== id) return;
+        dialog = "";
         Dialog.Close();
         tell();
     }
@@ -107,7 +112,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // A question replaces the list, so the list comes back after it.
     async function asked(question) {
-        const back = listOpen;
+        const back = dialog === "sandboxes";
         const answer = await question;
         if (back) showList();
         return answer;
@@ -119,7 +124,7 @@ module.exports = plugin.defineWindow((ctx) => {
     async function open(id) {
         const c = await done("connect", id);
         if (!c) return;
-        hideList();
+        hide("sandboxes");
         // The app lists a server a moment after its source does, and opens
         // nothing on one it does not list.
         for (let tries = 0; tries < 40; tries += 1) {
@@ -144,21 +149,7 @@ module.exports = plugin.defineWindow((ctx) => {
             Toast.Info("spov", "Open a project on this computer first.");
             return;
         }
-        const out = await done("fly", { directory });
-        if (out) await open(out.id);
-    }
-
-    async function launch() {
-        const repo = await asked(
-            Dialog.PromptAsync({
-                title: "New sandbox",
-                body: "The repository to work on, as owner/name.",
-                placeholder: "owner/name",
-                confirmLabel: "Start",
-            }),
-        );
-        if (!repo || !repo.trim()) return;
-        const out = await done("fly", { repo: repo.trim() });
+        const out = await done("send", { directory });
         if (out) await open(out.id);
     }
 
@@ -254,7 +245,7 @@ module.exports = plugin.defineWindow((ctx) => {
         title: "spov sandboxes",
         size: "large",
         onDismiss: () => {
-            listOpen = false;
+            dialog = "";
             tell();
         },
         render: () => {
@@ -266,7 +257,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 ui.text("Sandboxes", { size: 15, weight: "semibold", color: "text-strong" }),
                 ui.spacer(),
                 small("spov-send", "Send this project", send, { ...quiet, disabled: off || here() === null }),
-                small("spov-new", "New sandbox", launch, { disabled: off }),
+                small("spov-new", "New sandbox", () => choose(true), { disabled: off }),
             ]);
             if (!a || !a.loaded) return ui.col({ key: "spov", w: "full" }, [top, ui.row({ pad: 24, center: true }, [ui.loader({ size: 16 })])]);
             const below = [];
@@ -291,6 +282,178 @@ module.exports = plugin.defineWindow((ctx) => {
             if (stopped.length) below.push(heading("STOPPED"), ...stopped.map((s) => row(a, s)));
             if (!live.length && !stopped.length && !a.error) below.push(line("No sandboxes yet.", "text-weak"));
             return ui.col({ key: "spov", w: "full", h: "full" }, [top, ui.col({ key: "spov-rows", w: "full", grow: 1, minH: 0, scrollY: true, pb: 12 }, below)]);
+        },
+    });
+
+    // ---- New sandbox: a search over the repositories, and those chosen.
+    // The keyboard stays in the field, and `at` is the row Enter ticks.
+    // @decision(DL-290)
+
+    const search = ctx.CreateEditor();
+    const redraw = ctx.CreateSignal();
+    const NOTHING = { list: [], platforms: [], warnings: [], error: "", loaded: false, reading: true };
+    const ROW = 34;
+    let choice = [];
+    let at = -1;
+    let marked = "";
+    let starting = false;
+    let fromList = false;
+
+    const listing = () => offered.Get() || NOTHING;
+    const rows = () => words.found(listing(), search.Text());
+    function mark(i) {
+        const r = rows()[i];
+        at = r ? i : -1;
+        marked = r ? words.ref(r) : "";
+    }
+
+    // A press on the field's own clear button or on a row takes the
+    // keyboard from the field, and an opening dialog may not give it.
+    const keepKeyboard = () =>
+        task.delay(0.05, () => {
+            if (dialog === "new" && !starting) search.Focus();
+        });
+
+    function choose(back) {
+        fromList = back === true;
+        search.SetText("");
+        mark(-1);
+        show("new");
+        keepKeyboard();
+        task.spawn(async () => {
+            while (!api()) await spov.Changed.Wait();
+            await ask("repos");
+        });
+    }
+
+    function toggle(r) {
+        if (starting) return;
+        choice = words.toggled(choice, r);
+        keepKeyboard();
+        redraw.Fire();
+    }
+
+    function press() {
+        const r = rows()[at];
+        if (!r || starting) return;
+        toggle(r);
+        if (search.Text() === "") return;
+        search.SetText("");
+        mark(-1);
+    }
+
+    const startable = () => choice.length > 0 && !starting && !!api() && api().busy === "";
+
+    async function launch() {
+        if (!startable()) return;
+        settled();
+        starting = true;
+        redraw.Fire();
+        const out = await ask("launch", { choice });
+        starting = false;
+        // Started or perhaps started: a second press must not follow.
+        if (out.ok || out.left) {
+            choice = [];
+            if (dialog === "new") showList();
+        }
+        choice = words.reconciled(choice, listing().list);
+        redraw.Fire();
+        if (out.ok) await open(out.id);
+        else failed(out.error);
+        keepKeyboard();
+    }
+
+    search.Changed.Connect((text) => {
+        mark(text.trim() === "" ? -1 : 0);
+        if (text === "") keepKeyboard();
+        redraw.Fire();
+    });
+    search.Submitted.Connect(press);
+    search.KeyPressed.Connect((key) => {
+        if (key === "ArrowDown") mark(Math.min(at + 1, rows().length - 1));
+        else if (key === "ArrowUp") mark(Math.max(at - 1, 0));
+        else return void launch();
+        redraw.Fire();
+    });
+    offered.Changed.Connect(() => {
+        if (!starting) choice = words.reconciled(choice, listing().list);
+        // The highlight stays on its repository, wherever it is now.
+        const now = rows().findIndex((r) => words.ref(r) === marked);
+        mark(now < 0 && search.Text().trim() !== "" ? 0 : now);
+        redraw.Fire();
+    });
+
+    function repoRow(r, i, several) {
+        const on = words.chosen(choice, r);
+        const facts = [r.archived && "Archived", (several || r.typed) && r.platform, r.typed && "not in the list"].filter(Boolean).join(" · ");
+        const name = words.plain(r.path);
+        return ui.option(
+            {
+                key: `spov-repo-${words.ref(r)}`, label: name, selected: on, direction: "row", w: "full", h: ROW, px: 10, gap: 10, align: "center",
+                radius: 6, fill: i === at ? "surface-selected" : undefined, hover: "surface-hover", disabled: starting, onPress: () => toggle(r),
+            },
+            [
+                ui.checkbox({ text: "", checked: on, presentation: true }),
+                ui.text(name, { size: 13, color: "text-strong", grow: 1, shrink: true, minW: 0 }),
+                facts ? ui.text(facts, { size: 12, color: "text-weak" }) : null,
+            ],
+        );
+    }
+
+    ctx.AddDialog({
+        id: "new",
+        title: "New sandbox",
+        size: "large",
+        onDismiss: () => {
+            dialog = "";
+            if (fromList) showList();
+            else tell();
+        },
+        render: () => {
+            const a = api();
+            const all = listing();
+            const found = rows();
+            const several = all.platforms.length > 1;
+            const chips = choice.map((c) =>
+                ui.button({
+                    key: `spov-chip-${words.ref(c)}`, text: words.plain(c.path), label: `Remove ${words.plain(c.path)}`, icon: "close-small",
+                    size: "small", disabled: starting, onPress: () => toggle(c),
+                }),
+            );
+            const said = [all.error, ...all.warnings].filter(Boolean).map((text) => line(text, text === all.error ? "status-danger" : "text-weak"));
+            const nothing = all.reading && !all.list.length ? "Asking spov for your repositories..." : search.Text().trim() ? "No repository matches. Type owner/name for one that is not listed." : "No repositories. Type one as owner/name.";
+            const busy = starting ? "Starting the sandbox..." : a && a.busy !== "" ? `${a.busy}...` : "";
+            return ui.col({ key: "spov-choose", w: "full", h: "full" }, [
+                ui.col({ w: "full", px: 16, pt: 16, pb: 8, gap: 10 }, [
+                    ui.row({ gap: 8, align: "center" }, [
+                        ui.box({ pb: 4 }, [ui.icon("spov", { size: 18, color: "text-strong" })]),
+                        ui.text("New sandbox", { size: 15, weight: "semibold", color: "text-strong" }),
+                        ui.spacer(),
+                        all.reading ? ui.loader({ size: 14 }) : null,
+                    ]),
+                    ui.field({
+                        key: "spov-search", editor: search, w: "full", placeholder: "Search repositories, or type owner/name", label: "Search repositories",
+                        icon: "magnifying-glass", clearable: search.Text() !== "", readOnly: starting, keys: ["ArrowDown", "ArrowUp", "Mod+Enter", "Ctrl+Enter"],
+                    }),
+                    chips.length ? ui.row({ key: "spov-chips", w: "full", gap: 6, wrap: true }, chips) : null,
+                ]),
+                ...said,
+                found.length
+                    ? ui.listbox({ key: "spov-repos", label: "Repositories", w: "full", grow: 1, minH: 0, px: 8 }, [
+                          ui.virtualList({
+                              key: "spov-repo-rows", w: "full", h: "full", count: found.length, estimatedRowHeight: ROW,
+                              version: JSON.stringify([found, choice, at, starting, several]),
+                              rowKey: (i) => words.ref(found[i]), renderRow: (i) => repoRow(found[i], i, several),
+                              scrollToIndex: at >= 0 ? at : undefined,
+                          }),
+                      ])
+                    : ui.col({ w: "full", grow: 1, minH: 0 }, [line(nothing, "text-weak")]),
+                ui.row({ w: "full", px: 16, py: 12, gap: 10, align: "center" }, [
+                    ui.text(busy || (choice.length ? `${choice.length} chosen` : "Choose one or more repositories"), { size: 12, color: "text-weak" }),
+                    ui.spacer(),
+                    ui.button({ key: "spov-start", text: "Start", variant: "primary", loading: starting, disabled: !startable(), onPress: launch }),
+                ]),
+            ]);
         },
     });
 
@@ -374,6 +537,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     const group = "spov";
     ctx.AddCommand({ id: "sandboxes", title: "spov: Sandboxes", group, featured: true, slash: { name: "spov" }, run: showList });
+    ctx.AddCommand({ id: "new", title: "spov: New sandbox", group, run: () => choose(false) });
     ctx.AddCommand({ id: "send", title: "spov: Send this project to a sandbox", group, enabled: () => here() !== null, run: send });
     ctx.AddCommand({
         id: "back",
