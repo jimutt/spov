@@ -706,6 +706,24 @@
   ],
   "opencode": [
    {
+    "id": "subq-savant-1.4",
+    "name": "SubQ Savant 1.4",
+    "released": "2026-12-25",
+    "beta": true,
+    "context": 4194304,
+    "output": 4194304,
+    "image": true
+   },
+   {
+    "id": "subq-savant-1.5",
+    "name": "SubQ Savant 1.5",
+    "released": "2026-12-25",
+    "beta": true,
+    "context": 4194304,
+    "output": 4194304,
+    "image": true
+   },
+   {
     "id": "claude-opus-5-6",
     "name": "Claude Opus 5.6",
     "released": "2026-12-21",
@@ -4357,5 +4375,5 @@
    "qwen/qwen3.8-2.4t-a95b"
   ]
  },
- "as_of": "2026-12-24T00:00:00Z"
+ "as_of": "2026-12-25T00:00:00Z"
 }
