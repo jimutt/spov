@@ -117,7 +117,7 @@ Sign in to your OpenCode Console account with `spov login opencode` (or **Connec
 - A console API key (`spov credentials add OPENCODE_API_KEY`) works too.
 - Check status with `spov credentials` and disconnect with `spov logout opencode`.
 
-Model selection follows `--model` → your account default (set in **Settings → Defaults** on a hosted server) → OpenCode's default. You can switch models anytime from the TUI or session page.
+Model selection follows `--model` → your account default (set in **Settings → Defaults** on a hosted server) → OpenCode's default. You can switch models anytime from the TUI, desktop app, or session page.
 
 ## Private registries and other services
 

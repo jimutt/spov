@@ -9,7 +9,7 @@ spov loads configuration in four layers, with each layer overriding the previous
 
 Later layers **replace** lists rather than appending to them (so a project `.spov.yaml` declaring `repos:` replaces your user `repos:`), while `sandbox.env` maps merge by key. Never put secrets in config files — store them with `spov credentials add`. Run `spov config show` to inspect the merged config and where each value came from.
 
-**Project file restrictions:** Because `.spov.yaml` comes from a repository you may not control, spov refuses a project file that sets `platforms`, `server` (`server.url`), `updates`, `desktop`, `snapshots`, `history`, `sandbox.template`, or `sandbox.job_template`. Set those in your user file (or use `SPOV_SERVER` / `--server` / `SPOV_UPDATES_CHECK`).
+**Project file restrictions:** Because `.spov.yaml` comes from a repository you may not control, spov refuses a project file that sets `platforms`, `server` (`server.url`), `updates`, `desktop`, `snapshots`, `history`, `sandbox.template`, or `sandbox.job_template`. Set those in your user file (or use `SPOV_SERVER` / `--server` / `SPOV_UPDATES_CHECK` / `SPOV_DESKTOP_PATH`).
 
 **`spov serve` never reads `.spov.yaml`:** Both local and hosted servers load only their user config file and environment variables. See [`deploy/README.md`](../deploy/README.md) for hosted server config.
 
@@ -140,7 +140,7 @@ prep:                               # control-plane model call that prepares a j
 
 | Section / Key | Read by |
 |---|---|
-| `repos`, `landing`, `server.url`, `updates` | CLI |
+| `repos`, `landing`, `server.url`, `updates`, `desktop` | CLI |
 | `platforms`, `opencode` | CLI and `spov serve` |
 | `sandbox`, `git.name`, `git.email` | CLI (sent with each request); `spov serve` uses its own as defaults |
 | `modal`, `quotas`, `snapshots`, `history`, `reports`, `metrics`, `prep`, `git.allow_all`, `server.trusted_proxies` | `spov serve` only |

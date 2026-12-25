@@ -6,7 +6,7 @@ spov runs [OpenCode](https://opencode.ai) agents in on-demand [Modal](https://mo
 
 | Guide | What it covers |
 |---|---|
-| [Interactive sessions](sessions.md) | `spov init`, `spov fly`, attaching, syncing with a checkout, resuming, completion, and `--json` |
+| [Interactive sessions](sessions.md) | `spov init`, `spov fly`, the OpenCode desktop app and plugin, attaching, syncing with a checkout, resuming, completion, and `--json` |
 | [Autonomous jobs](jobs.md) | Goals, checks, PR / report / sync jobs, steering, schedules, and how verdicts work |
 | [Credentials](credentials.md) | GitHub, Forgejo, Gitea, and GitLab tokens, model keys, OpenCode login, and routed credentials |
 | [The sandbox](sandbox.md) | Installed toolchain, add-ons, env vars, credential proxy, network presets, templates, and cost |

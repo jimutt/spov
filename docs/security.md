@@ -88,7 +88,7 @@ Default per-user quotas (`0` or unset means the built-in default, never unlimite
 
 Every key also accepts a `SPOV_QUOTAS_*` env var. Admins can override quotas per user with `PATCH /api/v1/users/{id}` ([deploy/README.md](../deploy/README.md#quotas)).
 
-**Worst-case exposure per user at defaults:** 5 sessions + 4 jobs = **9 concurrent sandboxes**. Relaunched continuously, that is 9 × 24 = **216 sandbox-hours/day**. At max size (4 CPUs, 16 GiB each), that is **36 CPUs and 144 GiB continuously** (**864 core-hours/day**) per user on the allowlist. Interactive sessions idle out after 30 minutes by default, but active scripts/TUIs keep them alive and jobs never idle out. Modal bills `max(requested, actual)` over wall-clock lifetime, and model token costs are billed directly through the provider keys.
+**Worst-case exposure per user at defaults:** 5 sessions + 4 jobs = **9 concurrent sandboxes**. Relaunched continuously, that is 9 × 24 = **216 sandbox-hours/day**. At max size (4 CPUs, 16 GiB each), that is **36 CPUs and 144 GiB continuously** (**864 core-hours/day**) per user on the allowlist. Interactive sessions idle out after 30 minutes by default, but active scripts, TUIs, or desktop sessions keep them alive and jobs never idle out. Modal bills `max(requested, actual)` over wall-clock lifetime, and model token costs are billed directly through the provider keys.
 
 **How to bound spend:**
 - **Lower default quotas first** (e.g., 1 session, 1 job, 2 CPUs, 4 GiB, 2h timeout), then raise them for specific users via per-user overrides.
