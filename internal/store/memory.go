@@ -698,6 +698,21 @@ func (s memSessions) RequestCancel(_ context.Context, orgID, id string, at time.
 	return true, nil
 }
 
+// ClearCancel forgets a cancel on a session that is not live.
+//
+// @decision(DL-003) @decision(DL-087)
+func (s memSessions) ClearCancel(_ context.Context, orgID, id string) error {
+	defer s.m.lock()()
+	cur, ok := s.m.sessions[id]
+	if !ok || cur.OrgID != orgID || cur.State.Live() || cur.CancelRequestedAt == nil {
+		return nil
+	}
+	cur.CancelRequestedAt = nil
+	s.m.sessions[id] = cur
+	s.m.emitRow(id)
+	return nil
+}
+
 // CancelRequested reports whether a cancel was recorded.
 //
 // @decision(DL-003)

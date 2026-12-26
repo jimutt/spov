@@ -137,6 +137,11 @@ update sessions
 set cancel_requested_at = $3, updated_at = $3
 where id = $1 and org_id = $2 and state = 'starting';
 
+-- name: ClearSessionCancel :exec
+update sessions
+set cancel_requested_at = null
+where id = $1 and org_id = $2 and state not in ('starting', 'running');
+
 -- name: SessionCancelRequested :one
 select coalesce(cancel_requested_at is not null, false)::boolean as cancelled
 from sessions where id = $1 and org_id = $2 for update;

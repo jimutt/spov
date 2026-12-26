@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jimutt/spov/internal/auth"
 	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/sandbox"
+	"github.com/jimutt/spov/internal/session"
 	"github.com/jimutt/spov/internal/store"
 )
 
@@ -111,6 +113,44 @@ func TestAStoppedSessionResumesFromItsSnapshot(t *testing.T) {
 	}
 	if seams := f.stored(MarkerResumed); len(seams) != 1 || !strings.Contains(seams[0].Text, "snapshot") {
 		t.Errorf("seams = %+v", seams)
+	}
+}
+
+// A stop that comes while a run is starting ends that run, and not every
+// one after it.
+//
+// @decision(DL-003) @decision(DL-087)
+func TestASessionStoppedWhileItStartedCanResume(t *testing.T) {
+	hold := make(chan struct{})
+	var held atomic.Bool
+	f := resumable(t, func(d *Deps) {
+		launch := d.Launch
+		d.Launch = func(ctx context.Context, opts session.Options, steps session.StepReporter) (*session.Session, error) {
+			if held.Load() {
+				<-ctx.Done()
+				close(hold)
+				return nil, ctx.Err()
+			}
+			return launch(ctx, opts, steps)
+		}
+	})
+	held.Store(true)
+	if code, _, raw := f.resume(map[string]any{}); code != http.StatusAccepted {
+		t.Fatalf("resume: %d %s", code, raw)
+	}
+	if res, body := f.do(http.MethodDelete, "/api/v1/sessions/"+f.id, nil); res.StatusCode != http.StatusNoContent {
+		t.Fatalf("stop: %d %s", res.StatusCode, body)
+	}
+	<-hold
+	if sess := f.waitRunning(); sess.State != store.StateStopped {
+		t.Fatalf("the cancelled run left it %s", sess.State)
+	}
+	held.Store(false)
+	if code, _, raw := f.resume(map[string]any{}); code != http.StatusAccepted {
+		t.Fatalf("resume again: %d %s", code, raw)
+	}
+	if sess := f.waitRunning(); sess.State != store.StateRunning {
+		t.Errorf("the next run ended as the cancelled one did: %s %q", sess.State, sess.Error)
 	}
 }
 

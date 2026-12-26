@@ -256,6 +256,13 @@ func (p pgSessions) RequestCancel(ctx context.Context, orgID, id string, at time
 	return n > 0, nil
 }
 
+// ClearCancel forgets a cancel on a session that is not live.
+//
+// @decision(DL-003) @decision(DL-087)
+func (p pgSessions) ClearCancel(ctx context.Context, orgID, id string) error {
+	return mapErr("clear session cancel", p.s.q.ClearSessionCancel(ctx, sqlcgen.ClearSessionCancelParams{ID: id, OrgID: orgID}))
+}
+
 // CancelRequested reports whether a cancel was recorded, taking the row
 // lock so a caller inside a transaction serialises against the delete.
 //

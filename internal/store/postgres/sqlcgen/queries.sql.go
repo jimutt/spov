@@ -105,6 +105,22 @@ func (q *Queries) BindUserGithub(ctx context.Context, arg BindUserGithubParams) 
 	return result.RowsAffected(), nil
 }
 
+const clearSessionCancel = `-- name: ClearSessionCancel :exec
+update sessions
+set cancel_requested_at = null
+where id = $1 and org_id = $2 and state not in ('starting', 'running')
+`
+
+type ClearSessionCancelParams struct {
+	ID    string
+	OrgID string
+}
+
+func (q *Queries) ClearSessionCancel(ctx context.Context, arg ClearSessionCancelParams) error {
+	_, err := q.db.Exec(ctx, clearSessionCancel, arg.ID, arg.OrgID)
+	return err
+}
+
 const conversationInfos = `-- name: ConversationInfos :many
 select id, info from conversations
 where org_id = $1 and session_id = $2 and info is not null and octet_length(info) > 0
