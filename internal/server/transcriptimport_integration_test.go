@@ -162,7 +162,7 @@ func TestIntegrationSTR1TranscriptImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	built := builtInfo(store.Conversation{OpenCodeID: id, Title: "built", CreatedAt: time.Now(), UpdatedAt: time.Now()}, workC)
-	head, err := importConversation(ctx, c, built, messages)
+	head, err := importConversation(ctx, c, built, "", messages)
 	if err != nil {
 		t.Fatalf("spov's import with a built info: %v", err)
 	}
@@ -189,6 +189,89 @@ func TestIntegrationSTR1TranscriptImport(t *testing.T) {
 	}
 	if !strings.Contains(model.last(), "PINEAPPLE") {
 		t.Errorf("the model was not sent the history imported with a built info")
+	}
+}
+
+// S-TR1's second half: a conversation exported whole from one OpenCode is
+// carried into another, on the launch's model and in its own folder.
+//
+//	SPOV_PROBE=1 go test -tags integration ./internal/server/ -run STR1 -v
+//
+// @decision(DL-291)
+func TestIntegrationSTR1CarriedConversation(t *testing.T) {
+	if os.Getenv("SPOV_PROBE") == "" && os.Getenv("SPOV_PROBE_OPENCODE") == "" {
+		t.Skip("set SPOV_PROBE=1 to run the local OpenCode probe")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	bin := probeBinary(ctx, t)
+	model := newRecordingModel(t)
+	workA, workB := t.TempDir(), t.TempDir()
+	a := startProbeServerWith(ctx, t, bin, model.URL, workA, "")
+	b := startProbeServerWith(ctx, t, bin, model.URL, workB, "")
+	for _, c := range []Connection{a, b} {
+		if _, err := opencode.NewClient(c.URL, c.Password).WaitHealthy(ctx, 100*time.Millisecond); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := createConversation(ctx, a, workA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := setConversationModel(ctx, a, id, "probe/m"); err != nil {
+		t.Fatal(err)
+	}
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+	prompt, _ := json.Marshal(steerBody(MessageIDPrefix+"str1x", "Remember the word PINEAPPLE.", "steer", "", nil))
+	var withFile map[string]any
+	_ = json.Unmarshal(prompt, &withFile)
+	withFile["files"] = []map[string]any{{"uri": "data:image/png;base64," + png, "name": "dot.png"}}
+	prompt, _ = json.Marshal(withFile)
+	if _, err := sandboxPostJSON(ctx, a, promptURL(a, id), prompt); err != nil {
+		t.Fatal(err)
+	}
+	if !probeWait(ctx, func() bool { return countRole(probeMessages(ctx, t, a, id), "assistant") > 0 }) {
+		t.Fatal("no answer arrived")
+	}
+	exported, err := sandboxGet(ctx, a.URL+"/api/experimental/session/"+url.PathEscape(id)+"/export", a.Token, a.User, a.Password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(exported), png) {
+		t.Error("the export does not hold the image's bytes")
+	}
+	packed, err := PackConversations(strings.NewReader(string(exported)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	carried, err := unpackConversations(packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := carriedInfo(carried[0], workB, "probe/m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := importConversation(ctx, b, info, workB, carried[0].Messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seqs := watchSeqs(ctx, t, b, id)
+	model.reset()
+	prompt, _ = json.Marshal(steerBody(MessageIDPrefix+"str1y", "Which word?", "steer", "", nil))
+	if _, err := sandboxPostJSON(ctx, b, promptURL(b, id), prompt); err != nil {
+		t.Fatal(err)
+	}
+	if !probeWait(ctx, func() bool { return countRole(probeMessages(ctx, t, b, id), "assistant") > 1 }) {
+		t.Fatal("the carried conversation did not go on")
+	}
+	time.Sleep(time.Second)
+	if lo, _ := seqs(); lo != head+1 {
+		t.Errorf("the log goes on from %d, want %d", lo, head+1)
+	}
+	sent := model.last()
+	if !strings.Contains(sent, "PINEAPPLE") || strings.Contains(sent, workA) || !strings.Contains(sent, workB) {
+		t.Errorf("the model was sent %s", trimTo(sent, 600))
 	}
 }
 

@@ -18,6 +18,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Tabs = ctx.GetService("Tabs");
     const Servers = ctx.GetService("Servers");
     const Composer = ctx.GetService("Composer");
+    const Sessions = ctx.GetService("Sessions");
     const System = ctx.GetService("System");
     const Workspace = ctx.GetService("Workspace");
 
@@ -32,7 +33,7 @@ module.exports = plugin.defineWindow((ctx) => {
 
     const me = System.RandomId();
     let visible = true;
-    // The plugin's dialog on show: "", "sandboxes" or "new".
+    // The plugin's dialog on show: "", "sandboxes", "send" or "new".
     let dialog = "";
     let told = "";
 
@@ -121,9 +122,14 @@ module.exports = plugin.defineWindow((ctx) => {
 
     // ---- Acts.
 
-    async function open(id) {
+    // `sent` is the conversation that should be there, if one was sent.
+    async function open(id, sent) {
         const c = await done("connect", id);
         if (!c) return;
+        // @decision(DL-293)
+        if (sent && c.conversation !== sent) {
+            failed("The conversation did not come along, so the sandbox starts with a new one. The project is there.");
+        }
         hide("sandboxes");
         // The app lists a server a moment after its source does, and opens
         // nothing on one it does not list.
@@ -138,19 +144,50 @@ module.exports = plugin.defineWindow((ctx) => {
     function here() {
         const key = Servers.Current();
         const server = Servers.List().find((s) => s.key === key);
-        if (!server || !server.isLocal || key.startsWith(KEY) || !Composer.Active()) return null;
-        return Composer.Directory() || null;
+        if (!server || !server.isLocal || key.startsWith(KEY)) return null;
+        // A subagent's conversation has no composer.
+        const s = Sessions.Routed();
+        return (Composer.Active() ? Composer.Directory() : s && s.directory) || null;
     }
 
-    // @decision(DL-283)
+    // What the send dialog is about to send: the folder, the conversation
+    // on screen and whether it goes along.
+    let sending = null;
+
+    // A draft has no conversation, so nothing is asked.
+    // @decision(DL-283) @decision(DL-293)
     async function send() {
         const directory = here();
         if (!directory) {
             Toast.Info("spov", "Open a project on this computer first.");
             return;
         }
-        const out = await done("send", { directory });
-        if (out) await open(out.id);
+        const s = Sessions.Routed();
+        if (!s) {
+            await launchHere(directory);
+            return;
+        }
+        sending = { directory, id: s.id, server: Servers.Current(), include: true, fromList: dialog === "sandboxes" };
+        show("send");
+    }
+
+    async function launchHere(directory, conversation) {
+        const out = await done("send", { directory, conversation });
+        if (out) await open(out.id, out.sent);
+    }
+
+    function closeSend() {
+        const back = sending && sending.fromList;
+        hide("send");
+        sending = null;
+        if (back) showList();
+    }
+
+    async function confirmSend() {
+        if (!sending) return;
+        const { directory, id, server, include } = sending;
+        closeSend();
+        await launchHere(directory, include ? { id, server } : undefined);
     }
 
     // @decision(DL-283)
@@ -282,6 +319,41 @@ module.exports = plugin.defineWindow((ctx) => {
             if (stopped.length) below.push(heading("STOPPED"), ...stopped.map((s) => row(a, s)));
             if (!live.length && !stopped.length && !a.error) below.push(line("No sandboxes yet.", "text-weak"));
             return ui.col({ key: "spov", w: "full", h: "full" }, [top, ui.col({ key: "spov-rows", w: "full", grow: 1, minH: 0, scrollY: true, pb: 12 }, below)]);
+        },
+    });
+
+    // ---- Send this project. @decision(DL-293)
+
+    ctx.AddDialog({
+        id: "send",
+        title: "Send this project to a sandbox",
+        onDismiss: () => {
+            const back = sending && sending.fromList;
+            sending = null;
+            dialog = "";
+            if (back) showList();
+            else tell();
+        },
+        render: () => {
+            if (!sending) return null;
+            const s = Sessions.Get(sending.id, sending.server);
+            const a = api();
+            return ui.col({ key: "spov-sending", w: "full", px: 16, py: 16, gap: 14 }, [
+                ui.text("Send this project to a sandbox?", { size: 15, weight: "semibold", color: "text-strong" }),
+                ui.checkbox({
+                    key: "spov-include", text: "Include this conversation", checked: sending.include,
+                    onChange: (event) => {
+                        if (sending) sending.include = event.checked;
+                        redraw.Fire();
+                    },
+                }),
+                ui.text(words.included(!!s && s.busy), { size: 12, color: "text-weak", wrap: true }),
+                ui.row({ w: "full", gap: 8, align: "center" }, [
+                    ui.spacer(),
+                    ui.button({ key: "spov-send-cancel", text: "Cancel", variant: "ghost", onPress: closeSend }),
+                    ui.button({ key: "spov-send-go", text: "Send", variant: "primary", disabled: !a || a.busy !== "", onPress: confirmSend }),
+                ]),
+            ]);
         },
     });
 

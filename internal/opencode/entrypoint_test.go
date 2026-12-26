@@ -13,6 +13,17 @@ import (
 	"github.com/jimutt/spov/internal/routedcred"
 )
 
+// @decision(DL-291)
+func TestTheGuideSaysTheConversationBeganElsewhere(t *testing.T) {
+	for _, carried := range []bool{false, true} {
+		var b strings.Builder
+		Entrypoint{Workspace: []WorkspaceRepo{{Slug: "acme/app", Dir: "app"}}, Carried: carried}.writeWorkspaceGuide(&b)
+		if strings.Contains(b.String(), CarriedNote) != carried {
+			t.Errorf("carried %v:\n%s", carried, b.String())
+		}
+	}
+}
+
 func TestEntrypointScript(t *testing.T) {
 	e := Entrypoint{
 		Clones: []Clone{

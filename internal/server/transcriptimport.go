@@ -73,14 +73,14 @@ func (s *Service) importConversations(ctx context.Context, sess store.Session, l
 		if len(info) == 0 {
 			info = builtInfo(conv, sess.Landing)
 		}
-		after, err := importConversation(ctx, conn, info, raws)
+		after, err := importConversation(ctx, conn, info, "", raws)
 		if err == nil {
 			err = s.deps.Store.Conversations().SetSeqOffset(ctx, sess.OrgID, conv.ID, last[conv.ID], after)
 		}
 		if err != nil {
 			s.deps.Warn(fmt.Sprintf("resume %s: import %s: %s", sess.ID, conv.OpenCodeID, redact.Error(err)))
 			log.Warning(fmt.Sprintf("the conversation %s could not be restored, so the agent will not see it", conv.OpenCodeID))
-			s.noteImportFailed(context.WithoutCancel(ctx), sess, conv, err)
+			s.noteImportFailed(context.WithoutCancel(ctx), sess, conv.OpenCodeID, "the conversation could not be restored, so the agent will not see it", err)
 		}
 	}
 }
@@ -120,11 +120,17 @@ func cmpOr(a, b string) string {
 }
 
 // importConversation imports one conversation and returns the durable
-// sequence its import reached, which the recorder skips past.
+// sequence its import reached, which the recorder skips past. OpenCode
+// takes the folder from the request alone, never from info; with no
+// directory it is the server's own.
 //
-// @decision(DL-089)
-func importConversation(ctx context.Context, conn Connection, info []byte, messages []json.RawMessage) (int64, error) {
-	body, err := json.Marshal(map[string]any{"info": json.RawMessage(info), "messages": messages})
+// @decision(DL-089) @decision(DL-291)
+func importConversation(ctx context.Context, conn Connection, info []byte, directory string, messages []json.RawMessage) (int64, error) {
+	payload := map[string]any{"info": json.RawMessage(info), "messages": messages}
+	if directory != "" {
+		payload["location"] = map[string]any{"directory": directory}
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return 0, err
 	}
@@ -151,8 +157,20 @@ func importConversation(ctx context.Context, conn Connection, info []byte, messa
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("import: %s: %s", resp.Status, strings.TrimSpace(redact.Text(string(answer))))
 	}
-	return logHead(ctx, conn, id.ID)
+	head, err := logHead(ctx, conn, id.ID)
+	if err != nil {
+		return 0, headUnreadError{err}
+	}
+	return head, nil
 }
+
+// headUnreadError is a conversation that was imported, and whose log's
+// head could not be read after.
+//
+// @decision(DL-291)
+type headUnreadError struct{ error }
+
+func (e headUnreadError) Unwrap() error { return e.error }
 
 // logHead is the highest durable sequence in a conversation's log, read
 // once with follow off.
@@ -204,12 +222,12 @@ func logFrames(body []byte) []map[string]any {
 	return slices.Clip(out)
 }
 
-func (s *Service) noteImportFailed(ctx context.Context, sess store.Session, conv store.Conversation, err error) {
+func (s *Service) noteImportFailed(ctx context.Context, sess store.Session, conversation, what string, err error) {
 	now := s.deps.Now()
 	if _, perr := s.deps.Store.Conversations().PutEvents(ctx, []store.Event{{
 		ID: store.NewID(now), OrgID: sess.OrgID, SessionID: sess.ID, Source: store.SourceSpov, Name: MarkerImportFailed,
-		Text: fmt.Sprintf("the conversation could not be restored, so the agent will not see it: %s", redact.Error(err)), At: now,
+		Text: fmt.Sprintf("%s: %s", what, redact.Error(err)), At: now,
 	}}); perr != nil {
-		s.deps.Warn(fmt.Sprintf("resume %s: note the failed import of %s: %s", sess.ID, conv.OpenCodeID, redact.Error(perr)))
+		s.deps.Warn(fmt.Sprintf("resume %s: note the failed import of %s: %s", sess.ID, conversation, redact.Error(perr)))
 	}
 }

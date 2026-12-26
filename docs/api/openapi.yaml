@@ -2688,6 +2688,9 @@ components:
           type:
             - array
             - "null"
+        conversation:
+          description: "A conversation the session starts with: base64 of gzip of OpenCode session exports as consecutive JSON values, the root first and then its subagents'; stored with the session"
+          type: string
         credential_preference:
           additionalProperties:
             type: string

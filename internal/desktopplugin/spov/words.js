@@ -27,9 +27,23 @@ words.failure = (stderr) => {
     return said.length > MAX_FAILURE ? `${said.slice(0, MAX_FAILURE)}...` : said || "spov failed without saying why";
 };
 
+// How to send when only the conversation is in the way.
+words.UNTICK = "Untick the conversation to send only the project.";
+
+// What sending a conversation means, under its box. @decision(DL-293)
+words.included = (busy) =>
+    `Everything in it, including files the agent has read, goes to the sandbox and is stored with its session in spov.${
+        busy ? " The reply being written now does not come along." : ""
+    }`;
+
 // A refused send without what only the command line can act on.
 // @decision(DL-283)
 words.refused = (error) => {
+    // @decision(DL-292)
+    if (/--conversation/.test(error)) {
+        const why = error.replace(/^--conversation: /, "").replace(/--conversation/g, "sending a conversation").replace(/[,;] or launch without$/, "");
+        return `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/[^.]$/, "$&.")} ${words.UNTICK}`;
+    }
     const said = error
         .replace(/^inside a git checkout, fly syncs it by default: /, "")
         .replace(/[,;]? or pass --no-sync( to launch without it)?$/, "");

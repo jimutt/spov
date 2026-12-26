@@ -12,6 +12,11 @@ const LAUNCH_SECONDS = 900;
 // It may start a local server and ask every forge.
 const REPOS_SECONDS = 120;
 const ANSWERS_KEPT = 32;
+const EXPORT_SECONDS = 60;
+const CHILDREN_PAGE = 100;
+// What spov takes at most, so a longer read is not finished.
+const EXPORT_CHARS = 32 * 1024 * 1024;
+const EXPORT_CONVERSATIONS = 800;
 const FLY = ["fly", "--no-attach", "--json", "--plain"];
 
 module.exports = plugin.defineApp((ctx) => {
@@ -19,6 +24,7 @@ module.exports = plugin.defineApp((ctx) => {
     const Contracts = ctx.GetService("Contracts");
     const App = ctx.GetService("App");
     const Store = ctx.GetService("Store");
+    const Server = ctx.GetService("Server");
 
     // Session id to the folder it was sent from.
     const origins = Store.Value("origins", {});
@@ -86,8 +92,8 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     // Runs spov to its end. Its stdin is closed, so it never asks.
-    async function run(args, cwd, timeout) {
-        const out = await Process.RunAsync({ program: installed.spov, args, cwd, timeout: timeout || 60 });
+    async function run(args, cwd, timeout, stdin) {
+        const out = await Process.RunAsync({ program: installed.spov, args, cwd, stdin, timeout: timeout || 60 });
         // A folder that is gone fails the start as a missing program does.
         if (out.error && cwd && (await Process.RunAsync({ program: installed.spov, args: ["version"], timeout: 10 })).ok) {
             return { ok: false, noFolder: true, error: `${words.plain(cwd)} is not there any more.` };
@@ -100,8 +106,8 @@ module.exports = plugin.defineApp((ctx) => {
         return { ok: false, error: words.failure(out.stderr) };
     }
 
-    async function runJSON(args, cwd, timeout) {
-        const out = await run(args, cwd, timeout);
+    async function runJSON(args, cwd, timeout, stdin) {
+        const out = await run(args, cwd, timeout, stdin);
         if (!out.ok) return out;
         try {
             return { ok: true, view: JSON.parse(out.stdout) };
@@ -289,15 +295,60 @@ module.exports = plugin.defineApp((ctx) => {
         return { ok: true, id: view.id };
     }
 
-    // @decision(DL-283)
-    const send = ({ directory }) =>
+    // The conversation a tab shows as spov takes it: its root's export,
+    // then its subagents', each after the one that started it. All reads.
+    // @decision(DL-293)
+    async function exported({ id, server }) {
+        const get = async (path) => {
+            const out = await Server.RequestAsync("GET", path, undefined, { server, timeout: EXPORT_SECONDS });
+            if (!out.ok || !out.json) throw new Error("The conversation could not be read from this computer's OpenCode.");
+            return out;
+        };
+        const at = (session) => `/api/session/${encodeURIComponent(session)}`;
+        try {
+            let root = id;
+            for (;;) {
+                const { parentID } = (await get(at(root))).json.data;
+                if (!parentID) break;
+                root = parentID;
+            }
+            const ids = [root];
+            const texts = [];
+            let size = 0;
+            for (let i = 0; i < ids.length; i += 1) {
+                texts.push((await get(`/api/experimental/session/${encodeURIComponent(ids[i])}/export`)).text);
+                size += texts[i].length;
+                if (size > EXPORT_CHARS || ids.length > EXPORT_CONVERSATIONS) throw new Error("The conversation is too large to send.");
+                let cursor = "";
+                do {
+                    const page = (await get(`/api/session?parentID=${encodeURIComponent(ids[i])}&limit=${CHILDREN_PAGE}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)).json;
+                    ids.push(...page.data.map((s) => s.id).filter((s) => !ids.includes(s)));
+                    cursor = page.data.length === CHILDREN_PAGE && page.cursor && page.cursor.next ? page.cursor.next : "";
+                } while (cursor);
+            }
+            return { ok: true, root, text: texts.join("\n") };
+        } catch (e) {
+            return { ok: false, error: words.plain(e.message) };
+        }
+    }
+
+    // `conversation` is {id, server}, or nothing to send only the project.
+    // @decision(DL-283) @decision(DL-293)
+    const send = ({ directory, conversation }) =>
         act("Starting a sandbox", async () => {
-            const out = await runJSON(FLY, directory, LAUNCH_SECONDS);
+            let args = FLY;
+            let got = {};
+            if (conversation) {
+                got = await exported(conversation);
+                if (!got.ok) return { ok: false, error: `${got.error} ${words.UNTICK}` };
+                args = [...FLY, "--conversation", "-"];
+            }
+            const out = await runJSON(args, directory, LAUNCH_SECONDS, got.text);
             if (!out.ok) return { ...out, error: words.refused(out.error) };
             // Ids sort by age.
             const all = Object.entries({ ...(origins.Get() || {}), [out.view.id]: directory }).sort(([a], [b]) => (a < b ? -1 : 1));
             origins.Set(Object.fromEntries(all.slice(-FOLDERS_KEPT)));
-            return started(out.view);
+            return conversation ? { ...started(out.view), sent: got.root } : started(out.view);
         });
 
     // Launches on the chosen repositories. A failure that may have left a

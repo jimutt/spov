@@ -2504,6 +2504,8 @@ export interface components {
             addons?: string[] | null;
             /** @description Extra Debian packages for the image variant */
             apt?: string[] | null;
+            /** @description A conversation the session starts with: base64 of gzip of OpenCode session exports as consecutive JSON values, the root first and then its subagents'; stored with the session */
+            conversation?: string;
             /** @description Per configured platform, the credential tried first: user (your own, the default) or org (the organisation's); the other is used only when that one is absent */
             credential_preference?: {
                 [key: string]: string;

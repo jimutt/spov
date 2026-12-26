@@ -72,6 +72,8 @@ var Used = []Operation{
 	{"GET", "/api/fs/list"},
 	// @decision(DL-089)
 	{"POST", "/api/experimental/session/import"},
+	// Read by the desktop plugin. @decision(DL-293)
+	{"GET", "/api/experimental/session/{sessionID}/export"},
 	{"GET", "/api/experimental/session/{sessionID}/log"},
 }
 

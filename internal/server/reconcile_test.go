@@ -100,6 +100,30 @@ func TestReconcileStopsSessionsWhoseSandboxIsGone(t *testing.T) {
 // recent activity failed.
 //
 // @decision(DL-004)
+// @decision(DL-291)
+func TestReconcileWaitsForALaunchThatCarriesAConversation(t *testing.T) {
+	r, _, mem, _ := fixture(t)
+	ctx := context.Background()
+	for age, want := range map[time.Duration]store.SessionState{
+		config.DefaultLaunchTimeout + 2*time.Minute:                store.StateStarting,
+		config.DefaultLaunchTimeout + ImportBudget + 2*time.Minute: store.StateFailed,
+	} {
+		sess := store.Session{ID: store.NewID(t0), OrgID: "org", OwnerID: "u1", Name: age.String(), State: store.StateStarting,
+			Request: store.SessionRequest{Carried: true}}
+		mem.Now = func() time.Time { return t0.Add(-age) }
+		if err := mem.Sessions().Create(ctx, sess); err != nil {
+			t.Fatal(err)
+		}
+		mem.Now = func() time.Time { return t0 }
+		if err := r.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := mem.Sessions().Get(ctx, "org", sess.ID); got.State != want {
+			t.Errorf("after %s it is %s, want %s", age, got.State, want)
+		}
+	}
+}
+
 func TestReconcileResolvesSessionsLeftStarting(t *testing.T) {
 	r, fake, mem, _ := fixture(t)
 	ctx := context.Background()

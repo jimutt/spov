@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -513,6 +514,24 @@ type SessionRequest struct {
 	//
 	// @decision(DL-027)
 	Sync *SessionSync `json:",omitempty"`
+	// Carried records that the launch brought a conversation from
+	// another OpenCode; Conversations are what it brought, passed to the
+	// launch in memory and never stored in the database.
+	//
+	// @decision(DL-291)
+	Carried       bool                  `json:",omitempty"`
+	Conversations []CarriedConversation `json:"-"`
+}
+
+// CarriedConversation is one conversation a launch brings from another
+// OpenCode, as that one exported it: a root, or a subagent's after its
+// parent.
+//
+// @decision(DL-291)
+type CarriedConversation struct {
+	ID, Parent, Title string
+	Info              json.RawMessage
+	Messages          []json.RawMessage
 }
 
 // SessionSync is the local branch and base commit a synced session was

@@ -210,6 +210,15 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, req store.Sessio
 	if err := s.refuseBuildOverLimit(ctx, p.UserID, req); err != nil {
 		return store.Session{}, err
 	}
+	// Held by the launch alone, never by the store.
+	//
+	// @decision(DL-291)
+	carried := req.Conversations
+	req.Conversations = nil
+	timeout := s.deps.LaunchTimeout
+	if len(carried) > 0 {
+		timeout += ImportBudget
+	}
 	now := s.deps.Now()
 	sess := store.Session{
 		ID:      store.NewID(now),
@@ -238,7 +247,7 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, req store.Sessio
 		s.markModelNote(ctx, sess, modelNote)
 	}
 	// The launch outlives the request that asked for it.
-	launchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.deps.LaunchTimeout)
+	launchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	s.mu.Lock()
 	s.pruneLogs(now)
 	s.logs[sess.ID] = log
@@ -257,7 +266,7 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, req store.Sessio
 			s.mu.Unlock()
 		}()
 		defer s.launchPanicked(launchCtx, sess, log, telemetry.KindInteractive, runPlan{}, s.deps.Now())
-		s.launch(launchCtx, sess, log, telemetry.KindInteractive, runPlan{})
+		s.launch(launchCtx, sess, log, telemetry.KindInteractive, runPlan{Carried: carried})
 	})
 	return sess, nil
 }
@@ -897,6 +906,8 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 	}
 	// @decision(DL-084) @decision(DL-085)
 	opts.Run = plan.number()
+	// @decision(DL-291)
+	opts.Carried = sess.Request.Carried
 	opts.ExitSnapshot = kind != telemetry.KindJob && s.deps.Snapshots != nil
 	for _, fn := range with {
 		fn(&opts)
@@ -916,6 +927,10 @@ func (s *Service) launch(ctx context.Context, sess store.Session, log *launchLog
 	// @decision(DL-089)
 	if plan.origin() == store.RunFromTranscript {
 		s.importConversations(ctx, sess, live, log)
+	}
+	// @decision(DL-291)
+	if len(plan.Carried) > 0 {
+		s.carryConversations(ctx, sess, live, plan.Carried, log)
 	}
 	// The launcher's proxy proved the path; the client that attaches
 	// runs its own.

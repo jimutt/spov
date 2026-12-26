@@ -1092,20 +1092,7 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 		}
 		// @decision(DL-205)
 		body = stripMessagePage(body)
-		var msgs []store.Message
-		for _, m := range parseMessages(body) {
-			if m.ID == "" {
-				continue
-			}
-			msg := store.Message{
-				ID: store.NewID(r.now()), OrgID: c.sess.OrgID, SessionID: c.sess.ID, ConversationID: conv.ID,
-				OpenCodeID: m.ID, Role: m.Role, Text: m.Text, Raw: m.Raw,
-			}
-			if m.At != nil {
-				msg.At = *m.At
-			}
-			msgs = append(msgs, msg)
-		}
+		msgs := storedMessages(c.sess, conv.ID, body, r.now)
 		// @decision(DL-131)
 		if err := r.room(ctx, c); err != nil {
 			return err
@@ -1131,6 +1118,28 @@ func (r *Recorder) readMessages(ctx context.Context, c *capture, conv store.Conv
 			size = min(size*2, MessagePageSize)
 		}
 	}
+}
+
+// storedMessages are the rows of a page of OpenCode's messages, whose
+// attachments are already taken out.
+//
+// @decision(DL-017)
+func storedMessages(sess store.Session, conversationID string, page []byte, now func() time.Time) []store.Message {
+	var msgs []store.Message
+	for _, m := range parseMessages(page) {
+		if m.ID == "" {
+			continue
+		}
+		msg := store.Message{
+			ID: store.NewID(now()), OrgID: sess.OrgID, SessionID: sess.ID, ConversationID: conversationID,
+			OpenCodeID: m.ID, Role: m.Role, Text: m.Text, Raw: m.Raw,
+		}
+		if m.At != nil {
+			msg.At = *m.At
+		}
+		msgs = append(msgs, msg)
+	}
+	return msgs
 }
 
 // count adds a write to the span's running size: the rows it added and

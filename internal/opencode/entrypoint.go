@@ -131,6 +131,11 @@ type Entrypoint struct {
 	//
 	// @decision(DL-088) @decision(DL-089)
 	Resume string
+	// Carried says in the guide that the conversation began on another
+	// computer.
+	//
+	// @decision(DL-291)
+	Carried bool
 }
 
 // The entrypoint's resume modes.
@@ -388,6 +393,10 @@ func (e Entrypoint) writeWorkspaceGuide(b *strings.Builder) {
 	if e.Resume == ResumeTranscript {
 		b.WriteString("\n" + TranscriptResumeNote)
 	}
+	// @decision(DL-291)
+	if e.Carried {
+		b.WriteString("\n" + CarriedNote)
+	}
 	// @decision(DL-033)
 	b.WriteString("\n" + toolchain.Guide(e.Addons))
 	b.WriteString("SPOV_AGENTS_EOF\n")
@@ -403,6 +412,19 @@ The conversation is restored, but the workspace is a fresh clone of the
 repositories as the session was launched. Uncommitted changes, installed
 packages and files earlier runs wrote are gone; commits that were pushed
 are on the forge.
+`
+
+// CarriedNote is the generated guide's section for a session whose
+// conversation came along from the user's own computer.
+//
+// @decision(DL-291)
+const CarriedNote = `## This conversation may have begun on another computer
+
+Messages from before this workspace was set up are from the user's own
+computer. Paths they name there do not exist here: the repository is in this workspace, as listed
+above. Programs that were running or installed there, uncommitted changes
+and files outside the repository are not here. Check a file before you
+rely on what an earlier message says of it.
 `
 
 // writeAddons starts the add-ons' services in the background without
