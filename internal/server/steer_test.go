@@ -128,9 +128,12 @@ func newSteerFixtureAt(t *testing.T, state store.JobState, conversations ...stri
 	f.job = job
 	f.svc = svc
 	setJobState(t, svc, job, state)
-	for _, id := range conversations {
+	// Created a millisecond apart, the first oldest: left to the clock two
+	// can tie, and a random id then picks the main conversation.
+	for i, id := range conversations {
+		at := svc.deps.Now().Add(time.Duration(i-len(conversations)) * time.Millisecond)
 		if _, err := svc.deps.Store.Conversations().UpsertConversation(ctx, store.Conversation{
-			ID: store.NewID(svc.deps.Now()), OrgID: sess.OrgID, SessionID: sess.ID, OpenCodeID: id,
+			ID: store.NewID(at), OrgID: sess.OrgID, SessionID: sess.ID, OpenCodeID: id, CreatedAt: at,
 		}); err != nil {
 			t.Fatal(err)
 		}
