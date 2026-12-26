@@ -367,7 +367,13 @@ func (s *Service) reopen(ctx context.Context, sess store.Session, name string, t
 		cur.State, cur.StoppedAt, cur.Error, cur.SandboxID, cur.Name = store.StateStarting, nil, "", "", name
 		cur.Request.Sandbox.Timeout = timeout
 		cur.Request.Sandbox.IdleTimeout = min(cur.Request.Sandbox.IdleTimeout, timeout)
-		cur.CancelRequestedAt = nil
+		// Update keeps the flag, so a stop that came while an earlier run
+		// was starting would end this one too.
+		//
+		// @decision(DL-003) @decision(DL-087)
+		if err := tx.Sessions().ClearCancel(ctx, cur.OrgID, cur.ID); err != nil {
+			return err
+		}
 		if err := tx.Sessions().Update(ctx, cur); err != nil {
 			return err
 		}

@@ -1399,6 +1399,36 @@ var cases = map[string]func(t *testing.T, s store.Store){
 			t.Errorf("an Update cleared the cancel flag: %v, %v", got, err)
 		}
 	},
+	// A resume clears what stopped an earlier run, and nothing clears a
+	// cancel its launch may not have read yet.
+	//
+	// @decision(DL-003) @decision(DL-087)
+	"a cancel is cleared only once the session has ended": func(t *testing.T, s store.Store) {
+		ctx := context.Background()
+		sess := session(store.NewID(t0), "org", "u1", "a", store.StateStarting)
+		if err := s.Sessions().Create(ctx, sess); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.Sessions().RequestCancel(ctx, "org", sess.ID, t0); err != nil || !ok {
+			t.Fatalf("RequestCancel = %v, %v", ok, err)
+		}
+		clearAs := func(org string, want bool) {
+			t.Helper()
+			if err := s.Sessions().ClearCancel(ctx, org, sess.ID); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := s.Sessions().CancelRequested(ctx, "org", sess.ID); err != nil || got != want {
+				t.Errorf("CancelRequested = %v, %v, want %v", got, err, want)
+			}
+		}
+		clearAs("org", true)
+		sess.State = store.StateStopped
+		if err := s.Sessions().Update(ctx, sess); err != nil {
+			t.Fatal(err)
+		}
+		clearAs("other", true)
+		clearAs("org", false)
+	},
 	// A launch that committed is past cancelling: the delete must take
 	// the terminate path instead, and RequestCancel says so by
 	// reporting that it changed nothing.

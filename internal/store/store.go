@@ -127,6 +127,12 @@ type SessionStore interface {
 	//
 	// @decision(DL-003)
 	CancelRequested(ctx context.Context, orgID, id string) (bool, error)
+	// ClearCancel forgets a cancel on a session that is not live, so its
+	// next run does not end as the cancelled launch did. A live one keeps
+	// its own: the launch it is meant for may not have read it yet.
+	//
+	// @decision(DL-003) @decision(DL-087)
+	ClearCancel(ctx context.Context, orgID, id string) error
 	// MarkStopped moves a live session to state (stopped or failed) at
 	// at, with errText, and reports whether this call made the move. The
 	// same write ends the session's current run (DL-085). A
