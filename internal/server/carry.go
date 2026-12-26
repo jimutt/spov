@@ -11,6 +11,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/jimutt/spov/internal/opencode"
 	"github.com/jimutt/spov/internal/redact"
@@ -23,15 +24,21 @@ import (
 //
 // @decision(DL-291)
 const (
-	MaxCarriedBytes       = 32 << 20
-	MaxCarriedPackedBytes = 8 << 20
+	MaxCarriedBytes       = 128 << 20
+	MaxCarriedPackedBytes = 40 << 20
 )
 
-// carryingAtOnce is how many creates unpack a conversation at a time in
-// one process; the others wait.
+// carryingAtOnce is how many conversations one process unpacks at a time,
+// and how many it imports; the others wait. A large one takes several
+// times its size in memory at either point.
 //
 // @decision(DL-291)
-const carryingAtOnce = 4
+const carryingAtOnce = 1
+
+// carriedStoreTimeout bounds writing one conversation to the store.
+//
+// @decision(DL-291)
+const carriedStoreTimeout = 2 * time.Minute
 
 // carriedBatch is how many messages one store write takes.
 const carriedBatch = 50
@@ -113,7 +120,7 @@ func unpackConversations(field string) ([]store.CarriedConversation, error) {
 // MaxCarriedMessages bounds the messages of all a launch carries.
 //
 // @decision(DL-291)
-const MaxCarriedMessages = 20_000
+const MaxCarriedMessages = 100_000
 
 var errNotAnExport = errors.New("the conversation is not an OpenCode session export: it has no info with a session id, or no messages")
 
@@ -181,12 +188,14 @@ func (r *carriedReader) list() ([]json.RawMessage, error) {
 		if err := r.dec.Decode(&m); err != nil {
 			return nil, errNotJSON
 		}
-		id := carriedID(m)
+		id, unfinished := carriedMessage(m)
 		if !carriedMessageID.MatchString(id) || r.messages[id] {
 			return nil, errors.New("the conversation has a message with no id of its own")
 		}
 		r.messages[id] = true
-		out = append(out, m)
+		if !unfinished {
+			out = append(out, m)
+		}
 	}
 	_, err := r.dec.Token()
 	return out, notJSON(err)
@@ -201,14 +210,27 @@ func notJSON(err error) error {
 	return nil
 }
 
-func carriedID(m json.RawMessage) string {
+// carriedMessage is a message's id, and whether it was still being
+// written, which OpenCode's own export leaves out.
+func carriedMessage(m json.RawMessage) (id string, unfinished bool) {
 	var msg struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		Type   string `json:"type"`
+		Status string `json:"status"`
+		Time   struct {
+			Completed *float64 `json:"completed"`
+		} `json:"time"`
 	}
 	if json.Unmarshal(m, &msg) != nil {
-		return ""
+		return "", false
 	}
-	return msg.ID
+	switch msg.Type {
+	case "assistant":
+		unfinished = msg.Time.Completed == nil
+	case "shell", "compaction":
+		unfinished = msg.Status == "running"
+	}
+	return msg.ID, unfinished
 }
 
 // parseCarried reads the exports: a root, then its subagents'
@@ -251,7 +273,7 @@ func parseCarried(raw []byte) ([]store.CarriedConversation, error) {
 		seen[info.ID] = true
 		// An undo not yet made final hides its message and all after it.
 		if info.Revert != nil {
-			if at := slices.IndexFunc(messages, func(m json.RawMessage) bool { return carriedID(m) == info.Revert.Message }); at >= 0 {
+			if at := slices.IndexFunc(messages, func(m json.RawMessage) bool { id, _ := carriedMessage(m); return id == info.Revert.Message }); at >= 0 {
 				messages = messages[:at]
 			}
 		}
@@ -321,6 +343,11 @@ func carriedInfo(c store.CarriedConversation, landing, model string) ([]byte, er
 //
 // @decision(DL-291)
 func (s *Service) carryConversations(ctx context.Context, sess store.Session, live *session.Session, carried []store.CarriedConversation, log *launchLog) {
+	select {
+	case s.importing <- struct{}{}:
+		defer func() { <-s.importing }()
+	case <-ctx.Done():
+	}
 	ctx, cancel := context.WithTimeout(ctx, ImportBudget)
 	defer cancel()
 	conn := Connection{URL: live.URL, User: opencode.BasicAuthUser, Password: live.Password}
@@ -386,7 +413,7 @@ func (s *Service) carryConversations(ctx context.Context, sess store.Session, li
 //
 // @decision(DL-291) @decision(DL-089)
 func (s *Service) storeCarried(ctx context.Context, sess store.Session, c store.CarriedConversation, info []byte, after int64) error {
-	ctx, cancel := context.WithTimeout(ctx, SandboxReadTimeout)
+	ctx, cancel := context.WithTimeout(ctx, carriedStoreTimeout)
 	defer cancel()
 	convs := s.deps.Store.Conversations()
 	conv, err := convs.UpsertConversation(ctx, store.Conversation{

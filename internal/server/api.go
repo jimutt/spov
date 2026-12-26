@@ -41,7 +41,7 @@ const (
 	// may hold a conversation beside the bundle.
 	//
 	// @decision(DL-291)
-	MaxSessionCreateBodyBytes = MaxSessionBodyBytes + 12<<20
+	MaxSessionCreateBodyBytes = MaxSessionBodyBytes + 56<<20
 	// bearerScheme names the security scheme every API operation requires.
 	bearerScheme = "bearer"
 )

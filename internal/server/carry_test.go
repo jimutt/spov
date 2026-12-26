@@ -210,8 +210,12 @@ func TestACarriedConversationIsChecked(t *testing.T) {
 	if err != nil || len(undone[0].Messages) != 1 {
 		t.Errorf("an undone message came along: %v, %d messages", err, len(undone[0].Messages))
 	}
+	writing, err := parseCarried([]byte(strings.Replace(carriedRoot, `{"id":"msg_2",`, `{"id":"msg_9","type":"assistant","time":{"created":1}},{"id":"msg_2",`, 1)))
+	if err != nil || len(writing[0].Messages) != 2 {
+		t.Errorf("a message still being written came along: %v", err)
+	}
 	big := strings.Replace(carriedRoot, "And fix it", strings.Repeat("a", MaxCarriedBytes), 1)
-	if _, err := PackConversations(strings.NewReader(big)); err == nil || !strings.Contains(err.Error(), "over 32 MiB") {
+	if _, err := PackConversations(strings.NewReader(big)); err == nil || !strings.Contains(err.Error(), "over 128 MiB") {
 		t.Errorf("too large: %v", err)
 	}
 	for _, field := range []string{"***", "aGVsbG8=", strings.Repeat("A", MaxCarriedPackedBytes*4/3+64)} {

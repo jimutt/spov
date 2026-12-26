@@ -86,6 +86,10 @@ type Service struct {
 	//
 	// @decision(DL-019)
 	firstSends keyedLocks
+	// importing holds a place for each launch importing a conversation.
+	//
+	// @decision(DL-291)
+	importing chan struct{}
 	// OnStop runs before a running session's sandbox is terminated by
 	// Delete, with the deleting principal, so the last of the
 	// conversation can be read while there is still something to read.
@@ -127,6 +131,7 @@ func newService(deps Deps) *Service {
 		passwords: newPasswordCache(DefaultPasswordCacheSize),
 		conns:     newConnCache(DefaultConnectionCacheSize),
 		messages:  newMessageLimiter(MessagesPerMinute),
+		importing: make(chan struct{}, carryingAtOnce),
 	}
 }
 

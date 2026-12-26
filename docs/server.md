@@ -96,7 +96,7 @@ The server enforces fixed in-memory rate and concurrency limits per replica to p
 | Session creates, job creates, resumes, and schedule run-nows per user | 20 / min | `429` |
 | Open live event streams per user | 20 | `429` |
 | Concurrent non-stream requests in flight per user | 32 | `429` |
-| Request body size | 1 MiB (36 MiB for a session create, with its bundle and conversation; 24 MiB for job creates and resumes; 28 MiB for messages with images) | `413` |
+| Request body size | 1 MiB (80 MiB for a session create, with its bundle and conversation; 24 MiB for job creates and resumes; 28 MiB for messages with images) | `413` |
 | Request body read timeout | 30 s (5 min on those four routes) | `408` |
 | In-flight messages with images | 2 per user, 8 per replica | `429` |
 | Request header timeout | 10 s | connection closed |

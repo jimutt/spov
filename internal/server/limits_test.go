@@ -171,8 +171,8 @@ func TestTheDefaultLimitsAreTheDecidedValues(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("DefaultLimits() = %+v, want %+v", got, want)
 	}
-	if MaxBodyBytes != 1<<20 || MaxSessionBodyBytes != 24<<20 || MaxSessionCreateBodyBytes != 36<<20 {
-		t.Errorf("body limits = %d, %d and %d, want 1 MiB, 24 MiB and 36 MiB", MaxBodyBytes, MaxSessionBodyBytes, MaxSessionCreateBodyBytes)
+	if MaxBodyBytes != 1<<20 || MaxSessionBodyBytes != 24<<20 || MaxSessionCreateBodyBytes != 80<<20 {
+		t.Errorf("body limits = %d, %d and %d, want 1 MiB, 24 MiB and 80 MiB", MaxBodyBytes, MaxSessionBodyBytes, MaxSessionCreateBodyBytes)
 	}
 	if FlowLifetime != 15*time.Minute || DeviceCodeLifetime != 10*time.Minute {
 		t.Errorf("the caps' windows = %s and %s, want the rows' 15 m and 10 m lives", FlowLifetime, DeviceCodeLifetime)

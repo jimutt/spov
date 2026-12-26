@@ -14,8 +14,9 @@ const REPOS_SECONDS = 120;
 const ANSWERS_KEPT = 32;
 const EXPORT_SECONDS = 60;
 const CHILDREN_PAGE = 100;
+const MESSAGES_PAGE = 50;
 // What spov takes at most, so a longer read is not finished.
-const EXPORT_CHARS = 32 * 1024 * 1024;
+const EXPORT_CHARS = 128 * 1024 * 1024;
 const EXPORT_CONVERSATIONS = 800;
 const FLY = ["fly", "--no-attach", "--json", "--plain"];
 
@@ -91,9 +92,40 @@ module.exports = plugin.defineApp((ctx) => {
         });
     }
 
-    // Runs spov to its end. Its stdin is closed, so it never asks.
-    async function run(args, cwd, timeout, stdin) {
-        const out = await Process.RunAsync({ program: installed.spov, args, cwd, stdin, timeout: timeout || 60 });
+    // Runs spov with `feed` writing its stdin, and answers as RunAsync
+    // does. A feed that fails ends it, before it has read enough to act.
+    async function fed(spec, feed) {
+        const p = Process.Spawn({ ...spec, keepStdin: true });
+        const said = { stdout: "", stderr: "" };
+        p.Output.Connect((stream, chunk) => {
+            said[stream] = `${said[stream]}${chunk}\n`;
+        });
+        // A write is refused, and lost, until the process has started, and
+        // it counts as running before that.
+        while (p.Running() && !p.Write("")) await task.wait(0.05);
+        const over = {};
+        try {
+            await feed((text) => {
+                if (!p.Write(text)) throw over;
+            });
+            p.Write("", true);
+        } catch (e) {
+            // A process that stopped listening is ending, and says why.
+            if (e !== over) {
+                p.Kill();
+                return { ok: false, unfed: words.plain(e.message) };
+            }
+        }
+        const exit = await p.WaitAsync();
+        return { ...exit, ...said, ok: exit.code === 0 && !exit.killed };
+    }
+
+    // Runs spov to its end. Its stdin is closed, so it never asks, unless
+    // `feed` writes it.
+    async function run(args, cwd, timeout, feed) {
+        const spec = { program: installed.spov, args, cwd, timeout: timeout || 60 };
+        const out = feed ? await fed(spec, feed) : await Process.RunAsync(spec);
+        if (out.unfed) return { ok: false, unfed: true, error: out.unfed };
         // A folder that is gone fails the start as a missing program does.
         if (out.error && cwd && (await Process.RunAsync({ program: installed.spov, args: ["version"], timeout: 10 })).ok) {
             return { ok: false, noFolder: true, error: `${words.plain(cwd)} is not there any more.` };
@@ -106,8 +138,8 @@ module.exports = plugin.defineApp((ctx) => {
         return { ok: false, error: words.failure(out.stderr) };
     }
 
-    async function runJSON(args, cwd, timeout, stdin) {
-        const out = await run(args, cwd, timeout, stdin);
+    async function runJSON(args, cwd, timeout, feed) {
+        const out = await run(args, cwd, timeout, feed);
         if (!out.ok) return out;
         try {
             return { ok: true, view: JSON.parse(out.stdout) };
@@ -295,40 +327,71 @@ module.exports = plugin.defineApp((ctx) => {
         return { ok: true, id: view.id };
     }
 
-    // The conversation a tab shows as spov takes it: its root's export,
-    // then its subagents', each after the one that started it. All reads.
+    async function local(path, server) {
+        const out = await Server.RequestAsync("GET", path, undefined, { server, timeout: EXPORT_SECONDS });
+        if (!out.ok || !out.json) throw new Error("The conversation could not be read from this computer's OpenCode.");
+        return out.json;
+    }
+
+    // A page of a conversation's messages, a smaller one when it does not
+    // come through: the app bounds an answer's size.
+    async function messagePage(path, server, size) {
+        for (;;) {
+            try {
+                return { size, ...(await local(`${path}&limit=${size}`, server)) };
+            } catch (e) {
+                if (size === 1) throw e;
+                size = Math.ceil(size / 5);
+            }
+        }
+    }
+
+    const sessionPath = (id) => `/api/session/${encodeURIComponent(id)}`;
+
+    // The Session.Info of the conversation a tab shows, or of its root.
+    async function rootOf({ id, server }) {
+        for (;;) {
+            const info = (await local(sessionPath(id), server)).data;
+            if (!info.parentID) return info;
+            id = info.parentID;
+        }
+    }
+
+    // Writes a conversation as spov takes it: the root's export, then its
+    // subagents', each after the one that started it. It goes out a page
+    // at a time, since the app's engine cannot hold a long one whole.
     // @decision(DL-293)
-    async function exported({ id, server }) {
-        const get = async (path) => {
-            const out = await Server.RequestAsync("GET", path, undefined, { server, timeout: EXPORT_SECONDS });
-            if (!out.ok || !out.json) throw new Error("The conversation could not be read from this computer's OpenCode.");
-            return out;
+    async function writeExports(root, server, write) {
+        const infos = [root];
+        let sent = 0;
+        const put = (text) => {
+            sent += text.length;
+            if (sent > EXPORT_CHARS) throw new Error("The conversation is too large to send.");
+            write(text);
         };
-        const at = (session) => `/api/session/${encodeURIComponent(session)}`;
-        try {
-            let root = id;
-            for (;;) {
-                const { parentID } = (await get(at(root))).json.data;
-                if (!parentID) break;
-                root = parentID;
+        for (let i = 0; i < infos.length; i += 1) {
+            if (infos.length > EXPORT_CONVERSATIONS) throw new Error("The conversation is too large to send.");
+            const { id } = infos[i];
+            put(`{"info":${JSON.stringify(infos[i])},"messages":[`);
+            let query = "order=asc";
+            let first = true;
+            let size = MESSAGES_PAGE;
+            while (query) {
+                const page = await messagePage(`${sessionPath(id)}/message?${query}`, server, size);
+                size = page.size;
+                for (const m of page.data) {
+                    put(`${first ? "" : ","}${JSON.stringify(m)}`);
+                    first = false;
+                }
+                query = page.data.length === size && page.cursor && page.cursor.next ? `cursor=${encodeURIComponent(page.cursor.next)}` : "";
             }
-            const ids = [root];
-            const texts = [];
-            let size = 0;
-            for (let i = 0; i < ids.length; i += 1) {
-                texts.push((await get(`/api/experimental/session/${encodeURIComponent(ids[i])}/export`)).text);
-                size += texts[i].length;
-                if (size > EXPORT_CHARS || ids.length > EXPORT_CONVERSATIONS) throw new Error("The conversation is too large to send.");
-                let cursor = "";
-                do {
-                    const page = (await get(`/api/session?parentID=${encodeURIComponent(ids[i])}&limit=${CHILDREN_PAGE}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`)).json;
-                    ids.push(...page.data.map((s) => s.id).filter((s) => !ids.includes(s)));
-                    cursor = page.data.length === CHILDREN_PAGE && page.cursor && page.cursor.next ? page.cursor.next : "";
-                } while (cursor);
-            }
-            return { ok: true, root, text: texts.join("\n") };
-        } catch (e) {
-            return { ok: false, error: words.plain(e.message) };
+            put("]}\n");
+            let cursor = "";
+            do {
+                const page = await local(`/api/session?parentID=${encodeURIComponent(id)}&limit=${CHILDREN_PAGE}${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, server);
+                infos.push(...page.data.filter((s) => !infos.some((o) => o.id === s.id)));
+                cursor = page.data.length === CHILDREN_PAGE && page.cursor && page.cursor.next ? page.cursor.next : "";
+            } while (cursor);
         }
     }
 
@@ -336,19 +399,24 @@ module.exports = plugin.defineApp((ctx) => {
     // @decision(DL-283) @decision(DL-293)
     const send = ({ directory, conversation }) =>
         act("Starting a sandbox", async () => {
-            let args = FLY;
-            let got = {};
+            let root;
+            let out;
             if (conversation) {
-                got = await exported(conversation);
-                if (!got.ok) return { ok: false, error: `${got.error} ${words.UNTICK}` };
-                args = [...FLY, "--conversation", "-"];
+                try {
+                    root = await rootOf(conversation);
+                } catch (e) {
+                    return { ok: false, error: `${words.plain(e.message)} ${words.UNTICK}` };
+                }
+                out = await runJSON([...FLY, "--conversation", "-"], directory, LAUNCH_SECONDS, (write) => writeExports(root, conversation.server, write));
+                if (out.unfed) return { ok: false, error: `${out.error} ${words.UNTICK}` };
+            } else {
+                out = await runJSON(FLY, directory, LAUNCH_SECONDS);
             }
-            const out = await runJSON(args, directory, LAUNCH_SECONDS, got.text);
             if (!out.ok) return { ...out, error: words.refused(out.error) };
             // Ids sort by age.
             const all = Object.entries({ ...(origins.Get() || {}), [out.view.id]: directory }).sort(([a], [b]) => (a < b ? -1 : 1));
             origins.Set(Object.fromEntries(all.slice(-FOLDERS_KEPT)));
-            return conversation ? { ...started(out.view), sent: got.root } : started(out.view);
+            return root ? { ...started(out.view), sent: root.id } : started(out.view);
         });
 
     // Launches on the chosen repositories. A failure that may have left a

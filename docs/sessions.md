@@ -64,7 +64,7 @@ A `--repo` launch clones each repo's default branch and does **not** sync back a
 | `--desktop` | Open the [OpenCode desktop app](#the-opencode-desktop-app) instead of the terminal TUI |
 | `--keep` | Keep the sandbox running after you exit |
 | `--no-attach` | Launch and print connection details without attaching |
-| `--conversation` | Start with a conversation exported from your own OpenCode: a file from `opencode session export <id>`, or `-` for stdin with `--no-attach` or `--json`. All of it is sent to the sandbox and stored with the session (at most 32 MiB, 8 MiB compressed) |
+| `--conversation` | Start with a conversation exported from your own OpenCode: a file from `opencode session export <id>`, or `-` for stdin with `--no-attach` or `--json`. All of it is sent to the sandbox and stored with the session (at most 128 MiB, 40 MiB compressed) |
 | `--name` | Custom session name (generated automatically if omitted) |
 | `--plain` | Print plain progress lines instead of the full-screen launch view |
 | `--git-name`, `--git-email` | Commit author identity inside the sandbox (defaults to your local `git config`) |
