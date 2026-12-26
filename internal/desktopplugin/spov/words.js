@@ -143,6 +143,14 @@ words.listing = (view) => {
     return { list, platforms: [...new Set([...tiers, ...list.map((r) => r.platform)])], warnings: (view.warnings || []).map(words.plain) };
 };
 
+// A list a forge failed on, with what the last one had beside it.
+// @decision(DL-296)
+words.filled = (read, last) => ({
+    ...read,
+    list: [...read.list, ...last.list.filter((r) => !words.chosen(read.list, r))],
+    platforms: [...new Set([...read.platforms, ...last.platforms])],
+});
+
 // The repository a search names, or null when it reads as none.
 function named(query) {
     const m = /^(?:([^\s:/]+):)?([^\s:/]+(?:\/[^\s:/]+)+)$/.exec(query);

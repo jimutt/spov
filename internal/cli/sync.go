@@ -221,11 +221,12 @@ func (e *Env) hasPlatformCredential(ctx context.Context, c *client.Client, cfg c
 	if p.Prefer == config.PreferShared {
 		shared = []string{p.Name}
 	}
-	_, _, platforms, err := c.ListReposFor(ctx, shared)
+	// @decision(DL-295)
+	list, err := c.ListReposFor(ctx, client.ReposQuery{PreferShared: shared, TiersOnly: true})
 	if err != nil {
 		return true
 	}
-	for _, pt := range platforms {
+	for _, pt := range list.Platforms {
 		if pt.Platform == platformName {
 			return pt.Tier != server.TierNone
 		}

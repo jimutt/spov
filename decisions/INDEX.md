@@ -2,6 +2,10 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-297 | The launch forms show the kept repository list first and swap in the fresh one | accepted | web | repos, repo-cache |
+| DL-296 | The plugin keeps the repository list across restarts, and shell completion takes an older one | accepted | cli | repos, repo-cache, desktop-plugin |
+| DL-295 | A kept repository listing may be answered at once, up to a day old, while it is read again | accepted | server | repos, repo-cache |
+| DL-294 | GitHub's repository pages are read several at a time | accepted | git | repos, repo-cache |
 | DL-293 | Send this project brings the conversation along unless its box is unticked, and Bring back stays code only | accepted | cli | carry-conversation, desktop-plugin, desktop-app |
 | DL-292 | spov fly --conversation takes an OpenCode export | accepted | cli | carry-conversation, desktop-plugin |
 | DL-291 | A launch may carry a conversation from another OpenCode, imported before the session runs | accepted | server | carry-conversation, opencode, recorder, limits |

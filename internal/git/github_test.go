@@ -68,6 +68,9 @@ type githubServer struct {
 	pullQuery  string
 	// pageSize, when non-zero, splits repos into pages of this size.
 	pageSize int
+	// noCount leaves total_count out, and failPage answers that page 502.
+	noCount  bool
+	failPage int
 	// installationID is returned by discovery.
 	installationID int64
 	// userInstallStatus lets a test make the user lookup fail so the org
@@ -178,6 +181,10 @@ func (s *githubServer) serveRepos(w http.ResponseWriter, r *http.Request) {
 	if s.pageSize > 0 {
 		page := 1
 		fmt.Sscanf(r.URL.Query().Get("page"), "%d", &page)
+		if page == s.failPage {
+			http.Error(w, `{"message":"bad gateway"}`, http.StatusBadGateway)
+			return
+		}
 		start := (page - 1) * s.pageSize
 		end := min(start+s.pageSize, len(repos))
 		if start >= len(repos) {
@@ -186,7 +193,11 @@ func (s *githubServer) serveRepos(w http.ResponseWriter, r *http.Request) {
 			repos = repos[start:end]
 		}
 	}
-	writeJSON(w, map[string]any{"total_count": len(s.repos), "repositories": repos})
+	body := map[string]any{"total_count": len(s.repos), "repositories": repos}
+	if s.noCount {
+		delete(body, "total_count")
+	}
+	writeJSON(w, body)
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

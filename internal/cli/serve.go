@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -952,10 +954,10 @@ type configForge struct {
 	warn func(string)
 }
 
-func (f *configForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, error) {
-	repos, failures, err := f.env.listAllRepos(ctx, f.cfg)
+func (f *configForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, bool, error) {
+	repos, failures, failed, err := f.env.listAllRepos(ctx, f.cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	// A platform that could not be listed does not fail the listing:
 	// tokens for different platforms expire independently, and the
@@ -966,7 +968,7 @@ func (f *configForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []stri
 	for _, msg := range failures {
 		f.warn(msg)
 	}
-	return repos, failures, nil
+	return repos, failures, failed, nil
 }
 
 func (f *configForge) Selections(ctx context.Context, refs []store.RepoRef) ([]git.Selection, error) {
@@ -997,6 +999,21 @@ func (f *configForge) Platforms(ctx context.Context) ([]git.Platform, error) {
 		out = append(out, platform)
 	}
 	return out, nil
+}
+
+var _ server.CredentialNamer = (*configForge)(nil)
+
+// CredentialName is a hash over each platform and the credential it has
+// now.
+//
+// @decision(DL-295)
+func (f *configForge) CredentialName(ctx context.Context) string {
+	h := sha256.New()
+	for _, p := range f.cfg.Platforms {
+		token, err := f.env.platformToken(ctx, p)
+		_, _ = fmt.Fprintf(h, "%q %t %q\n", p.Name, err == nil, token)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // newLocalToken generates the local bearer credential: 32 random bytes,

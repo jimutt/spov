@@ -12,6 +12,7 @@ const LAUNCH_SECONDS = 900;
 // It may start a local server and ask every forge.
 const REPOS_SECONDS = 120;
 const ANSWERS_KEPT = 32;
+const REPOS_KEPT = 5000;
 const EXPORT_SECONDS = 60;
 const CHILDREN_PAGE = 100;
 const MESSAGES_PAGE = 50;
@@ -196,9 +197,11 @@ module.exports = plugin.defineApp((ctx) => {
     }
 
     // ---- The repositories New sandbox offers, in a contract of their own.
+    // The last list outlives the app. @decision(DL-296)
     // @decision(DL-289) @decision(DL-290)
 
-    let repos = { list: [], platforms: [], warnings: [], error: "", loaded: false, reading: false };
+    const saved = Store.Value("repos", { list: [], platforms: [] });
+    let repos = { ...saved.Get(), warnings: [], error: "", loaded: false, reading: false };
     let asking = null;
 
     function publishRepos(change) {
@@ -210,7 +213,12 @@ module.exports = plugin.defineApp((ctx) => {
         publishRepos({ reading: true });
         const out = await runJSON(["repos", "--json"], undefined, REPOS_SECONDS);
         if (!out.ok) publishRepos({ reading: false, error: out.error });
-        else publishRepos({ ...words.listing(out.view), reading: false, error: "", loaded: true });
+        else {
+            const read = words.listing(out.view);
+            const { incomplete } = out.view;
+            publishRepos({ ...(incomplete ? words.filled(read, repos) : read), reading: false, error: "", loaded: true });
+            if (!incomplete) saved.Set({ list: read.list.slice(0, REPOS_KEPT), platforms: read.platforms });
+        }
         return { ok: true };
     }
 

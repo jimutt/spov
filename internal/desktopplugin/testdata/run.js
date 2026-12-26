@@ -45,8 +45,8 @@ const signal = () => {
 const live = (id, extra) => ({ id, name: `s-${id}`, state: "running", clones: ["o/r"], created_at: "2026-01-01T00:00:00Z", ...extra });
 const stopped = (id, extra) => live(id, { state: "stopped", resume: { mode: "snapshot" }, ...extra });
 
-function start(sessions) {
-    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, repos: null, provided: 0, stored: {}, results: {}, hold: null, open: 1, asked: [], local: null };
+function start(sessions, stored = {}) {
+    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, repos: null, provided: 0, stored, results: {}, hold: null, open: 1, asked: [], local: null };
     app.provide = (id, v) => {
         app[id === "spov" ? "value" : "repos"] = v;
         if (id !== "spov") app.provided += 1;
@@ -892,6 +892,39 @@ const scenarios = {
         app.report("w1", [], { dialog: true });
         await pass(60);
         assert.equal(app.provided, before, "the list goes out only when it changes");
+    },
+
+    // @decision(DL-296)
+    async theListOutlivesTheAppAndStartsWhileItIsRead() {
+        const first = await choosing("gh:o/r", "gh:o/s");
+        const { repos } = first.app.stored;
+        assert.deepEqual(repos, { list: [{ platform: "gh", path: "o/r", archived: false }, { platform: "gh", path: "o/s", archived: false }], platforms: ["gh"] });
+        first.app.results.repos = { ok: false, stderr: "spov: the forge is away" };
+        await first.app.ask("repos");
+        assert.deepEqual(first.app.stored.repos, repos, "a failed read keeps the saved list");
+        const part = JSON.parse(listed("gh:o/new", "gh:o/s").stdout);
+        first.app.results.repos = { ok: true, stdout: JSON.stringify({ ...part, incomplete: true, warnings: ["cf is away"] }) };
+        await first.app.ask("repos");
+        assert.deepEqual(first.win.picker().rows, ["gh:o/new", "gh:o/s", "gh:o/r"], "what a forge failed on stays");
+        assert.ok(first.win.picker().texts.includes("cf is away"));
+        assert.deepEqual(first.app.stored.repos, repos, "and is not saved");
+
+        // The app again, with a forge that does not answer.
+        const app = start([], { repos });
+        await settle();
+        app.hold = new Promise(() => {});
+        const win = openWindow(app);
+        win.commands.new();
+        await settle();
+        assert.deepEqual(win.picker().rows, ["gh:o/r", "gh:o/s"]);
+        assert.ok(win.picker().texts.some((t) => t.endsWith(" · refreshing the list")));
+        win.type("o/s");
+        win.enter();
+        app.hold = null;
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A")) };
+        win.key("Mod+Enter");
+        await settle();
+        assert.deepEqual(flown(app)[0].args.slice(-2), ["--repo", "gh:o/s"]);
     },
 
     // @decision(DL-290)

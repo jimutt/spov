@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,11 +20,21 @@ import (
 // @decision(DL-134)
 const RepoListTTL = 60 * time.Second
 
-// RepoListMaxEntries bounds the cache. Past it the expired entries go,
-// then the oldest.
+// RepoListStale is how old a listing may be and still answer a request
+// that takes a stale one, while the forge is asked again.
+//
+// @decision(DL-295)
+const RepoListStale = 24 * time.Hour
+
+// RepoListMaxEntries bounds the cache. Past it the oldest go.
 //
 // @decision(DL-134)
 const RepoListMaxEntries = 1024
+
+// RepoListMaxRepos bounds the repositories all entries hold together.
+//
+// @decision(DL-295)
+const RepoListMaxRepos = 200_000
 
 // repoListTimeout bounds one shared read of a forge's listing, which
 // runs apart from any one request so that its waiters do not share a
@@ -107,19 +118,34 @@ type repoEntry struct {
 	plain   []RepoView
 	// warnings are the plain listing's.
 	warnings []string
+	// failed is a plain listing that a forge failed on.
+	failed bool
 }
 
-// repoCache keeps a user's repository listings for RepoListTTL in this
-// process, so a loop on the listing endpoint cannot spend a forge's rate
-// limit, the organisation's installation's included. An error from the
+func (e repoEntry) size() int { return len(e.listing.Repos) + len(e.plain) }
+
+// repoCache keeps a user's repository listings in this process: fresh for
+// RepoListTTL, so a loop on the listing endpoint cannot spend a forge's
+// rate limit, the organisation's installation's included, and up to
+// RepoListStale for a request that takes a stale one. An error from the
 // forge is never kept (DL-134). Concurrent misses of one key share one
 // read (flights).
+//
+// @decision(DL-134) @decision(DL-295)
 type repoCache struct {
-	mu      sync.Mutex
-	ttl     time.Duration
-	max     int
-	now     func() time.Time
-	entries map[repoKey]repoEntry
+	mu       sync.Mutex
+	ttl      time.Duration
+	max      int
+	maxRepos int
+	now      func() time.Time
+	entries  map[repoKey]repoEntry
+	// held is the repositories in entries.
+	held int
+	// reading numbers each key's read in progress. A drop forgets the
+	// numbers of the keys it matches: such a read is no longer joined, nor
+	// kept.
+	reading map[repoKey]uint64
+	reads   uint64
 	flights singleflight.Group
 }
 
@@ -127,15 +153,18 @@ func (k repoKey) String() string { return k.org + "\x00" + k.user + "\x00" + k.t
 
 // load answers k from the cache, else runs read once however many
 // callers miss k at the same time, and keeps what it returns when keep
-// says so. A caller whose context ends stops waiting; the read goes on
-// for the others, bounded by repoListTimeout.
+// says so. With takeStale an older kept entry answers at once, reported
+// as stale, and the read goes on behind it. A caller whose context ends
+// stops waiting; the read goes on for the others, bounded by
+// repoListTimeout.
 //
-// @decision(DL-134)
-func (c *repoCache) load(ctx context.Context, k repoKey, read func(context.Context) (repoEntry, bool, error)) (repoEntry, error) {
-	if e, ok := c.get(k); ok {
-		return e, nil
+// @decision(DL-134) @decision(DL-295)
+func (c *repoCache) load(ctx context.Context, k repoKey, takeStale bool, read func(context.Context) (repoEntry, bool, error)) (e repoEntry, stale bool, err error) {
+	e, fresh, kept, n := c.begin(k)
+	if fresh {
+		return e, false, nil
 	}
-	ch := c.flights.DoChan(k.String(), func() (any, error) {
+	ch := c.flights.DoChan(fmt.Sprintf("%d\x00%s", n, k), func() (any, error) {
 		// A caller that arrived as the last flight finished finds it
 		// kept.
 		if e, ok := c.get(k); ok {
@@ -144,74 +173,135 @@ func (c *repoCache) load(ctx context.Context, k repoKey, read func(context.Conte
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), repoListTimeout)
 		defer cancel()
 		e, keep, err := read(rctx)
-		if err == nil && keep {
-			c.put(k, e)
-		}
+		c.end(k, n, e, err == nil && keep)
 		return e, err
 	})
+	if takeStale && kept {
+		return e, true, nil
+	}
 	select {
 	case res := <-ch:
 		if res.Err != nil {
-			return repoEntry{}, res.Err
+			return repoEntry{}, false, res.Err
 		}
-		return res.Val.(repoEntry), nil
+		return res.Val.(repoEntry), false, nil
 	case <-ctx.Done():
-		return repoEntry{}, ctx.Err()
+		return repoEntry{}, false, ctx.Err()
 	}
 }
 
 func newRepoCache(now func() time.Time) *repoCache {
-	return &repoCache{ttl: RepoListTTL, max: RepoListMaxEntries, now: now, entries: map[repoKey]repoEntry{}}
+	return &repoCache{ttl: RepoListTTL, max: RepoListMaxEntries, maxRepos: RepoListMaxRepos, now: now, entries: map[repoKey]repoEntry{}, reading: map[repoKey]uint64{}}
 }
 
+// begin is k's entry, whether it is fresh, whether it may answer as a
+// stale one, and, unless it is fresh, the number of k's read in progress,
+// a new one when there is none.
+func (c *repoCache) begin(k repoKey) (e repoEntry, fresh, kept bool, n uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, kept = c.entries[k]
+	if kept {
+		age := c.now().Sub(e.at)
+		if age < c.ttl {
+			return e, true, true, 0
+		}
+		if age >= RepoListStale {
+			c.remove(k)
+			e, kept = repoEntry{}, false
+		}
+	}
+	n, ok := c.reading[k]
+	if !ok {
+		c.reads++
+		n = c.reads
+		c.reading[k] = n
+	}
+	return e, false, kept, n
+}
+
+// end finishes k's read n, and keeps e when keep says so and no drop came
+// between.
+//
+// @decision(DL-295)
+func (c *repoCache) end(k repoKey, n uint64, e repoEntry, keep bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reading[k] != n {
+		return
+	}
+	delete(c.reading, k)
+	if keep {
+		c.keep(k, e)
+	}
+}
+
+// get is k's entry while it is fresh.
 func (c *repoCache) get(k repoKey) (repoEntry, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e, ok := c.entries[k]
-	if !ok {
-		return repoEntry{}, false
-	}
-	if c.now().Sub(e.at) >= c.ttl {
-		delete(c.entries, k)
-		return repoEntry{}, false
-	}
-	return e, true
+	return e, ok && c.now().Sub(e.at) < c.ttl
 }
 
 func (c *repoCache) put(k repoKey, e repoEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	now := c.now()
-	e.at = now
-	if _, ok := c.entries[k]; !ok && len(c.entries) >= c.max {
+	c.keep(k, e)
+}
+
+// keep stores e within the bounds; the caller holds the lock.
+func (c *repoCache) keep(k repoKey, e repoEntry) {
+	c.remove(k)
+	e.at = c.now()
+	if e.size() > c.maxRepos {
+		return
+	}
+	for len(c.entries) > 0 {
+		var oldest repoKey
+		var at time.Time
 		for key, old := range c.entries {
-			if now.Sub(old.at) >= c.ttl {
-				delete(c.entries, key)
+			if at.IsZero() || old.at.Before(at) {
+				oldest, at = key, old.at
 			}
 		}
-		for len(c.entries) >= c.max {
-			var oldest repoKey
-			var at time.Time
-			for key, old := range c.entries {
-				if at.IsZero() || old.at.Before(at) {
-					oldest, at = key, old.at
-				}
-			}
-			delete(c.entries, oldest)
+		if len(c.entries) < c.max && c.held+e.size() <= c.maxRepos && e.at.Sub(at) < RepoListStale {
+			break
 		}
+		c.remove(oldest)
 	}
 	c.entries[k] = e
+	c.held += e.size()
+}
+
+// remove deletes k's entry; the caller holds the lock.
+func (c *repoCache) remove(k repoKey) {
+	c.held -= c.entries[k].size()
+	delete(c.entries, k)
+}
+
+// drop removes the entries that match, and what a read of them begun
+// before now would keep.
+//
+// @decision(DL-295)
+func (c *repoCache) drop(match func(repoKey) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.entries {
+		if match(k) {
+			c.remove(k)
+		}
+	}
+	for k := range c.reading {
+		if match(k) {
+			delete(c.reading, k)
+		}
+	}
 }
 
 // dropUser forgets every listing of one user, whichever tier.
 func (c *repoCache) dropUser(org, user string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for k := range c.entries {
-		if k.org == org && k.user == user {
-			delete(c.entries, k)
-		}
-	}
+	c.drop(func(k repoKey) bool { return k.org == org && k.user == user })
 }
 
 // dropUserOwn forgets a user's own-tier and plain listings and keeps
@@ -219,25 +309,13 @@ func (c *repoCache) dropUser(org, user string) {
 //
 // @decision(DL-134)
 func (c *repoCache) dropUserOwn(org, user string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for k := range c.entries {
-		if k.org == org && k.user == user && k.tier != string(TierOrg) {
-			delete(c.entries, k)
-		}
-	}
+	c.drop(func(k repoKey) bool { return k.org == org && k.user == user && k.tier != string(TierOrg) })
 }
 
 // dropOrg forgets every listing in an organisation: the organisation's
 // credential reaches each of its users' listings.
 func (c *repoCache) dropOrg(org string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for k := range c.entries {
-		if k.org == org {
-			delete(c.entries, k)
-		}
-	}
+	c.drop(func(k repoKey) bool { return k.org == org })
 }
 
 // ForgetRepoListings drops every cached listing of a user, the
@@ -264,46 +342,58 @@ func (s *Service) ForgetOrgRepoListings(orgID string) {
 	s.repos.dropOrg(orgID)
 }
 
-// tieredListing reads both of a user's tiers through Deps.UserRepos, each
-// from the cache while it is fresh.
+// listingState is how far a listing answers for the forges: stale is an
+// older one that is being read again, incomplete one that lacks what a
+// forge or a credential failed on.
 //
-// @decision(DL-134) @decision(DL-042)
-func (s *Service) tieredListing(ctx context.Context, p auth.Principal) ([]TieredRepo, []string, error) {
+// @decision(DL-295)
+type listingState struct{ stale, incomplete bool }
+
+// tieredListing reads both of a user's tiers through Deps.UserRepos, each
+// from the cache while it is fresh, or stale when the caller takes that.
+//
+// @decision(DL-134) @decision(DL-042) @decision(DL-295)
+func (s *Service) tieredListing(ctx context.Context, p auth.Principal, takeStale bool) ([]TieredRepo, []string, listingState, error) {
 	tiers := []Tier{TierUser, TierOrg}
 	listings := make([]RepoListing, len(tiers))
+	stales := make([]bool, len(tiers))
 	errs := make([]error, len(tiers))
 	var wg sync.WaitGroup
 	for i, t := range tiers {
 		wg.Go(func() {
 			key := repoKey{org: p.OrgID, user: p.UserID, tier: string(t)}
-			e, err := s.repos.load(ctx, key, func(ctx context.Context) (repoEntry, bool, error) {
+			e, old, err := s.repos.load(ctx, key, takeStale, func(ctx context.Context) (repoEntry, bool, error) {
 				l, err := s.deps.UserRepos(ctx, p.OrgID, p.UserID, t)
 				return repoEntry{listing: l}, !l.Failed, err
 			})
-			listings[i], errs[i] = e.listing, err
+			listings[i], stales[i], errs[i] = e.listing, old, err
 		})
 	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, listingState{}, err
 		}
 	}
 	repos, warnings := CombineRepoListings(listings...)
-	return repos, warnings, nil
+	return repos, warnings, listingState{
+		stale:      slices.Contains(stales, true),
+		incomplete: slices.ContainsFunc(listings, func(l RepoListing) bool { return l.Failed }),
+	}, nil
 }
 
 // plainListing reads the forge a request resolved to, from the cache
 // while it is fresh. tiers are the resolution's platform tiers, which
-// name the credentials the forge holds. A listing with a warning is not
-// kept, since a warning may be a platform the forge failed on. A local
-// server reads the forge every time: its CLI writes credentials to the
-// keyring without telling it, and it has no shared App to protect.
+// name the credentials the forge holds. A listing a forge failed on is
+// not kept. A local
+// server's key also names the credentials themselves, which its CLI
+// changes without telling it; a forge that cannot name them is read every
+// time.
 //
-// @decision(DL-134)
-func (s *Service) plainListing(ctx context.Context, p auth.Principal, forge Forge, tiers []PlatformTier) ([]RepoView, []string, error) {
+// @decision(DL-134) @decision(DL-295)
+func (s *Service) plainListing(ctx context.Context, p auth.Principal, forge Forge, tiers []PlatformTier, takeStale bool) ([]RepoView, []string, listingState, error) {
 	read := func(ctx context.Context) (repoEntry, bool, error) {
-		repos, warnings, err := forge.ListRepos(ctx)
+		repos, warnings, failed, err := forge.ListRepos(ctx)
 		if err != nil {
 			return repoEntry{}, false, err
 		}
@@ -314,21 +404,26 @@ func (s *Service) plainListing(ctx context.Context, p auth.Principal, forge Forg
 				Private: r.Repo.Private, Archived: r.Repo.Archived, UpdatedAt: r.Repo.UpdatedAt,
 			})
 		}
-		return repoEntry{plain: views, warnings: warnings}, len(warnings) == 0, nil
+		return repoEntry{plain: views, warnings: warnings, failed: failed}, !failed, nil
 	}
+	credentials := ""
 	if s.deps.Local {
-		e, _, err := read(ctx)
-		return e.plain, e.warnings, err
+		named, ok := forge.(CredentialNamer)
+		if !ok {
+			e, _, err := read(ctx)
+			return e.plain, e.warnings, listingState{incomplete: e.failed}, err
+		}
+		credentials = ":" + named.CredentialName(ctx)
 	}
 	parts := make([]string, len(tiers))
 	for i, t := range tiers {
 		parts[i] = t.Platform + "=" + string(t.Tier)
 	}
 	sort.Strings(parts)
-	key := repoKey{org: p.OrgID, user: p.UserID, tier: "plain:" + strings.Join(parts, ",")}
-	e, err := s.repos.load(ctx, key, read)
+	key := repoKey{org: p.OrgID, user: p.UserID, tier: "plain:" + strings.Join(parts, ",") + credentials}
+	e, stale, err := s.repos.load(ctx, key, takeStale, read)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, listingState{}, err
 	}
-	return e.plain, e.warnings, nil
+	return e.plain, e.warnings, listingState{stale: stale, incomplete: e.failed}, nil
 }

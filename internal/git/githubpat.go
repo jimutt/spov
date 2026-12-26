@@ -98,29 +98,26 @@ func (g *GitHubPAT) TokenScope() Scope {
 
 // ListRepos returns the repositories the token can reach.
 //
-// @decision(DL-042)
+// @decision(DL-042) @decision(DL-294)
 func (g *GitHubPAT) ListRepos(ctx context.Context) ([]Repo, error) {
-	var out []Repo
-	for page := 1; ; page++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if page > githubMaxPages {
-			return nil, fmt.Errorf("git: %s returned more than %d pages of repositories; "+
-				"it may be ignoring the page parameter", g.host, githubMaxPages)
-		}
+	out, err := githubPages(ctx, g.host, func(ctx context.Context, page int) (githubPage, error) {
 		var body []githubRepoJSON
 		path := fmt.Sprintf("/user/repos?per_page=%d&page=%d&affiliation=owner,collaborator,organization_member",
 			githubPageSize, page)
-		if err := g.do(ctx, http.MethodGet, path, nil, &body); err != nil {
-			return nil, fmt.Errorf("git: list repositories on %s: %w", g.host, err)
+		header, err := g.doHeader(ctx, http.MethodGet, path, nil, &body)
+		if err != nil {
+			return githubPage{}, fmt.Errorf("git: list repositories on %s: %w", g.host, err)
 		}
+		var p githubPage
 		for _, r := range body {
-			out = append(out, r.toRepo())
+			p.repos = append(p.repos, r.toRepo())
 		}
-		if len(body) < githubPageSize {
-			break
-		}
+		last, next, linked := linkPages(header)
+		p.last, p.more = last, next || !linked && len(body) >= githubPageSize
+		return p, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("git: %s: %w", g.host, ErrNoRepos)
@@ -214,17 +211,23 @@ func (g *GitHubPAT) FindPullRequest(ctx context.Context, repo RepoRef, branch st
 //
 // @decision(DL-042)
 func (g *GitHubPAT) do(ctx context.Context, method, path string, request, out any) error {
+	_, err := g.doHeader(ctx, method, path, request, out)
+	return err
+}
+
+// doHeader is do with the answer's header.
+func (g *GitHubPAT) doHeader(ctx context.Context, method, path string, request, out any) (http.Header, error) {
 	var payload io.Reader
 	if request != nil {
 		encoded, err := json.Marshal(request)
 		if err != nil {
-			return fmt.Errorf("encode request: %w", err)
+			return nil, fmt.Errorf("encode request: %w", err)
 		}
 		payload = bytes.NewReader(encoded)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, g.apiURL+path, payload)
 	if err != nil {
-		return fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+g.token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -234,19 +237,19 @@ func (g *GitHubPAT) do(ctx context.Context, method, path string, request, out an
 	}
 	resp, err := g.http.Do(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return githubError(resp)
+		return nil, githubError(resp)
 	}
 	if out == nil {
-		return nil
+		return resp.Header, nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decode response: %w", err)
+		return nil, fmt.Errorf("decode response: %w", err)
 	}
-	return nil
+	return resp.Header, nil
 }
 
 // CheckRepo asks GitHub whether the token can see repo: a 404 is

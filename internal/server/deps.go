@@ -27,10 +27,11 @@ type Forge interface {
 	// ListRepos lists every repository across every configured platform.
 	// A platform that could not be listed is reported as a warning
 	// rather than failing the whole listing; the error is for when no
-	// platform answered.
+	// platform answered. failed says that one has a credential and its
+	// repositories are missing all the same.
 	//
-	// @decision(DL-028) @decision(DL-002)
-	ListRepos(ctx context.Context) (repos []git.PlatformRepo, warnings []string, err error)
+	// @decision(DL-028) @decision(DL-002) @decision(DL-295)
+	ListRepos(ctx context.Context) (repos []git.PlatformRepo, warnings []string, failed bool, err error)
 	// Selections turns repository references into per-platform selections
 	// with live platform clients, ready for git.Bootstrap.
 	Selections(ctx context.Context, refs []store.RepoRef) ([]git.Selection, error)
@@ -39,6 +40,15 @@ type Forge interface {
 	//
 	// @decision(DL-043)
 	Platforms(ctx context.Context) ([]git.Platform, error)
+}
+
+// CredentialNamer is a Forge that can name the credentials it holds now
+// without showing them: another credential on any platform is another
+// name.
+//
+// @decision(DL-295)
+type CredentialNamer interface {
+	CredentialName(ctx context.Context) string
 }
 
 // AddonResolver resolves partial add-on versions. addonindex.Resolver is

@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/jimutt/spov/internal/config"
+	"github.com/jimutt/spov/internal/credentials"
 	"github.com/jimutt/spov/internal/server/client"
 )
 
@@ -93,4 +96,62 @@ func TestReposWithNothingToList(t *testing.T) {
 	if out, _, err := runWith(t, env, "repos", "--json"); err == nil || out != "" || !strings.Contains(err.Error(), "listing repositories") {
 		t.Errorf("a failed listing printed %q, %v", out, err)
 	}
+}
+
+// Completion takes an older listing, since it has a second; what prints
+// the list, once, does not. A synced launch on a hosted server asks for
+// the tiers alone.
+//
+// @decision(DL-296) @decision(DL-295)
+func TestWhoTakesAnOlderRepositoryListing(t *testing.T) {
+	env, query := reposEnv(t, http.StatusOK, twoTierRepos)
+	if got := completions(t, env, "fly", "--repo", "acme/a"); len(got) != 1 {
+		t.Errorf("--repo offers %v", got)
+	}
+	if *query != "prefer_shared=gh&stale=true" {
+		t.Errorf("completion asked with %q", *query)
+	}
+
+	env.ServerURL = "https://spov.example"
+	res, err := env.config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !env.hasPlatformCredential(t.Context(), env.Client, res.Config, "gh") {
+		t.Error("the organisation's credential was not seen")
+	}
+	if *query != "prefer_shared=gh&tiers_only=true" {
+		t.Errorf("a synced launch asked with %q", *query)
+	}
+}
+
+// A local server's listing is kept under this name, so each credential
+// change is another one.
+//
+// @decision(DL-295)
+func TestTheCredentialNameChangesWithEachCredential(t *testing.T) {
+	tokens := map[string]string{"gh": "one", "cf": "two"}
+	env := &Env{PlatformToken: func(_ context.Context, p config.Platform) (string, error) {
+		if tokens[p.Name] == "" {
+			return "", credentials.ErrNotFound
+		}
+		return tokens[p.Name], nil
+	}}
+	forge := &configForge{env: env, cfg: config.Config{Platforms: []config.Platform{{Name: "gh"}, {Name: "cf"}}}}
+	seen := map[string]bool{}
+	name := func(what string) {
+		t.Helper()
+		n := forge.CredentialName(t.Context())
+		if seen[n] || n != forge.CredentialName(t.Context()) || strings.Contains(n, "one") {
+			t.Errorf("%s: the name is %s", what, n)
+		}
+		seen[n] = true
+	}
+	name("both")
+	tokens["gh"] = "other"
+	name("a changed one")
+	tokens["gh"] = ""
+	name("a removed one")
+	tokens["cf"], tokens["gh"] = "", "two"
+	name("one moved to the other platform")
 }

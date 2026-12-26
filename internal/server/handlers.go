@@ -825,6 +825,10 @@ type reposOutput struct {
 		//
 		// @decision(DL-042)
 		Platforms []PlatformTier `json:"platforms,omitempty"`
+		// @decision(DL-295)
+		Stale bool `json:"stale,omitempty" doc:"The listing is an older one and is being read again: ask without stale for the new one"`
+		// @decision(DL-295)
+		Incomplete bool `json:"incomplete,omitempty" doc:"A forge or a credential failed, so repositories may be missing; the warnings say which"`
 	}
 }
 type meOutput struct {
@@ -1205,6 +1209,9 @@ func (s *Server) streamEvents(ctx context.Context, in *refInput, send sse.Sender
 // @decision(DL-042)
 type listReposInput struct {
 	PreferShared string `query:"prefer_shared" doc:"Comma-separated platform names whose launch prefers the organisation's credential"`
+	// @decision(DL-295)
+	Stale     bool `query:"stale" doc:"Answer at once with a kept listing up to a day old, and read it again behind the answer"`
+	TiersOnly bool `query:"tiers_only" doc:"Answer with the platforms alone, and list no repositories"`
 }
 
 // preferShared is the tier policy a comma-separated platform list
@@ -1269,6 +1276,11 @@ func (s *Server) registerRepos() {
 		}
 		out := &reposOutput{}
 		out.Body.Platforms = tiers
+		// @decision(DL-295)
+		if in.TiersOnly {
+			out.Body.Repos = []RepoView{}
+			return out, nil
+		}
 		// Both tiers, each repository marked with the tiers that reach
 		// it; the platforms say which one a browser launch uses.
 		//
@@ -1276,21 +1288,21 @@ func (s *Server) registerRepos() {
 		// forge is asked at most that often however often this is
 		// called.
 		//
-		// @decision(DL-042) @decision(DL-134)
+		// @decision(DL-042) @decision(DL-134) @decision(DL-295)
 		if s.deps.UserRepos != nil && p.UserID != "" {
-			tiered, warnings, err := s.svc.tieredListing(ctx, p)
+			tiered, warnings, state, err := s.svc.tieredListing(ctx, p, in.Stale)
 			if err != nil {
 				return nil, toHumaError(err)
 			}
-			out.Body.Warnings = warnings
+			out.Body.Warnings, out.Body.Stale, out.Body.Incomplete = warnings, state.stale, state.incomplete
 			out.Body.Repos = mergeTiers(tiered)
 			return out, nil
 		}
-		views, warnings, err := s.svc.plainListing(ctx, p, forge, tiers)
+		views, warnings, state, err := s.svc.plainListing(ctx, p, forge, tiers, in.Stale)
 		if err != nil {
 			return nil, toHumaError(err)
 		}
-		out.Body.Warnings = warnings
+		out.Body.Warnings, out.Body.Stale, out.Body.Incomplete = warnings, state.stale, state.incomplete
 		out.Body.Repos = views
 		return out, nil
 	})

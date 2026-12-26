@@ -7,6 +7,7 @@
   //
   // @decision(DL-195)
   import { api, nav, unwrap } from '../lib/api/client';
+  import { repoListing } from '../lib/repolisting.svelte';
   import { resource } from '../lib/resource.svelte';
   import { emptyDraft, suppressImplicitSubmit } from '../lib/jobform';
   import { sentence } from '../lib/format';
@@ -34,7 +35,7 @@
   let { edit = false }: { edit?: boolean } = $props();
 
   const ref = typeof location === 'undefined' ? '' : (new URLSearchParams(location.search).get('ref') ?? '');
-  const repos = resource(async (signal) => unwrap(await api.GET('/api/v1/repos', { signal })));
+  const repos = repoListing();
   const models = resource(async (signal) => unwrap(await api.GET('/api/v1/models', { signal })));
   const me = resource(async (signal) => unwrap(await api.GET('/api/v1/me', { signal })));
   const templates = resource(listTemplates);

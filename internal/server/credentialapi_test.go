@@ -374,7 +374,7 @@ type countingForge struct {
 	onSelect func()
 }
 
-func (c *countingForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, error) {
+func (c *countingForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, bool, error) {
 	return c.inner.ListRepos(ctx)
 }
 

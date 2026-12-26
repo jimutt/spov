@@ -5,6 +5,7 @@
   //
   // @decision(DL-061) @decision(DL-056) @decision(DL-121)
   import { api, nav, unwrap } from '../lib/api/client';
+  import { repoListing } from '../lib/repolisting.svelte';
   import { resource } from '../lib/resource.svelte';
   import { Committed, createAndGo, draftProblems, emptyDraft, repoPhrase, runsFor, spokenLength } from '../lib/jobform';
   import { sentence } from '../lib/format';
@@ -13,7 +14,7 @@
   import JobFields from './JobFields.svelte';
   import { pageTitle, primaryLarge } from './ui';
 
-  const repos = resource(async (signal) => unwrap(await api.GET('/api/v1/repos', { signal })));
+  const repos = repoListing();
   const models = resource(async (signal) => unwrap(await api.GET('/api/v1/models', { signal })));
   // A third request on load, and the form reads none of them on a
   // timer. Without it the select cannot say what leaving it alone will
