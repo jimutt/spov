@@ -2,6 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-293 | Send this project brings the conversation along unless its box is unticked, and Bring back stays code only | proposed | cli | carry-conversation, desktop-plugin, desktop-app |
+| DL-292 | spov fly --conversation takes an OpenCode export | proposed | cli | carry-conversation, desktop-plugin |
+| DL-291 | A launch may carry a conversation from another OpenCode, imported before the session runs | proposed | server | carry-conversation, opencode, recorder, limits |
 | DL-290 | New sandbox in the desktop plugin is a searchable list to choose several repositories from | accepted | cli | desktop-plugin, desktop-app |
 | DL-289 | spov repos lists the repositories a launch from here can reach | accepted | cli | desktop-plugin, command-surface |
 | DL-288 | A report preview copies its Markdown source to the clipboard | accepted | web | web, reports, deliverables, clipboard |
