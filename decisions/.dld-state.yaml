@@ -1,10 +1,10 @@
 audit:
-  last_run: 2026-11-28T20:13:13Z
-  commit_hash: 96b0eff
+  last_run: 2026-12-26T19:47:06Z
+  commit_hash: 46affe0
 snapshot:
-  last_run: 2026-11-28T20:13:40Z
-  commit_hash: 38fab9b
-  decisions_included: 190
+  last_run: 2026-12-26T19:47:07Z
+  commit_hash: 46affe0
+  decisions_included: 293
   includes_proposed: true
   artifacts:
-    OVERVIEW.md: 2026-11-28T20:13:40Z
+    OVERVIEW.md: 2026-12-26T19:47:07Z
