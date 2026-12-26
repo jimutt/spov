@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -62,6 +63,14 @@ type Error struct {
 	//
 	// @decision(DL-178)
 	Problem bool `json:"-"`
+	// Errors name what a 422 refused, by its place in the request.
+	Errors []FieldError `json:"errors"`
+}
+
+// FieldError is one field a request was refused for.
+type FieldError struct {
+	Location string `json:"location"`
+	Message  string `json:"message"`
 }
 
 func (e *Error) Error() string {
@@ -102,6 +111,19 @@ func (c *Client) httpClient() *http.Client {
 		return c.HTTP
 	}
 	return &http.Client{Timeout: DefaultTimeout}
+}
+
+// forUpload is c with the time the server gives a large body, in place
+// of a shorter limit of its own.
+//
+// @decision(DL-292)
+func (c *Client) forUpload() *Client {
+	up, hc := *c, *c.httpClient()
+	if hc.Timeout > 0 {
+		hc.Timeout = max(hc.Timeout, server.BundleReadTimeout)
+	}
+	up.HTTP = &hc
+	return &up
 }
 
 // newRequest builds an authenticated request for an API path.
@@ -156,6 +178,8 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	return nil
 }
 
+var unknownField = regexp.MustCompile(`"message":"unexpected property","location":"(body\.[a-z_]+)"`)
+
 // problemOf turns a failed response into an Error, whatever the server
 // managed to send.
 func problemOf(resp *http.Response) error {
@@ -168,11 +192,34 @@ func problemOf(resp *http.Response) error {
 		if text := strings.TrimSpace(string(raw)); text != "" && !strings.HasPrefix(text, "{") && !strings.HasPrefix(text, "<") {
 			e.Detail = text
 		}
+		// A 422 repeats the request it refused, which can be cut off.
+		//
+		// @decision(DL-292)
+		for _, m := range unknownField.FindAllSubmatch(raw, -1) {
+			e.Errors = append(e.Errors, FieldError{Message: "unexpected property", Location: string(m[1])})
+		}
 	}
 	e.Status = resp.StatusCode
 	e.RetryAfter = retryAfter(resp.Header.Get("Retry-After"), time.Now())
 	e.Problem = strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json")
 	return e
+}
+
+// IsUnknownField reports whether the server refused a body field it has
+// never heard of: a server from before the field existed.
+//
+// @decision(DL-292)
+func IsUnknownField(err error, field string) bool {
+	var e *Error
+	if !errors.As(err, &e) || e.Status != http.StatusUnprocessableEntity {
+		return false
+	}
+	for _, what := range e.Errors {
+		if what.Location == "body."+field && strings.Contains(what.Message, "unexpected property") {
+			return true
+		}
+	}
+	return false
 }
 
 // IsUnservedRoute reports whether the server answered a 404 that no
@@ -230,6 +277,9 @@ func (c *Client) Me(ctx context.Context) (server.MeView, error) {
 func (c *Client) CreateSession(ctx context.Context, req server.SessionRequest) (string, error) {
 	var out struct {
 		ID string `json:"id"`
+	}
+	if req.Conversation != "" || (req.Sync != nil && req.Sync.Bundle != "") {
+		c = c.forUpload()
 	}
 	if err := c.do(ctx, http.MethodPost, "sessions", req, &out); err != nil {
 		return "", err

@@ -19,6 +19,10 @@ type runPlan struct {
 	Origin store.RunOrigin
 	// From is the exit snapshot a resume boots, by its image ID.
 	From string
+	// Carried are the conversations a first launch brings along.
+	//
+	// @decision(DL-291)
+	Carried []store.CarriedConversation
 }
 
 func (p runPlan) number() int { return max(p.N, 1) }

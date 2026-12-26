@@ -57,6 +57,10 @@ type Options struct {
 	//
 	// @decision(DL-088) @decision(DL-089)
 	Resume string
+	// Carried says the session's conversation began on another computer.
+	//
+	// @decision(DL-291)
+	Carried bool
 	// User launched the session, recorded as a tag. In hosted mode it
 	// is their ULID; in local mode "local".
 	//
@@ -476,6 +480,7 @@ func (l *Launcher) Launch(ctx context.Context, opts Options) (s *Session, err er
 
 	// @decision(DL-088) @decision(DL-089)
 	entrypoint.Resume = opts.Resume
+	entrypoint.Carried = opts.Carried
 	command, err := entrypoint.Command()
 	if err != nil {
 		return nil, err

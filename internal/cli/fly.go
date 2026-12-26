@@ -46,6 +46,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 		template             templateFlags
 		envVars              []string
 		plugins              []string
+		conversation         string
 	)
 	cmd := &cobra.Command{
 		Use:   "fly",
@@ -82,6 +83,7 @@ func newFlyCmd(env *Env) *cobra.Command {
 				Template:             template,
 				Env:                  envVars,
 				Plugins:              plugins,
+				Conversation:         conversation,
 				Sync:                 sync,
 				// An explicit --sync=false turns sync off rather than
 				// leaving it to sandbox.sync.
@@ -123,6 +125,10 @@ func newFlyCmd(env *Env) *cobra.Command {
 	// @decision(DL-171)
 	cmd.Flags().StringArrayVar(&plugins, "plugin", nil,
 		"OpenCode plugin to add to the sandbox, as an npm package spec such as envsitter-guard or @scope/name@1.2.0 (repeatable); replaces sandbox.plugins")
+	// @decision(DL-292)
+	cmd.Flags().StringVar(&conversation, "conversation", "",
+		"file holding a conversation to start with, as opencode session export writes it, or - for stdin (with --no-attach or --json);"+
+			" all of it, files the agent read included, goes to the sandbox and is stored with the session")
 	// @decision(DL-027)
 	// @decision(DL-095)
 	cmd.Flags().BoolVar(&sync, "sync", false,
@@ -148,7 +154,11 @@ type flyOptions struct {
 	// Plugins are --plugin values, which replace sandbox.plugins.
 	//
 	// @decision(DL-171)
-	Plugins              []string
+	Plugins []string
+	// Conversation is --conversation, the file of an OpenCode export.
+	//
+	// @decision(DL-292)
+	Conversation         string
 	Keep                 bool
 	Name                 string
 	AllowVersionMismatch bool
@@ -224,6 +234,12 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 	//
 	// @decision(DL-171)
 	if err := opencode.CheckPlugins(pluginsFor(cfg, opts)); err != nil {
+		return err
+	}
+
+	// @decision(DL-292)
+	carried, err := env.readConversation(opts)
+	if err != nil {
 		return err
 	}
 
@@ -334,9 +350,17 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 			req.Landing = repoDir
 		}
 	}
+	req.Conversation = carried
 	view, err := env.launchSession(ctx, c, req)
 	if err != nil {
-		return err
+		return conversationRefused(err, carried)
+	}
+	// The TUI and the app open on the conversation that came along.
+	//
+	// @decision(DL-292)
+	conversation := ""
+	if carried != "" && !opts.NoAttach {
+		conversation = openingConversation(ctx, env, c, view.ID)
 	}
 
 	sess, err := env.connectSession(ctx, c, view)
@@ -386,7 +410,7 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		env.warnDesktop(app, expected, source)
 		closeView(env)
 		printSessionSummary(env, sess)
-		if err := env.openGUI(ctx, c, sess, app, ""); err != nil {
+		if err := env.openGUI(ctx, c, sess, app, conversation); err != nil {
 			printAttachHintMode(env, name, syncMode)
 			detach(env, sess)
 			return err
@@ -429,7 +453,7 @@ func runFly(ctx context.Context, env *Env, opts flyOptions) error {
 		detach(env, sess)
 		return abandonLaunch(ctx, env, c, sess.View)
 	}
-	if err := handOver(ctx, env, sess, binary, ""); err != nil {
+	if err := handOver(ctx, env, sess, binary, conversation); err != nil {
 		if ctx.Err() != nil {
 			detach(env, sess)
 			return abandonLaunch(ctx, env, c, sess.View)

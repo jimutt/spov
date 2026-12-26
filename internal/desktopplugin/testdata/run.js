@@ -21,6 +21,7 @@ global.task = {
         timers = timers.filter((x) => x !== t);
     },
     spawn: (fn) => fn(),
+    wait: async () => {},
 };
 async function pass(seconds) {
     const end = now + seconds;
@@ -45,10 +46,50 @@ const live = (id, extra) => ({ id, name: `s-${id}`, state: "running", clones: ["
 const stopped = (id, extra) => live(id, { state: "stopped", resume: { mode: "snapshot" }, ...extra });
 
 function start(sessions) {
-    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, repos: null, provided: 0, stored: {}, results: {}, hold: null, open: 1 };
+    const app = { sessions, runs: [], procs: [], entries: [], ready: false, value: null, repos: null, provided: 0, stored: {}, results: {}, hold: null, open: 1, asked: [], local: null };
     app.provide = (id, v) => {
         app[id === "spov" ? "value" : "repos"] = v;
         if (id !== "spov") app.provided += 1;
+    };
+    // A fly whose stdin is written: it acts once stdin closes, as spov does.
+    app.fed = (p) => {
+        let done;
+        const over = new Promise((r) => (done = r));
+        const written = [];
+        // As in the app: it counts as running, and takes nothing, until it
+        // has started.
+        let started = false;
+        settle().then(() => (started = true));
+        app.killed = false;
+        return {
+            ...p,
+            Running: () => p.running,
+            Write: (text, close) => {
+                if (!p.running || !started) return false;
+                if (app.deaf && written.length > app.deaf) {
+                    p.running = false;
+                    p.Output.fire("stderr", app.results.fly.stderr);
+                    done({ code: 1, killed: false, timedOut: false });
+                    return false;
+                }
+                if (text) written.push(text);
+                app.longest = Math.max(app.longest || 0, text.length);
+                if (!close) return true;
+                p.running = false;
+                app.runs.push({ ...p.spec, stdin: written.join("") });
+                const out = app.results.fly;
+                if (out.stdout) p.Output.fire("stdout", out.stdout);
+                if (out.stderr) p.Output.fire("stderr", out.stderr);
+                done({ code: out.ok ? 0 : 1, killed: false, timedOut: false });
+                return true;
+            },
+            Kill: () => {
+                p.running = false;
+                app.killed = true;
+                done({ killed: true });
+            },
+            WaitAsync: () => over,
+        };
     };
     const closed = signal();
     const services = {
@@ -64,6 +105,7 @@ function start(sessions) {
             },
             Spawn: (spec) => {
                 const p = { spec, running: true, stdin: true, Output: signal(), Exited: signal() };
+                if (spec.args[0] === "fly") return app.fed(p);
                 p.Running = () => p.running;
                 p.Write = (_, close) => {
                     if (close) p.stdin = false;
@@ -80,6 +122,31 @@ function start(sessions) {
             },
         },
         Contracts: { Provide: (id, v) => app.provide(id, v) },
+        // This computer's own OpenCode: conversations by id.
+        Server: {
+            RequestAsync: async (method, target, body, options) => {
+                assert.equal(method, "GET", "the plugin only reads");
+                app.asked.push([target, options.server]);
+                if (!app.local) return { ok: false, status: 0 };
+                const url = new URL(target, "http://x");
+                const answer = (json) => ({ ok: true, status: 200, json, text: JSON.stringify(json) });
+                const limit = Number(url.searchParams.get("limit"));
+                const id = url.pathname.split("/").at(url.pathname.endsWith("/message") ? -2 : -1);
+                if (url.pathname.endsWith("/message")) {
+                    const all = (app.said && app.said[id]) || [];
+                    const start = Number(url.searchParams.get("cursor") || 0);
+                    const got = all.slice(start, start + limit);
+                    // The app gives up on an answer past its bound.
+                    if (JSON.stringify(got).length > 4000) return { ok: false, status: 0 };
+                    return answer({ data: got, cursor: { next: String(start + got.length) } });
+                }
+                if (url.pathname !== "/api/session") return answer({ data: app.local[id] });
+                const all = Object.values(app.local).filter((s) => s.parentID === url.searchParams.get("parentID"));
+                const from = Number(url.searchParams.get("cursor") || 0);
+                const page = all.slice(from, from + limit);
+                return answer({ data: page, cursor: { next: String(from + page.length) } });
+            },
+        },
         App: { HostWindowClosed: closed, HostWindowCount: () => app.open },
         Store: { Value: (name, d) => ({ Get: () => app.stored[name] ?? d, Set: (v) => (app.stored[name] = v) }) },
     };
@@ -108,7 +175,7 @@ function start(sessions) {
 // The window half of app, on a tab of this computer's own server. Its
 // commands are run by id, and toasts are the errors still shown.
 function openWindow(app) {
-    const win = { commands: {}, toasts: [], tabs: [], server: "local", dialogs: {}, dialog: "", focused: 0 };
+    const win = { commands: {}, toasts: [], tabs: [], server: "local", routed: null, dialogs: {}, dialog: "", focused: 0 };
     const changed = { spov: signal(), "spov.repos": signal() };
     const provide = app.provide;
     app.provide = (id, v) => {
@@ -130,7 +197,8 @@ function openWindow(app) {
         },
         Tabs: { List: () => win.tabs, Changed: signal(), Open: (t) => win.tabs.push(t) },
         Servers: { Current: () => win.server, List: () => [{ key: "local", isLocal: true }] },
-        Composer: { Active: () => true, Directory: () => "/home/me/r" },
+        Composer: { Active: () => !(win.routed && win.routed.parentId), Directory: () => "/home/me/r" },
+        Sessions: { Routed: () => win.routed, Get: () => win.routed },
         System: { RandomId: () => `id${(ids += 1)}` },
         Workspace: {},
     };
@@ -167,6 +235,11 @@ function openWindow(app) {
         const d = win.dialogs[win.dialog];
         win.dialog = "";
         d.onDismiss();
+    };
+    win.sendDialog = () => {
+        const all = nodes(win.dialogs.send.render({}, {}));
+        const by = (key) => all.find((n) => n.args[0] && n.args[0].key === key).args[0];
+        return { box: by("spov-include"), go: by("spov-send-go"), cancel: by("spov-send-cancel"), texts: all.filter((n) => n.kind === "text").map((n) => n.args[0]) };
     };
     win.picker = () => {
         const all = nodes(win.dialogs.new.render({}, {}));
@@ -274,6 +347,125 @@ const scenarios = {
         await settle();
         assert.equal(win.tabs.length, 1);
         assert.deepEqual(win.toasts, []);
+    },
+
+    async aSendBringsTheConversationUnlessItIsUnticked() {
+        const app = start([]);
+        await settle();
+        const win = openWindow(app);
+        // Shown is a subagent's; more children than one page holds.
+        app.local = { ses_1: { id: "ses_1" }, ses_2: { id: "ses_2", parentID: "ses_1" }, ses_3: { id: "ses_3", parentID: "ses_2" }, ses_x: { id: "ses_x" } };
+        for (let i = 0; i < 150; i += 1) app.local[`ses_c${i}`] = { id: `ses_c${i}`, parentID: "ses_1" };
+        // 120 messages, some too long for a whole page of them.
+        const said = Array.from({ length: 120 }, (_, i) => ({ id: `msg_${i}`, text: i > 60 && i < 70 ? "long ".repeat(300) : "x" }));
+        app.said = { ses_1: said };
+        win.routed = { id: "ses_3", parentId: "ses_2", directory: "/home/me/r", title: "Fix", busy: false };
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A", { sync: {} })) };
+        app.sessions = [live("A", { sync: {} })];
+
+        win.commands.send();
+        await settle();
+        assert.equal(win.dialog, "send");
+        assert.equal(flown(app).length, 0, "nothing starts before the answer");
+        assert.equal(win.sendDialog().box.checked, true);
+        assert.match(win.sendDialog().texts[1], /files the agent has read/);
+        assert.doesNotMatch(win.sendDialog().texts[1], /being written/);
+        win.routed.busy = true;
+        assert.match(win.sendDialog().texts[1], /being written now does not come along/);
+
+        win.sendDialog().go.onPress();
+        for (let i = 0; i < 100; i += 1) await settle();
+        assert.equal(win.dialog, "");
+        const [fly] = flown(app);
+        assert.deepEqual(fly.args, ["fly", "--no-attach", "--json", "--plain", "--conversation", "-"]);
+        assert.equal(fly.cwd, "/home/me/r");
+        const sent = fly.stdin.trim().split("\n").map((l) => JSON.parse(l));
+        const ids = sent.map((e) => e.info.id);
+        assert.deepEqual(sent[0].messages, said, "every message once, in order");
+        assert.ok(app.longest < 4000, "written in small pieces");
+        assert.equal(ids[0], "ses_1", "the root first");
+        assert.equal(ids.length, 153);
+        assert.ok(ids.indexOf("ses_3") > ids.indexOf("ses_2"));
+        assert.ok(!ids.includes("ses_x"));
+        assert.ok(app.asked.every(([, server]) => server === "local"));
+        app.procs[0].say(address);
+        await settle();
+        assert.equal(win.tabs.length, 1);
+        assert.deepEqual(win.toasts, []);
+
+        // Unticked: only the project, and ticked again the next time.
+        app.asked = [];
+        win.commands.send();
+        win.sendDialog().box.onChange({ checked: false });
+        assert.equal(win.sendDialog().box.checked, false);
+        win.sendDialog().go.onPress();
+        await settle();
+        assert.deepEqual(flown(app)[1].args, ["fly", "--no-attach", "--json", "--plain"]);
+        assert.equal(flown(app)[1].stdin, undefined);
+        assert.deepEqual(app.asked, []);
+        win.commands.send();
+        assert.equal(win.sendDialog().box.checked, true);
+        win.sendDialog().cancel.onPress();
+        await settle();
+        assert.equal(flown(app).length, 2);
+    },
+
+    async aConversationThatCannotComeIsSaid() {
+        const app = start([]);
+        await settle();
+        const win = openWindow(app);
+        win.routed = { id: "ses_9", title: "Fix", busy: false };
+        const go = async () => {
+            win.commands.send();
+            win.sendDialog().go.onPress();
+            for (let i = 0; i < 10; i += 1) await settle();
+        };
+        await go();
+        assert.equal(flown(app).length, 0, "an unreadable conversation starts nothing");
+        assert.deepEqual(win.toasts, [`The conversation could not be read from this computer's OpenCode. ${words.UNTICK}`]);
+
+        app.local = { ses_9: { id: "ses_9", title: "x".repeat(129 * 1024 * 1024) } };
+        await go();
+        assert.equal(flown(app).length, 0, "one too large starts nothing");
+        assert.ok(app.killed);
+        assert.deepEqual(win.toasts, [`The conversation is too large to send. ${words.UNTICK}`]);
+
+        app.local = { ses_9: { id: "ses_9" } };
+        app.said = { ses_9: [{ id: "msg_1", text: "x".repeat(5000) }] };
+        await go();
+        assert.equal(flown(app).length, 0, "nor does one that breaks off halfway");
+        assert.match(win.toasts[0], /could not be read/);
+
+        // spov stops reading halfway, and its own words are shown.
+        app.said = { ses_9: Array.from({ length: 30 }, (_, i) => ({ id: `msg_${i}` })) };
+        app.deaf = 5;
+        app.results.fly = { ok: false, stderr: "spov: --conversation: the conversation is too large to send: over 40 MiB compressed\n" };
+        await go();
+        assert.deepEqual(win.toasts, [`The conversation is too large to send: over 40 MiB compressed. ${words.UNTICK}`]);
+        app.deaf = 0;
+
+        app.said = null;
+        app.results.fly = { ok: false, stderr: "spov: --conversation: the conversation is too large to send: over 32 MiB\n" };
+        await go();
+        assert.deepEqual(win.toasts, [`The conversation is too large to send: over 32 MiB. ${words.UNTICK}`]);
+        app.results.fly = { ok: false, stderr: "spov: this spov server is too old for --conversation; update it, or launch without\n" };
+        await go();
+        assert.deepEqual(win.toasts, [`This spov server is too old for sending a conversation; update it. ${words.UNTICK}`]);
+
+        // The sandbox opened on another conversation: the import failed.
+        app.results.fly = { ok: true, stdout: JSON.stringify(live("A", { sync: {} })) };
+        app.sessions = [live("A", { sync: {} })];
+        await go();
+        app.procs[0].say(address);
+        await settle();
+        assert.equal(win.tabs.length, 1, "the sandbox still opens");
+        assert.match(win.toasts[0], /did not come along/);
+
+        // From the list, Cancel goes back to it.
+        win.commands.sandboxes();
+        win.commands.send();
+        win.dismiss();
+        assert.equal(win.dialog, "sandboxes");
     },
 
     async thePillActsOnTheSandboxItsTabShows() {

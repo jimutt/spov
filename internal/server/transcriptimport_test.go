@@ -46,7 +46,7 @@ func TestAnImportSendsTheStoredConversationAndReadsItsHead(t *testing.T) {
 	conn := Connection{URL: sb.URL, User: opencode.BasicAuthUser, Password: "pw"}
 	at := time.Date(2026, 11, 6, 9, 0, 0, 0, time.UTC)
 	info := builtInfo(store.Conversation{OpenCodeID: "ses_1", Title: "t", CreatedAt: at, UpdatedAt: at}, "")
-	head, err := importConversation(context.Background(), conn, info,
+	head, err := importConversation(context.Background(), conn, info, "",
 		[]json.RawMessage{json.RawMessage(`{"id":"msg_1","time":{"created":1788266065984},"text":"hi","type":"user"}`),
 			json.RawMessage(`{"id":"msg_2","time":{"created":1788266066749},"text":"and then","type":"user"}`)})
 	if err != nil || head != 4 {
@@ -55,7 +55,7 @@ func TestAnImportSendsTheStoredConversationAndReadsItsHead(t *testing.T) {
 	if string(got.Info) != string(info) || len(got.Messages) != 2 || !strings.Contains(string(got.Messages[1]), `"msg_2"`) {
 		t.Errorf("sent %s %s", got.Info, got.Messages)
 	}
-	if _, err := importConversation(context.Background(), conn, []byte(`{}`), nil); err == nil {
+	if _, err := importConversation(context.Background(), conn, []byte(`{}`), "", nil); err == nil {
 		t.Error("an info with no id was imported")
 	}
 }

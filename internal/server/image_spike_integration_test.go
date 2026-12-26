@@ -236,7 +236,7 @@ func TestIntegrationSIM1ImageAttachments(t *testing.T) {
 	}
 	payload, _ := json.Marshal(map[string]any{"info": info.Data, "messages": list.Data})
 	t.Logf("import body: %d B for %d messages", len(payload), len(list.Data))
-	if _, err := importConversation(ctx, conn2, info.Data, list.Data); err != nil {
+	if _, err := importConversation(ctx, conn2, info.Data, "", list.Data); err != nil {
 		t.Errorf("importing the conversation with its images: %v", err)
 	} else {
 		again := &spikeRun{t: t, ctx: ctx, conn: conn2, id: vis.id, start: time.Now()}

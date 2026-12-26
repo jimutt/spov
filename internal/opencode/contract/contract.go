@@ -72,6 +72,8 @@ var Used = []Operation{
 	{"GET", "/api/fs/list"},
 	// @decision(DL-089)
 	{"POST", "/api/experimental/session/import"},
+	// What spov fly --conversation takes. @decision(DL-292)
+	{"GET", "/api/experimental/session/{sessionID}/export"},
 	{"GET", "/api/experimental/session/{sessionID}/log"},
 }
 

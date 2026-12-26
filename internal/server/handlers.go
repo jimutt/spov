@@ -318,6 +318,10 @@ type SessionRequest struct {
 	//
 	// @decision(DL-027)
 	Sync *SessionSyncRequest `json:"sync,omitempty" doc:"Seed the repository from a local git branch and commit"`
+	// Conversation brings a conversation from another OpenCode along.
+	//
+	// @decision(DL-291)
+	Conversation string `json:"conversation,omitempty" doc:"A conversation the session starts with: base64 of gzip of OpenCode session exports as consecutive JSON values, the root first and then its subagents'; stored with the session"`
 }
 
 // GitIdentityView is a commit author.
@@ -334,6 +338,11 @@ func (r SessionRequest) toStore() (store.SessionRequest, error) {
 	sync, err := r.syncToStore()
 	if err != nil {
 		return store.SessionRequest{}, err
+	}
+	// @decision(DL-291)
+	carried, err := unpackConversations(r.Conversation)
+	if err != nil {
+		return store.SessionRequest{}, fmt.Errorf("%w: %w", ErrInvalidRequest, err)
 	}
 	return store.SessionRequest{
 		Name: r.Name, Repos: repos, Landing: r.Landing, Image: r.Image, Egress: r.Egress,
@@ -353,6 +362,8 @@ func (r SessionRequest) toStore() (store.SessionRequest, error) {
 		Plugins: r.Plugins,
 		// @decision(DL-027)
 		Sync: sync,
+		// @decision(DL-291)
+		Carried: len(carried) > 0, Conversations: carried,
 	}, nil
 }
 
@@ -1030,11 +1041,20 @@ func (s *Server) registerSessions() {
 		OperationID: "create-session", Method: http.MethodPost, Path: "/api/v1/sessions",
 		Summary: "Create a session", DefaultStatus: http.StatusAccepted, Tags: []string{"sessions"},
 		// huma caps every body at 1 MiB unless an operation names its own,
-		// which a sync bundle needs.
+		// which a sync bundle and a conversation need.
 		//
-		// @decision(DL-027)
-		MaxBodyBytes: MaxSessionBodyBytes,
+		// @decision(DL-027) @decision(DL-291)
+		MaxBodyBytes: MaxSessionCreateBodyBytes,
 	}, func(ctx context.Context, in *createInput) (*createOutput, error) {
+		// @decision(DL-291)
+		if in.Body.Conversation != "" {
+			select {
+			case s.carrying <- struct{}{}:
+				defer func() { <-s.carrying }()
+			case <-ctx.Done():
+				return nil, toHumaError(ctx.Err())
+			}
+		}
 		req, err := in.Body.toStore()
 		if err != nil {
 			return nil, toHumaError(err)

@@ -618,7 +618,7 @@ func TestBodyLimit(t *testing.T) {
 		if resp, body := f.do(http.MethodPost, path, map[string]string{"name": big, "sync_bundle": big}); tooLarge(resp.StatusCode) {
 			t.Errorf("%s refused a body under its limit: %d %s", path, resp.StatusCode, body)
 		}
-		huge := strings.Repeat("x", MaxSessionBodyBytes+1)
+		huge := strings.Repeat("x", MaxSessionCreateBodyBytes+1)
 		if resp, _ := f.do(http.MethodPost, path, map[string]string{"name": huge}); !tooLarge(resp.StatusCode) {
 			t.Errorf("%s took a body over its limit: %d", path, resp.StatusCode)
 		}

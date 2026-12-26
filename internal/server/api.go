@@ -33,18 +33,26 @@ const (
 	// MaxBodyBytes bounds every request body, except session creation,
 	// which may carry a base64-encoded sync bundle (DL-027).
 	MaxBodyBytes = 1 << 20
-	// MaxSessionBodyBytes bounds POST /api/v1/sessions when a sync bundle
-	// is attached.
+	// MaxSessionBodyBytes bounds a request that carries a sync bundle.
 	//
 	// @decision(DL-027)
 	MaxSessionBodyBytes = 24 << 20
+	// MaxSessionCreateBodyBytes bounds POST /api/v1/sessions, whose body
+	// may hold a conversation beside the bundle.
+	//
+	// @decision(DL-291)
+	MaxSessionCreateBodyBytes = MaxSessionBodyBytes + 56<<20
 	// bearerScheme names the security scheme every API operation requires.
 	bearerScheme = "bearer"
 )
 
 func maxBodyBytesFor(path string) int64 {
+	// @decision(DL-291)
+	if path == APIPrefix+"sessions" {
+		return MaxSessionCreateBodyBytes
+	}
 	// @decision(DL-100)
-	if path == APIPrefix+"sessions" || path == APIPrefix+"jobs" {
+	if path == APIPrefix+"jobs" {
 		return MaxSessionBodyBytes
 	}
 	// @decision(DL-098)
@@ -62,10 +70,14 @@ func maxBodyBytesFor(path string) int64 {
 //
 // @decision(DL-005)
 type Server struct {
-	deps Deps
-	svc  *Service
-	mux  *http.ServeMux
-	api  huma.API
+	// carrying holds a place for each create reading a conversation.
+	//
+	// @decision(DL-291)
+	carrying chan struct{}
+	deps     Deps
+	svc      *Service
+	mux      *http.ServeMux
+	api      huma.API
 	// listenAddr is what the browser guard accepts as Host; set by
 	// Listen or Guard.
 	guard *auth.BrowserGuard
@@ -142,7 +154,7 @@ func New(deps Deps, addr string) (*Server, error) {
 			guard.RequirePublicScheme(u.Scheme)
 		}
 	}
-	s := &Server{deps: deps, svc: newService(deps), mux: http.NewServeMux(), guard: guard}
+	s := &Server{carrying: make(chan struct{}, carryingAtOnce), deps: deps, svc: newService(deps), mux: http.NewServeMux(), guard: guard}
 	// Polling, behind the Subscribe seam a LISTEN/NOTIFY feed replaces.
 	//
 	// @decision(DL-018)

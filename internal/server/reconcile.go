@@ -396,12 +396,15 @@ func (r *Reconciler) orgFromTag(v string) bool {
 // @decision(DL-004)
 // launchStart is when the session's current launch began: a resume's
 // run start, else the session's creation. A transcript resume's import
-// budget is added, since its launch may run that much longer.
+// budget is added, since its launch may run that much longer, and so may
+// one that carries a conversation.
 //
-// @decision(DL-087) @decision(DL-089)
+// @decision(DL-087) @decision(DL-089) @decision(DL-291)
 func (r *Reconciler) launchStart(ctx context.Context, sess store.Session) time.Time {
 	run, err := r.Store.Runs().Current(ctx, sess.OrgID, sess.ID)
 	switch {
+	case (err != nil || run.N < 2) && sess.Request.Carried:
+		return sess.CreatedAt.Add(ImportBudget)
 	case err != nil || run.N < 2:
 		return sess.CreatedAt
 	case run.Origin == store.RunFromTranscript:
