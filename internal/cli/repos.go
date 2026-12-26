@@ -24,29 +24,32 @@ type repoListing struct {
 	Repos     []server.RepoView     `json:"repos"`
 	Warnings  []string              `json:"warnings,omitempty"`
 	Platforms []server.PlatformTier `json:"platforms,omitempty"`
+	// @decision(DL-296)
+	Incomplete bool `json:"incomplete,omitempty"`
 
 	hidden []string
 }
 
 // reachableRepos lists the server's repositories as a launch under cfg
-// would reach them.
+// would reach them. With stale the server may answer at once with an older
+// listing.
 //
-// @decision(DL-289) @decision(DL-042)
-func reachableRepos(ctx context.Context, c *client.Client, cfg config.Config) (repoListing, error) {
+// @decision(DL-289) @decision(DL-042) @decision(DL-296)
+func reachableRepos(ctx context.Context, c *client.Client, cfg config.Config, stale bool) (repoListing, error) {
 	var shared []string
 	for _, p := range cfg.Platforms {
 		if p.Prefer == config.PreferShared {
 			shared = append(shared, p.Name)
 		}
 	}
-	repos, warnings, platforms, err := c.ListReposFor(ctx, shared)
+	list, err := c.ListReposFor(ctx, client.ReposQuery{PreferShared: shared, Stale: stale})
 	if err != nil {
 		return repoListing{}, err
 	}
-	kept, hidden := reachableFromHere(repos, platforms)
+	kept, hidden := reachableFromHere(list.Repos, list.Platforms)
 	// A local server lists one platform after another.
 	slices.SortStableFunc(kept, func(a, b server.RepoView) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
-	return repoListing{Repos: orEmpty(kept), Warnings: warnings, Platforms: platforms, hidden: hidden}, nil
+	return repoListing{Repos: orEmpty(kept), Warnings: list.Warnings, Platforms: list.Platforms, Incomplete: list.Incomplete, hidden: hidden}, nil
 }
 
 // choice is a listed repository as the picker holds it.
@@ -76,7 +79,7 @@ func newReposCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			list, err := reachableRepos(cmd.Context(), c, res.Config)
+			list, err := reachableRepos(cmd.Context(), c, res.Config, false)
 			if err != nil {
 				return fmt.Errorf("listing repositories: %w", err)
 			}

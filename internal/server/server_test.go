@@ -54,19 +54,19 @@ func (f *fakeForge) selections() int {
 	return f.selected
 }
 
-func (f *fakeForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, error) {
+func (f *fakeForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, bool, error) {
 	if f.err != nil {
-		return nil, nil, f.err
+		return nil, nil, false, f.err
 	}
 	repos, err := f.platform.ListRepos(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	out := make([]git.PlatformRepo, len(repos))
 	for i, r := range repos {
 		out[i] = git.PlatformRepo{Platform: f.platform, Repo: r}
 	}
-	return out, f.warnings, nil
+	return out, f.warnings, len(f.warnings) > 0, nil
 }
 
 func (f *fakeForge) Selections(_ context.Context, refs []store.RepoRef) ([]git.Selection, error) {

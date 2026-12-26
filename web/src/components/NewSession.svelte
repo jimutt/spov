@@ -6,6 +6,7 @@
   //
   // @decision(DL-061) @decision(DL-121)
   import { api, nav, unwrap } from '../lib/api/client';
+  import { repoListing } from '../lib/repolisting.svelte';
   import { resource } from '../lib/resource.svelte';
   import { Committed, defaultModelNote, defaultOptionLabel, keyNote, modelGroups, type RepoRef } from '../lib/jobform';
   import { sessionProblems, startAndGo } from '../lib/sessionform';
@@ -20,7 +21,7 @@
   import { help, label, pageTitle, primaryLarge } from './ui';
   import Warnings from './Warnings.svelte';
 
-  const repos = resource(async (signal) => unwrap(await api.GET('/api/v1/repos', { signal })));
+  const repos = repoListing();
   // @decision(DL-061)
   const models = resource(async (signal) => unwrap(await api.GET('/api/v1/models', { signal })));
   const me = resource(async (signal) => unwrap(await api.GET('/api/v1/me', { signal })));
@@ -78,7 +79,7 @@
     <fieldset class="mb-7 min-w-0 border-0 p-0">
       <legend class={label}>Repositories</legend>
       <Warnings warnings={repos.data?.warnings ?? []} class="mb-3" />
-      <RepoPicker bind:selected repos={repos.data?.repos ?? []} loaded={repos.loaded} platforms={repos.data?.platforms} />
+      <RepoPicker bind:selected repos={repos.data?.repos ?? []} loaded={repos.loaded} refreshing={repos.refreshing} platforms={repos.data?.platforms} />
       <p class={help}>
         Each one is cloned into <code class="font-mono text-ink">/workspace</code>.
       </p>

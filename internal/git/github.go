@@ -176,7 +176,7 @@ func (g *GitHub) TokenScope() Scope {
 
 // ListRepos returns the repositories the App installation can access.
 //
-// @decision(DL-041)
+// @decision(DL-041) @decision(DL-294)
 func (g *GitHub) ListRepos(ctx context.Context) ([]Repo, error) {
 	// Listing needs an installation token, and it cannot be narrowed:
 	// the point is to discover which repositories exist. It is revoked
@@ -197,35 +197,28 @@ func (g *GitHub) ListRepos(ctx context.Context) ([]Repo, error) {
 		_ = token.Revoke(revokeCtx)
 	}()
 
-	var out []Repo
-	for page := 1; ; page++ {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if page > githubMaxPages {
-			return nil, fmt.Errorf("git: %s returned more than %d pages of repositories; "+
-				"it may be ignoring the page parameter", g.host, githubMaxPages)
-		}
-
+	out, err := githubPages(ctx, g.host, func(ctx context.Context, page int) (githubPage, error) {
 		var body struct {
 			TotalCount   int              `json:"total_count"`
 			Repositories []githubRepoJSON `json:"repositories"`
 		}
 		path := fmt.Sprintf("/installation/repositories?per_page=%d&page=%d", githubPageSize, page)
 		if err := g.do(ctx, http.MethodGet, path, "token "+token.Secret, nil, &body); err != nil {
-			return nil, fmt.Errorf("git: list repositories on %s: %w", g.host, err)
+			return githubPage{}, fmt.Errorf("git: list repositories on %s: %w", g.host, err)
 		}
-
+		var p githubPage
 		for _, r := range body.Repositories {
-			out = append(out, r.toRepo())
+			p.repos = append(p.repos, r.toRepo())
 		}
-		// total_count lets the loop stop exactly, rather than spending a
-		// request on an empty page whenever the count is a multiple of
-		// the page size. A short page still ends it, in case the server
-		// does not report a count.
-		if len(body.Repositories) < githubPageSize || len(out) >= body.TotalCount {
-			break
-		}
+		// total_count stops the listing exactly, rather than on an empty
+		// page whenever the count is a multiple of the page size. A short
+		// page ends it too, in case the server reports no count.
+		p.last = (body.TotalCount + githubPageSize - 1) / githubPageSize
+		p.more = len(body.Repositories) >= githubPageSize && (body.TotalCount == 0 || page*githubPageSize < body.TotalCount)
+		return p, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	if len(out) == 0 {

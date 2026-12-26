@@ -49,7 +49,7 @@ func completeModels(env *Env) cobra.CompletionFunc {
 // completeRepos offers the repositories a launch from here reaches, as
 // owner/name, prefixed with the platform when several are configured.
 //
-// @decision(DL-256) @decision(DL-042)
+// @decision(DL-256) @decision(DL-042) @decision(DL-296)
 func completeRepos(env *Env) cobra.CompletionFunc {
 	return completeFlag(env, func(ctx context.Context, prefix string) []cobra.Completion {
 		res, err := env.config()
@@ -60,7 +60,7 @@ func completeRepos(env *Env) cobra.CompletionFunc {
 		if !ok {
 			return nil
 		}
-		list, err := reachableRepos(ctx, c, res.Config)
+		list, err := reachableRepos(ctx, c, res.Config, true)
 		if err != nil {
 			return nil
 		}

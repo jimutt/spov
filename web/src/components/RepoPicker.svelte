@@ -22,8 +22,9 @@
     selected = $bindable([]),
     repos,
     loaded,
+    refreshing = false,
     platforms = [],
-  }: { selected?: RepoRef[]; repos: Repo[]; loaded: boolean; platforms?: PlatformTier[] | null } = $props();
+  }: { selected?: RepoRef[]; repos: Repo[]; loaded: boolean; refreshing?: boolean; platforms?: PlatformTier[] | null } = $props();
 
   let filter = $state('');
   const matching = $derived(repos.filter((r) => repoMatches(r, filter)));
@@ -87,4 +88,8 @@
       </p>
     {/each}
   </div>
+  <!-- @decision(DL-297) -->
+  {#if refreshing}
+    <p class="m-0 border-t border-rule px-2.5 py-1.5 text-sm text-soft">Refreshing the list…</p>
+  {/if}
 </div>

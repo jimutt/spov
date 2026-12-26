@@ -157,7 +157,7 @@ Launches never build the base sandbox image. Run `spov serve image build` once o
 
 Add-on variants build on first use unless `modal.build_on_demand: false` ([configuration.md](../docs/configuration.md#add-ons)). Hosted servers limit on-demand builds in memory to **1 concurrent build** and **5 new variants per 24 hours** per user (and 2 concurrent builds per replica overall). Set `modal.build_on_demand: false` and prebuild approved variants for untrusted or tightly budgeted deployments.
 
-**Repository listing cache:** `GET /api/v1/repos` is cached in memory per replica for **60 seconds** per user and credential tier (coalescing concurrent misses) to protect your GitHub App rate limit. Credential updates invalidate the relevant cache immediately on that replica and within 60 seconds on others.
+**Repository listing cache:** `GET /api/v1/repos` is cached in memory per replica for **60 seconds** per user and credential tier (coalescing concurrent misses) to protect your GitHub App rate limit. The launch forms show an older list, **up to 24 hours** old, while a new one is read. A credential update clears the user's lists on the replica that took it; another replica may still show the old one's repository names, to the same user, until its own next read finishes.
 
 ---
 

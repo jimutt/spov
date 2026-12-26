@@ -663,8 +663,8 @@ func (c *Client) ExportSessionSync(ctx context.Context, ref string) (server.Sync
 //
 // @decision(DL-028)
 func (c *Client) ListRepos(ctx context.Context) (repos []server.RepoView, warnings []string, err error) {
-	repos, warnings, _, err = c.ListReposFor(ctx, nil)
-	return repos, warnings, err
+	l, err := c.ListReposFor(ctx, ReposQuery{})
+	return l.Repos, l.Warnings, err
 }
 
 // ReposTimeout bounds the repository listing, which reads every forge
@@ -673,27 +673,54 @@ func (c *Client) ListRepos(ctx context.Context) (repos []server.RepoView, warnin
 // @decision(DL-289)
 const ReposTimeout = 110 * time.Second
 
-// ListReposFor is ListRepos with the platforms whose launch prefers the
-// organisation's credential, and the tier each platform resolves to
-// under that preference.
+// ReposQuery is what a repository listing is asked with.
+type ReposQuery struct {
+	// PreferShared are the platforms whose launch prefers the
+	// organisation's credential. @decision(DL-042)
+	PreferShared []string
+	// Stale takes a kept listing up to a day old rather than wait, and
+	// TiersOnly the platforms with no listing. An older server ignores
+	// both. @decision(DL-295)
+	Stale     bool
+	TiersOnly bool
+}
+
+// RepoListing is the server's answer to ReposQuery.
+type RepoListing struct {
+	Repos     []server.RepoView     `json:"repos"`
+	Warnings  []string              `json:"warnings"`
+	Platforms []server.PlatformTier `json:"platforms"`
+	// Incomplete is set when a forge failed, so repositories may be
+	// missing. @decision(DL-295)
+	Incomplete bool `json:"incomplete"`
+}
+
+// ListReposFor is ListRepos as q asks, with the tier each platform
+// resolves to under q's preference.
 //
 // @decision(DL-042)
-func (c *Client) ListReposFor(ctx context.Context, preferShared []string) ([]server.RepoView, []string, []server.PlatformTier, error) {
-	var out struct {
-		Repos     []server.RepoView     `json:"repos"`
-		Warnings  []string              `json:"warnings"`
-		Platforms []server.PlatformTier `json:"platforms"`
+func (c *Client) ListReposFor(ctx context.Context, q ReposQuery) (RepoListing, error) {
+	var out RepoListing
+	query := url.Values{}
+	if len(q.PreferShared) > 0 {
+		query.Set("prefer_shared", strings.Join(q.PreferShared, ","))
+	}
+	if q.Stale {
+		query.Set("stale", "true")
+	}
+	if q.TiersOnly {
+		query.Set("tiers_only", "true")
 	}
 	path := "repos"
-	if len(preferShared) > 0 {
-		path += "?prefer_shared=" + url.QueryEscape(strings.Join(preferShared, ","))
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	slow := *c.httpClient()
 	slow.Timeout = ReposTimeout
 	reader := *c
 	reader.HTTP = &slow
 	err := reader.do(ctx, http.MethodGet, path, nil, &out)
-	return out.Repos, out.Warnings, out.Platforms, err
+	return out, err
 }
 
 // CreateJob asks for an autonomous job and returns it. The run happens

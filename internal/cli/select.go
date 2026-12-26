@@ -171,7 +171,7 @@ func (e *Env) refsInteractively(ctx context.Context, c *client.Client, cfg confi
 			config.ProjectFileName)
 	}
 
-	list, err := reachableRepos(ctx, c, cfg)
+	list, err := reachableRepos(ctx, c, cfg, false)
 	if err != nil {
 		return nil, fmt.Errorf("listing repositories: %w", err)
 	}
@@ -351,9 +351,9 @@ func (e *Env) selectionsFor(ctx context.Context, cfg config.Config, refs []serve
 // at which mattered.
 //
 // @decision(DL-028)
-func (e *Env) listAllRepos(ctx context.Context, cfg config.Config) ([]git.PlatformRepo, []string, error) {
+func (e *Env) listAllRepos(ctx context.Context, cfg config.Config) (available []git.PlatformRepo, failures []string, failed bool, err error) {
 	if len(cfg.Platforms) == 0 {
-		return nil, nil, e.noPlatforms()
+		return nil, nil, false, e.noPlatforms()
 	}
 	type result struct {
 		repos []git.PlatformRepo
@@ -381,16 +381,16 @@ func (e *Env) listAllRepos(ctx context.Context, cfg config.Config) ([]git.Platfo
 	}
 	wg.Wait()
 
-	var (
-		available []git.PlatformRepo
-		failures  []string
-		errs      []error
-	)
+	var errs []error
 	for _, r := range results {
 		available = append(available, r.repos...)
 		if r.fail != "" {
 			failures = append(failures, r.fail)
 			errs = append(errs, r.err)
+			// No credential and no repositories are answers.
+			//
+			// @decision(DL-295)
+			failed = failed || !errors.Is(r.err, credentials.ErrNotFound) && !errors.Is(r.err, git.ErrNoRepos)
 		}
 	}
 	// When nothing could be listed there is no picker to fall back to,
@@ -398,9 +398,9 @@ func (e *Env) listAllRepos(ctx context.Context, cfg config.Config) ([]git.Platfo
 	// built for each platform, and still wraps the underlying errors so
 	// callers can test for ErrNoRepos.
 	if len(errs) == len(cfg.Platforms) {
-		return nil, nil, fmt.Errorf("%s (%w)", strings.Join(failures, "; "), errors.Join(errs...))
+		return nil, nil, false, fmt.Errorf("%s (%w)", strings.Join(failures, "; "), errors.Join(errs...))
 	}
-	return available, failures, nil
+	return available, failures, failed, nil
 }
 
 // listRepos lists one platform's repositories.

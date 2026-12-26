@@ -250,7 +250,7 @@ func TestServerListsRepositoriesAcrossPlatforms(t *testing.T) {
 	f.http.Close()
 	f.startServer()
 
-	repos, warnings, err := f.deps.Forge.ListRepos(context.Background())
+	repos, warnings, _, err := f.deps.Forge.ListRepos(context.Background())
 	if err != nil {
 		t.Fatalf("one failing platform aborted the listing: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestServerListsRepositoriesAcrossPlatforms(t *testing.T) {
 	}
 
 	f.platform.ListErr = errors.New("down too")
-	if _, _, err := f.deps.Forge.ListRepos(context.Background()); err == nil {
+	if _, _, _, err := f.deps.Forge.ListRepos(context.Background()); err == nil {
 		t.Fatal("expected an error when no platform could be listed")
 	}
 }

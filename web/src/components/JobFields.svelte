@@ -43,7 +43,7 @@
     templates,
   }: {
     draft: JobDraft;
-    repos: Read<Repos>;
+    repos: Read<Repos> & { refreshing?: boolean };
     models: Read<Models>;
     me: Read<Me>;
     templates: Read<Template[]>;
@@ -131,7 +131,7 @@
 <fieldset class="mb-7 min-w-0 border-0 p-0">
   <legend class={label}>Repositories</legend>
   <Warnings warnings={repos.data?.warnings ?? []} class="mb-3" />
-  <RepoPicker bind:selected={draft.repos} repos={repos.data?.repos ?? []} loaded={repos.loaded} platforms={repos.data?.platforms} />
+  <RepoPicker bind:selected={draft.repos} repos={repos.data?.repos ?? []} loaded={repos.loaded} refreshing={repos.refreshing} platforms={repos.data?.platforms} />
   <p class={help}>Each one is cloned into <code class="font-mono text-ink">/workspace</code>.</p>
 </fieldset>
 

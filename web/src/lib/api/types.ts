@@ -2211,8 +2211,12 @@ export interface components {
              * @example https://example.com/schemas/ReposOutputBody.json
              */
             readonly $schema?: string;
+            /** @description A forge or a credential failed, so repositories may be missing; the warnings say which */
+            incomplete?: boolean;
             platforms?: components["schemas"]["PlatformTier"][] | null;
             repos: components["schemas"]["RepoView"][] | null;
+            /** @description The listing is an older one and is being read again: ask without stale for the new one */
+            stale?: boolean;
             warnings?: string[] | null;
         };
         ResumeRequest: {
@@ -5302,6 +5306,10 @@ export interface operations {
             query?: {
                 /** @description Comma-separated platform names whose launch prefers the organisation's credential */
                 prefer_shared?: string;
+                /** @description Answer at once with a kept listing up to a day old, and read it again behind the answer */
+                stale?: boolean;
+                /** @description Answer with the platforms alone, and list no repositories */
+                tiers_only?: boolean;
             };
             header?: never;
             path?: never;

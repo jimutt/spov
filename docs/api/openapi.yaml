@@ -2115,6 +2115,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        incomplete:
+          description: A forge or a credential failed, so repositories may be missing; the warnings say which
+          type: boolean
         platforms:
           items:
             $ref: "#/components/schemas/PlatformTier"
@@ -2127,6 +2130,9 @@ components:
           type:
             - array
             - "null"
+        stale:
+          description: "The listing is an older one and is being read again: ask without stale for the new one"
+          type: boolean
         warnings:
           items:
             type: string
@@ -5457,6 +5463,20 @@ paths:
           schema:
             description: Comma-separated platform names whose launch prefers the organisation's credential
             type: string
+        - description: Answer at once with a kept listing up to a day old, and read it again behind the answer
+          explode: false
+          in: query
+          name: stale
+          schema:
+            description: Answer at once with a kept listing up to a day old, and read it again behind the answer
+            type: boolean
+        - description: Answer with the platforms alone, and list no repositories
+          explode: false
+          in: query
+          name: tiers_only
+          schema:
+            description: Answer with the platforms alone, and list no repositories
+            type: boolean
       responses:
         "200":
           content:

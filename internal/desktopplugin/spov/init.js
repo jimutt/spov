@@ -493,7 +493,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 }),
             );
             const said = [all.error, ...all.warnings].filter(Boolean).map((text) => line(text, text === all.error ? "status-danger" : "text-weak"));
-            const nothing = all.reading && !all.list.length ? "Asking spov for your repositories..." : search.Text().trim() ? "No repository matches. Type owner/name for one that is not listed." : "No repositories. Type one as owner/name.";
+            const nothing = all.reading && !all.list.length ? "Asking spov for your repositories... You can type owner/name meanwhile." : search.Text().trim() ? "No repository matches. Type owner/name for one that is not listed." : "No repositories. Type one as owner/name.";
             const busy = starting ? "Starting the sandbox..." : a && a.busy !== "" ? `${a.busy}...` : "";
             return ui.col({ key: "spov-choose", w: "full", h: "full" }, [
                 ui.col({ w: "full", px: 16, pt: 16, pb: 8, gap: 10 }, [
@@ -521,7 +521,8 @@ module.exports = plugin.defineWindow((ctx) => {
                       ])
                     : ui.col({ w: "full", grow: 1, minH: 0 }, [line(nothing, "text-weak")]),
                 ui.row({ w: "full", px: 16, py: 12, gap: 10, align: "center" }, [
-                    ui.text(busy || (choice.length ? `${choice.length} chosen` : "Choose one or more repositories"), { size: 12, color: "text-weak" }),
+                    // @decision(DL-296)
+                    ui.text(busy || `${choice.length ? `${choice.length} chosen` : "Choose one or more repositories"}${all.reading && all.list.length ? " · refreshing the list" : ""}`, { size: 12, color: "text-weak" }),
                     ui.spacer(),
                     ui.button({ key: "spov-start", text: "Start", variant: "primary", loading: starting, disabled: !startable(), onPress: launch }),
                 ]),

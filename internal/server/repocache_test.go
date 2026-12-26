@@ -156,7 +156,7 @@ func TestTwoUsersAndTwoTiersDoNotShareARepositoryListing(t *testing.T) {
 	bob := auth.Principal{OrgID: "acme", UserID: "bob"}
 	otherOrg := auth.Principal{OrgID: "other", UserID: "alice"}
 	for _, p := range []auth.Principal{alice, bob, otherOrg, alice, bob, otherOrg} {
-		repos, _, err := svc.tieredListing(ctx, p)
+		repos, _, _, err := svc.tieredListing(ctx, p, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +181,7 @@ func TestStoringOrRemovingACredentialDropsTheUsersListings(t *testing.T) {
 	f, calls, _ := repoFixture(t)
 	svc := f.srv.Service()
 	bob := auth.Principal{OrgID: auth.LocalID, UserID: "bob"}
-	if _, _, err := svc.tieredListing(context.Background(), bob); err != nil {
+	if _, _, _, err := svc.tieredListing(context.Background(), bob, false); err != nil {
 		t.Fatal(err)
 	}
 	f.listRepos()
@@ -204,7 +204,7 @@ func TestStoringOrRemovingACredentialDropsTheUsersListings(t *testing.T) {
 	if n := calls.of(auth.LocalID, auth.LocalID, TierUser); n != 3 {
 		t.Errorf("%d reads after removing it, want 3", n)
 	}
-	if _, _, err := svc.tieredListing(context.Background(), bob); err != nil {
+	if _, _, _, err := svc.tieredListing(context.Background(), bob, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := calls.of(auth.LocalID, "bob", TierUser); n != 1 {
@@ -225,7 +225,7 @@ func TestTheOrganisationsAppChangeDropsTheOrganisationsListings(t *testing.T) {
 	theirs := auth.Principal{OrgID: "another", UserID: "alice"}
 	warm := func() {
 		for _, p := range []auth.Principal{mine, theirs} {
-			if _, _, err := svc.tieredListing(ctx, p); err != nil {
+			if _, _, _, err := svc.tieredListing(ctx, p, false); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -266,39 +266,39 @@ func TestThePlainRepositoryListingIsCachedPerResolvedTiers(t *testing.T) {
 	p := auth.Principal{OrgID: auth.LocalID, UserID: auth.LocalID}
 	counting := &countingListForge{Forge: f.forge}
 	for range 3 {
-		if _, _, err := svc.plainListing(ctx, p, counting, tiers); err != nil {
+		if _, _, _, err := svc.plainListing(ctx, p, counting, tiers, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if counting.n != 1 {
 		t.Errorf("%d forge reads for three listings", counting.n)
 	}
-	if _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "gh", Tier: TierOrg}}); err != nil {
+	if _, _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "gh", Tier: TierOrg}}, false); err != nil {
 		t.Fatal(err)
 	}
 	if counting.n != 2 {
 		t.Errorf("another tier shared the entry: %d reads", counting.n)
 	}
 	clk.add(RepoListTTL)
-	if _, _, err := svc.plainListing(ctx, p, counting, tiers); err != nil || counting.n != 3 {
+	if _, _, _, err := svc.plainListing(ctx, p, counting, tiers, false); err != nil || counting.n != 3 {
 		t.Errorf("after the minute: %d reads, %v", counting.n, err)
 	}
 	counting.warn = []string{"gh: rate limited"}
 	counting.n = 0
 	for range 2 {
-		if _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "cf", Tier: TierUser}}); err != nil {
+		if _, _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "cf", Tier: TierUser}}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if counting.n != 2 {
-		t.Errorf("a listing with a warning was kept: %d reads", counting.n)
+		t.Errorf("a listing a forge failed on was kept: %d reads", counting.n)
 	}
 	counting.err = errors.New("forge down")
-	if _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "xx", Tier: TierUser}}); err == nil {
+	if _, _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "xx", Tier: TierUser}}, false); err == nil {
 		t.Error("the forge's error was swallowed")
 	}
 	counting.err = nil
-	if _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "xx", Tier: TierUser}}); err != nil {
+	if _, _, _, err := svc.plainListing(ctx, p, counting, []PlatformTier{{Platform: "xx", Tier: TierUser}}, false); err != nil {
 		t.Errorf("the error was served from the cache: %v", err)
 	}
 }
@@ -310,19 +310,19 @@ type countingListForge struct {
 	err  error
 }
 
-func (c *countingListForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, error) {
+func (c *countingListForge) ListRepos(ctx context.Context) ([]git.PlatformRepo, []string, bool, error) {
 	c.n++
 	if c.err != nil {
-		return nil, nil, c.err
+		return nil, nil, false, c.err
 	}
-	repos, _, err := c.Forge.ListRepos(ctx)
-	return repos, c.warn, err
+	repos, _, _, err := c.Forge.ListRepos(ctx)
+	return repos, c.warn, len(c.warn) > 0, err
 }
 
-// TestTheRepositoryCacheIsBounded: past its size the expired entries go,
-// then the oldest.
+// TestTheRepositoryCacheIsBounded: past its size, or its repositories,
+// the oldest go.
 //
-// @decision(DL-134)
+// @decision(DL-134) @decision(DL-295)
 func TestTheRepositoryCacheIsBounded(t *testing.T) {
 	clk := &clock{t: time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)}
 	c := newRepoCache(clk.now)
@@ -339,9 +339,23 @@ func TestTheRepositoryCacheIsBounded(t *testing.T) {
 	if _, ok := c.get(key("a")); ok {
 		t.Error("the oldest entry should have been evicted")
 	}
-	clk.add(RepoListTTL)
+	clk.add(RepoListStale)
 	c.put(key("e"), repoEntry{})
 	if len(c.entries) != 1 {
 		t.Errorf("%d entries after the others expired, want 1", len(c.entries))
+	}
+
+	// The repositories held are bounded too.
+	c.max, c.maxRepos = 10, 5
+	of := func(n int) repoEntry { return repoEntry{plain: make([]RepoView, n)} }
+	c.put(key("f"), of(3))
+	clk.add(time.Second)
+	c.put(key("g"), of(3))
+	if _, ok := c.get(key("f")); ok || c.held != 3 {
+		t.Errorf("%d repositories held, want the older entry gone", c.held)
+	}
+	c.put(key("g"), of(6))
+	if _, ok := c.get(key("g")); ok || c.held != 0 {
+		t.Errorf("a listing past the bound was kept, or left its old one: %d held", c.held)
 	}
 }
