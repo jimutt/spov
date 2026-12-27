@@ -144,7 +144,7 @@ func TestAPartialVersionResolvesToTheNewestReleaseItCovers(t *testing.T) {
 		"postgres@14.24",
 		"python@3.13.11",
 		"redis@7.4.10",
-		"rust@1.100.1",
+		"rust@1.101.0",
 		"node@22.23.3",
 	}
 	if strings.Join(got, " ") != strings.Join(sortLike(want, got), " ") {

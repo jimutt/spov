@@ -78,7 +78,7 @@ sandbox:
 
 # --- OpenCode ------------------------------------------------------------------
 opencode:
-  version: 2.6.5                    # pinned OpenCode version: sandbox must match exactly, local client is graded against it
+  version: 2.6.7                    # pinned OpenCode version: sandbox must match exactly, local client is graded against it
   port: 4096
 
 # --- Modal -----------------------------------------------------------------------
@@ -234,7 +234,7 @@ See [`deploy/README.md`](../deploy/README.md) for full hosted deployment details
 | `postgres` | major version from `apt.postgresql.org` (`postgres@14`); auto-started | `17` |
 | `redis` | `major.minor` or exact from `packages.redis.io` (`redis@7.2`, `redis@7.2.16`); auto-started | `8.0` |
 | `ruby` | semver (`3.4`, `3.4.13`), via mise | `3.4.13` |
-| `rust` | `stable` or semver (`1.90`, `1.100.1`), via mise/rustup | `1.100.1` |
+| `rust` | `stable` or semver (`1.90`, `1.101.0`), via mise/rustup | `1.101.0` |
 | `node`, `python`, `go`, `bun`, `uv` | any semver mise installs (`node@22`, `python@3.12`) | base image version |
 
 Pinning a default language installs it alongside the base version (setting it as the sandbox default; repo version files still win). Requesting a default language at the base image's exact version is a no-op.
