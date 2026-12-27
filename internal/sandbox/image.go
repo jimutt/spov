@@ -95,6 +95,12 @@ var openCodeTargets = []struct{ Arch, Target string }{
 //
 // @decision(DL-032) @decision(DL-200)
 var openCodeReleases = map[string]openCodeRelease{
+	"2.6.7": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
+		"linux-x64-baseline": "sha512-Eyx9g0Exkm1EukCL8FWOSwBVfuNxOUHBJz/hsJjizjj+oBD86utXfJ8cs9ucGoJ+vippZe3UfqFSaQS6+39RmA==",
+		"linux-arm64":        "sha512-AorHS/AjYMOe28JI/EWBVpNLf7eQSMpU8sGf8rK8SENixtiKGtYxPRGdwPvNUVtyf+5tuVgiwmmOiZdiS4K1Ug==",
+		"darwin-x64":         "sha512-co0JHA+WZ+C+/0DY4kt15R5+IVCOPWLJZO/nlOef4NxoKC6w7q7Ljq9YykTpQfN2jcsNTLUaxjF1vs+i3+ZACg==",
+		"darwin-arm64":       "sha512-mgAUxpX7mVpQRyMUaEFw2/bZI6GiVSr56aCCEShJGHRB+AYIG9bZhj/+v4VCITClBbUVKxu8PV1Q6F2tWAYtHw==",
+	}},
 	"2.6.5": {Scope: "@opencode", Binary: "opencode", Integrity: map[string]string{
 		"linux-x64-baseline": "sha512-c9Q4DHAK8Z4RhitLrxX+2YownlVSZSSYBnE/ws+6ZPZTVtWtphoPiP8Y7P2AhhB2hp3G7MGl0rSfDF0l8/CWSg==",
 		"linux-arm64":        "sha512-Js0P8FCz+Z27LWRxScnuWoXvfF+4RCj0ZF36PlXLexexfSvD8XaZPBUfO+50bF6dW383EdlcvNdKCTe1CDlLhA==",
@@ -179,7 +185,7 @@ const (
 	// GhVersion is the GitHub CLI.
 	GhVersion = "2.108.0"
 	// GlabVersion is the GitLab CLI.
-	GlabVersion = "1.140.0"
+	GlabVersion = "1.141.0"
 )
 
 // cliSHA256 is each CLI's release artefact's sha256 per Debian
@@ -198,8 +204,8 @@ var cliSHA256 = map[string]map[string]string{
 		"arm64": "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
 	},
 	"glab": {
-		"amd64": "122d79b077a23cebe169e9fc529b2fb94dcb7591babf9dfd6ece0ef32ef12b3c",
-		"arm64": "1ba946e3599f9a32ffde4726c11aa9a24e7640ae80c6933a03e754e5600767b5",
+		"amd64": "0147da1669cc0833533cc31d444294a9cac14577637eb181a327383c7a063893",
+		"arm64": "0ecd71faac5a744fbf0abd35224d2bda3a008f6211effd7190020c1f461d0e5e",
 	},
 }
 

@@ -12,12 +12,12 @@ import (
 )
 
 // What the two programs print for --version, recorded from 2.6.7 and
-// 2.6.5. Re-check both on an OpenCode bump.
+// 2.6.7. Re-check both on an OpenCode bump.
 //
 // @decision(DL-270)
 const (
 	desktopVersionOutput = "opencode-rune 2.6.7 (stable)\n"
-	cliVersionOutput     = "opencode v2.6.5\n"
+	cliVersionOutput     = "opencode v2.6.7\n"
 )
 
 func TestTheDesktopAppIsToldFromTheCLIByItsVersionOutput(t *testing.T) {
@@ -76,14 +76,14 @@ func TestTheDesktopAppIsFoundWhereItIsInstalled(t *testing.T) {
 					}
 					return "", os.ErrNotExist
 				},
-			}.Locate(context.Background(), "2.6.5")
+			}.Locate(context.Background(), "2.6.7")
 			if tt.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.err) {
 					t.Fatalf("err = %v, want %q", err, tt.err)
 				}
 				return
 			}
-			if err != nil || got.Path != tt.want || got.Version != "2.6.7" || got.Drift != PatchDrift {
+			if err != nil || got.Path != tt.want || got.Version != "2.6.7" || got.Drift != Exact {
 				t.Errorf("found %+v, %v; want %s", got, err, tt.want)
 			}
 		})
@@ -98,7 +98,7 @@ func TestTheClientLocatorSkipsTheDesktopApp(t *testing.T) {
 	dir := t.TempDir()
 	app := writeProgram(t, filepath.Join(dir, "app"), "echo 'opencode-rune 2.6.7 (stable)'")
 	l := Locator{LookPath: func(string) (string, error) { return app, nil }}
-	_, err := l.Locate(context.Background(), "2.6.5")
+	_, err := l.Locate(context.Background(), "2.6.7")
 	if !errors.Is(err, ErrBinaryNotFound) || !strings.Contains(err.Error(), "desktop app") {
 		t.Errorf("err = %v, want no client found and why", err)
 	}
@@ -107,9 +107,9 @@ func TestTheClientLocatorSkipsTheDesktopApp(t *testing.T) {
 	}
 
 	home := filepath.Join(dir, "home")
-	cli := writeProgram(t, filepath.Join(home, InstallDir, BinaryName), "echo 'opencode v2.6.4'")
+	cli := writeProgram(t, filepath.Join(home, InstallDir, BinaryName), "echo 'opencode v2.6.6'")
 	l.HomeDir = home
-	if got, err := l.Locate(context.Background(), "2.6.5"); err != nil || got.Path != cli {
+	if got, err := l.Locate(context.Background(), "2.6.7"); err != nil || got.Path != cli {
 		t.Errorf("found %+v, %v; want the CLI beside it", got, err)
 	}
 }

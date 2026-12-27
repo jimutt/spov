@@ -37,15 +37,15 @@ const CorepackVersion = "0.37.0"
 // MiseVersion is the pinned mise release.
 //
 // @decision(DL-032)
-const MiseVersion = "2026.12.14"
+const MiseVersion = "2026.12.19"
 
 // miseTargets maps a Debian architecture to mise's release target and
 // the sha256 of that binary, from the release's SHASUMS256.txt.
 //
 // @decision(DL-032)
 var miseTargets = []struct{ Arch, Target, SHA256 string }{
-	{"amd64", "x64", "84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a"},
-	{"arm64", "arm64", "ccb47c46a9e728ab2fb7943219d8ea42ab290084febd5fe090253d1a6484aba7"},
+	{"amd64", "x64", "0ac81ba56d0b4fbe8830b1baf795ff40f98cde7ee930433d6b377f94dabad238"},
+	{"arm64", "arm64", "82007d83212d1ff054828269b6a5fcffc6036361c2af0d39b11b3a7891fdc868"},
 }
 
 // The directories tools live in. Everything installed globally lands in

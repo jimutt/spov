@@ -356,7 +356,7 @@ var addons = append([]Addon{
 	},
 	{
 		Name:     "rust",
-		Default:  "1.100.1",
+		Default:  "1.101.0",
 		versions: regexp.MustCompile(`^(stable|[0-9]+\.[0-9]+(\.[0-9]+)?)$`),
 		exact:    exactSemver,
 		index:    mise("rust"),

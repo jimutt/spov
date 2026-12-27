@@ -13,17 +13,17 @@
   },
   "dependencies": {
     "@astrojs/svelte": "9.1.7",
-    "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
-    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
-    "astro": "7.5.2",
-    "dompurify": "3.5.1",
-    "marked": "18.4.2",
+    "@fontsource-variable/atkinson-hyperlegible-mono": "6.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
+    "astro": "7.5.3",
+    "dompurify": "3.5.2",
+    "marked": "18.4.4",
     "openapi-fetch": "0.17.0",
-    "svelte": "5.62.0"
+    "svelte": "5.63.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@tailwindcss/vite": "4.3.5",
     "jsdom": "31.3.0",
     "openapi-typescript": "7.13.0",

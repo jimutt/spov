@@ -18,7 +18,7 @@ permissions: {}
 env:
   GO_VERSION: "1.27.5"
   GOVULNCHECK_VERSION: "v1.11.0"
-  GORELEASER_VERSION: "v2.20.6"
+  GORELEASER_VERSION: "v2.20.7"
 
 jobs:
   release:

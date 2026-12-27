@@ -1843,28 +1843,16 @@
        "codemode_vm": {
         "type": "boolean"
        },
-       "codemode_wait": {
-        "type": "boolean"
-       },
        "compaction_jobs": {
         "type": "boolean"
        },
        "console_watches": {
         "type": "boolean"
        },
-       "env_secrets": {
-        "type": "boolean"
-       },
        "full_codemode": {
         "type": "boolean"
        },
        "home_memory": {
-        "type": "boolean"
-       },
-       "identity_status": {
-        "type": "boolean"
-       },
-       "idle_compaction": {
         "type": "boolean"
        },
        "image_generate": {
@@ -1908,6 +1896,9 @@
           "type": "object"
          }
         ]
+       },
+       "litellm_gateways": {
+        "type": "boolean"
        },
        "location_idle_timeout": {
         "anyOf": [
@@ -2788,16 +2779,6 @@
      "experimental": {
       "additionalProperties": false,
       "properties": {
-       "env_secrets": {
-        "anyOf": [
-         {
-          "type": "boolean"
-         },
-         {
-          "type": "null"
-         }
-        ]
-       },
        "mcp_apps": {
         "anyOf": [
          {
@@ -3380,83 +3361,6 @@
       "$ref": "#/components/schemas/Credential.External"
      }
     ]
-   },
-   "EnvSecret.ID": {
-    "pattern": "^sec_",
-    "type": "string"
-   },
-   "EnvSecret.Name": {
-    "description": "POSIX-style uppercase environment variable name (e.g. ELEVENLABS_API_KEY).",
-    "maxLength": 128,
-    "minLength": 1,
-    "type": "string"
-   },
-   "EnvSecret.Scope": {
-    "enum": [
-     "global",
-     "project"
-    ],
-    "type": "string"
-   },
-   "EnvSecret.SetInput": {
-    "additionalProperties": false,
-    "properties": {
-     "name": {
-      "$ref": "#/components/schemas/EnvSecret.Name"
-     },
-     "projectID": {
-      "$ref": "#/components/schemas/Project.ID"
-     },
-     "scope": {
-      "$ref": "#/components/schemas/EnvSecret.Scope"
-     },
-     "value": {
-      "maxLength": 65536,
-      "minLength": 1,
-      "type": "string"
-     }
-    },
-    "required": [
-     "name",
-     "value",
-     "scope"
-    ],
-    "type": "object"
-   },
-   "EnvSecret.Summary": {
-    "additionalProperties": false,
-    "properties": {
-     "id": {
-      "$ref": "#/components/schemas/EnvSecret.ID"
-     },
-     "name": {
-      "$ref": "#/components/schemas/EnvSecret.Name"
-     },
-     "projectID": {
-      "$ref": "#/components/schemas/Project.ID"
-     },
-     "scope": {
-      "$ref": "#/components/schemas/EnvSecret.Scope"
-     },
-     "timeCreated": {
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-     },
-     "timeUpdated": {
-      "maximum": 9007199254740991,
-      "minimum": 0,
-      "type": "integer"
-     }
-    },
-    "required": [
-     "id",
-     "name",
-     "scope",
-     "timeCreated",
-     "timeUpdated"
-    ],
-    "type": "object"
    },
    "Event.ID": {
     "pattern": "^evt_",
@@ -9355,6 +9259,15 @@
      "directory": {
       "type": "string"
      },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/Plugin.GuiFile"
+      },
+      "type": "array"
+     },
+     "filesError": {
+      "type": "string"
+     },
      "manifest": {
       "type": "string"
      },
@@ -9370,6 +9283,22 @@
      "manifest",
      "revision",
      "options"
+    ],
+    "type": "object"
+   },
+   "Plugin.GuiFile": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "content"
     ],
     "type": "object"
    },
@@ -15580,9 +15509,6 @@
       "$ref": "#/components/schemas/session.asset.removed"
      },
      {
-      "$ref": "#/components/schemas/env_secret.updated"
-     },
-     {
       "$ref": "#/components/schemas/SessionStatusUpdated"
      },
      {
@@ -16535,55 +16461,6 @@
      "type": {
       "enum": [
        "credential.updated"
-      ],
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "created",
-     "type",
-     "data"
-    ],
-    "type": "object"
-   },
-   "env_secret.updated": {
-    "additionalProperties": false,
-    "properties": {
-     "created": {
-      "type": "number"
-     },
-     "data": {
-      "additionalProperties": false,
-      "properties": {
-       "name": {
-        "$ref": "#/components/schemas/EnvSecret.Name"
-       },
-       "projectID": {
-        "$ref": "#/components/schemas/Project.ID"
-       },
-       "scope": {
-        "$ref": "#/components/schemas/EnvSecret.Scope"
-       }
-      },
-      "required": [
-       "name",
-       "scope"
-      ],
-      "type": "object"
-     },
-     "id": {
-      "$ref": "#/components/schemas/Event.ID"
-     },
-     "location": {
-      "$ref": "#/components/schemas/Location.Ref"
-     },
-     "metadata": {
-      "type": "object"
-     },
-     "type": {
-      "enum": [
-       "env_secret.updated"
       ],
       "type": "string"
      }
@@ -23933,7 +23810,6 @@
           "session.asset.added",
           "session.asset.updated",
           "session.asset.removed",
-          "env_secret.updated",
           "session.status",
           "session.idle",
           "tui.prompt.append",
@@ -24050,7 +23926,6 @@
              "session.asset.added",
              "session.asset.updated",
              "session.asset.removed",
-             "env_secret.updated",
              "session.status",
              "session.idle",
              "tui.prompt.append",
@@ -31110,240 +30985,6 @@
     ]
    }
   },
-  "/api/experimental/secret": {
-   "delete": {
-    "description": "Delete a stored environment secret by name and scope. Experimental: may change without compatibility guarantees.",
-    "operationId": "experimental.secret.remove",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "name",
-      "required": true,
-      "schema": {
-       "$ref": "#/components/schemas/EnvSecret.Name"
-      }
-     },
-     {
-      "in": "query",
-      "name": "scope",
-      "required": true,
-      "schema": {
-       "$ref": "#/components/schemas/EnvSecret.Scope"
-      }
-     },
-     {
-      "in": "query",
-      "name": "projectID",
-      "required": false,
-      "schema": {
-       "$ref": "#/components/schemas/Project.ID"
-      }
-     }
-    ],
-    "responses": {
-     "204": {
-      "description": "<No Content>"
-     },
-     "400": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-        }
-       }
-      },
-      "description": "InvalidRequestError"
-     },
-     "401": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-        }
-       }
-      },
-      "description": "UnauthorizedError"
-     },
-     "403": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
-        }
-       }
-      },
-      "description": "ForbiddenError"
-     }
-    },
-    "security": [],
-    "summary": "Remove environment secret",
-    "tags": [
-     "experimental"
-    ]
-   },
-   "get": {
-    "description": "List stored environment secret metadata (names, scopes, timestamps). Secret values are never returned. Experimental: may change without compatibility guarantees.",
-    "operationId": "experimental.secret.list",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "projectID",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "$ref": "#/components/schemas/Project.ID"
-        }
-       ],
-       "description": "Optional project ID to include project-scoped secrets alongside global secrets."
-      }
-     },
-     {
-      "in": "query",
-      "name": "scope",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "$ref": "#/components/schemas/EnvSecret.Scope"
-        }
-       ],
-       "description": "Optional scope filter: global or project."
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": false,
-         "properties": {
-          "data": {
-           "items": {
-            "$ref": "#/components/schemas/EnvSecret.Summary"
-           },
-           "type": "array"
-          }
-         },
-         "required": [
-          "data"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success"
-     },
-     "400": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-        }
-       }
-      },
-      "description": "InvalidRequestError"
-     },
-     "401": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-        }
-       }
-      },
-      "description": "UnauthorizedError"
-     },
-     "403": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
-        }
-       }
-      },
-      "description": "ForbiddenError"
-     }
-    },
-    "security": [],
-    "summary": "List environment secrets",
-    "tags": [
-     "experimental"
-    ]
-   },
-   "put": {
-    "description": "Create or rotate a write-only environment secret in global or project scope. Experimental: may change without compatibility guarantees.",
-    "operationId": "experimental.secret.set",
-    "parameters": [],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/EnvSecret.SetInput"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": false,
-         "properties": {
-          "data": {
-           "$ref": "#/components/schemas/EnvSecret.Summary"
-          }
-         },
-         "required": [
-          "data"
-         ],
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success"
-     },
-     "400": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-        }
-       }
-      },
-      "description": "InvalidRequestError"
-     },
-     "401": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-        }
-       }
-      },
-      "description": "UnauthorizedError"
-     },
-     "403": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ForbiddenErrorEncoded"
-        }
-       }
-      },
-      "description": "ForbiddenError"
-     }
-    },
-    "security": [],
-    "summary": "Set environment secret",
-    "tags": [
-     "experimental"
-    ]
-   }
-  },
   "/api/experimental/session/import": {
    "post": {
     "description": "Import a projected session transcript at the requested location. Accepts transcripts exported by earlier releases. If parentID is supplied, the parent session must already exist; import parents before children.",
@@ -36707,7 +36348,7 @@
   },
   "/api/plugin/gui": {
    "get": {
-    "description": "Read an active plugin's Psychoscript `./gui-experimental` manifest descriptor (`directory`, `manifest`, `revision`, and `options`). Fails with not found when no active plugin has the id or the plugin exports no supported `./gui-experimental` manifest.",
+    "description": "Read an active plugin's Psychoscript `./gui-experimental` manifest descriptor (`directory`, `manifest`, `revision`, and `options`). Pass `include=files` to also return the folder's UTF-8 source and asset files for web and remote clients. Fails with not found when no active plugin has the id or the plugin exports no supported `./gui-experimental` manifest.",
     "operationId": "plugin.gui",
     "parameters": [
      {
@@ -36745,6 +36386,25 @@
       "required": true,
       "schema": {
        "$ref": "#/components/schemas/Plugin.ID"
+      }
+     },
+     {
+      "in": "query",
+      "name": "include",
+      "required": false,
+      "schema": {
+       "enum": [
+        "files"
+       ],
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "revision",
+      "required": false,
+      "schema": {
+       "type": "string"
       }
      }
     ],
