@@ -237,10 +237,19 @@ func TestAScheduleIsCreatedWithTheJobFlagsAndItsCadence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if !strings.HasPrefix(out, "Created schedule nightly: next run Mon ") || !strings.Contains(stderr, "spov jobs schedule run nightly") {
+	sc := w.stored(t, "nightly")
+	stockholm, err := time.LoadLocation("Europe/Stockholm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next := sc.NextRunAt.In(stockholm); next.Format("Mon 15:04") != "Mon 09:30" {
+		t.Errorf("next run %s", next)
+	}
+	// The line names the year, not the weekday, for a run in another year.
+	if !strings.HasPrefix(out, "Created schedule nightly: next run "+whenIn(sc.NextRunAt, time.Now(), stockholm)) ||
+		!strings.Contains(stderr, "spov jobs schedule run nightly") {
 		t.Errorf("printed %q, %q", out, stderr)
 	}
-	sc := w.stored(t, "nightly")
 	if sc.Cron != "30 9 * * 1" || sc.Zone != "Europe/Stockholm" || sc.State != store.ScheduleActive {
 		t.Errorf("stored cron %q zone %q state %q", sc.Cron, sc.Zone, sc.State)
 	}
