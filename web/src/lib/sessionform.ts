@@ -60,6 +60,8 @@ export async function startAndGo(
   model = "",
   template = "",
   mode = "",
+  /** Told the new session's id before the page is left. @decision(DL-314) */
+  created: (id: string) => void = () => {},
 ): Promise<void> {
   const r = await post(toSessionRequest(repos, model, template, mode));
   if (!r.response.ok) throw new ApiError(r.response.status, r.error as Problem | undefined);
@@ -71,6 +73,7 @@ export async function startAndGo(
     );
   }
   try {
+    created(id);
     go(sessionPath(id));
   } catch {
     throw new Committed(

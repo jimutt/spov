@@ -169,7 +169,7 @@
     /** Called when the user submits a message while `starting` is true. */
     onQueueStart?: (text: string, id: string) => void;
     /** Text handed back into the box (e.g. a cancelled or failed starting queue). */
-    restored?: { seq: number; text: string } | null;
+    restored?: { seq: number; text: string; key?: string } | null;
     /** Called once `restored` has been folded into the box so it is never replayed on remount. */
     onRestoredConsumed?: () => void;
     /**
@@ -765,6 +765,11 @@
     const words = restored.text;
     untrack(() => {
       text = restoredDraft(words, text);
+      // It may have arrived, so it goes again under the same id.
+      if (restored?.key && text === words) {
+        replay = restored.key;
+        replayAct = 'message';
+      }
       rewritten();
       onRestoredConsumed?.();
     });

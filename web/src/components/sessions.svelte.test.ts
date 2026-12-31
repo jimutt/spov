@@ -12,12 +12,21 @@ const stub = vi.hoisted(() => {
   const encoder = new TextEncoder();
   let me: ((r: Response) => void)[] = [];
   const asked: string[] = [];
+  const posts: unknown[] = [];
+  let repos: Promise<void> | undefined;
+  let created: { body: unknown; status: number } = { body: { id: "ses_new" }, status: 202 };
   let events: ReadableStreamDefaultController<Uint8Array> | undefined;
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
     asked.push(path);
+    if (path === "/api/v1/repos") await repos;
+    if (path === "/api/v1/repos") return json({ repos: [{ platform: "github", owner: "acme", name: "payments-api", via: ["user"] }], platforms: [{ platform: "github", tier: "user" }] });
+    if (path === "/api/v1/sessions" && input instanceof Request && input.method === "POST") {
+      posts.push(await input.json());
+      return json(created.body, created.status);
+    }
     if (path === "/api/v1/me") return new Promise<Response>((resolve) => me.push(resolve));
     if (path === "/api/v1/sessions/events")
       return new Response(new ReadableStream<Uint8Array>({ start: (c) => void (events = c) }), {
@@ -29,7 +38,17 @@ const stub = vi.hoisted(() => {
     signedIn: (user = "u") => me.forEach((r) => r(json({ user_id: user, quota: { max_concurrent_sessions: 3, max_concurrent_jobs: 2 } }))),
     signedOut: () => me.forEach((r) => r(json({ status: 401, title: "Unauthorized" }, 401))),
     asked,
+    posts,
+    holdRepos: () => {
+      let letGo = () => {};
+      repos = new Promise((r) => (letGo = r));
+      return letGo;
+    },
+    answerCreate: (body: unknown, status: number) => (created = { body, status }),
     reset: () => {
+      posts.length = 0;
+      repos = undefined;
+      created = { body: { id: "ses_new" }, status: 202 };
       me = [];
       asked.length = 0;
     },
@@ -41,7 +60,7 @@ const stub = vi.hoisted(() => {
 import Identity from "./Identity.svelte";
 import Sessions from "./Sessions.svelte";
 import { nav } from "../lib/api/client";
-import { keepList, keepMe, keptList } from "../lib/kept";
+import { keepList, keepMe, keptFirst, keptList } from "../lib/kept";
 
 const Key = "spov-signed-in";
 beforeEach(() => {
@@ -168,6 +187,96 @@ describe("the sessions page from what the tab kept", () => {
     link.addEventListener("click", (e) => e.preventDefault());
     link.click();
     expect([...document.querySelectorAll(".vt-title")].map((e) => e.textContent)).toEqual(["Dark mode"]);
+    page.done();
+  });
+});
+
+// @decision(DL-314)
+describe("the start box", () => {
+  const recent = { id: "ses_a", name: "a", title: "A", org_id: "o", owner_id: "u", state: "stopped", created_at: "2026-12-31T09:00:00Z", updated_at: "2026-12-31T09:00:00Z", repos: [{ platform: "github", owner: "acme", name: "web" }], estimated_cost: 0, sandbox: {} };
+  let go: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => (go = vi.spyOn(nav, "go").mockImplementation(() => {})));
+  async function ready() {
+    const page = await open();
+    stub.signedIn();
+    await settle();
+    stub.list([recent]);
+    await settle();
+    const box = page.q("start-text") as HTMLTextAreaElement;
+    const write = async (text: string) => {
+      box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      box.value = text;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      await settle();
+    };
+    const key = async (over: object) => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...over }));
+      await settle();
+    };
+    return { ...page, write, key, repo: () => (page.q("start-repo") as HTMLSelectElement).value };
+  }
+
+  it("asks no forge before it is used", async () => {
+    const page = await ready();
+    expect(stub.asked).not.toContain("/api/v1/repos");
+    await page.write("x");
+    expect(stub.asked).toContain("/api/v1/repos");
+    page.done();
+  });
+
+  it("starts in the repository of the newest session or the one the text names, and hands the text over", async () => {
+    const page = await ready();
+    await page.write("Fix the login test");
+    expect(page.repo()).toBe("github/acme/web");
+    await page.write("Fix the login test in payments-api");
+    expect(page.repo()).toBe("github/acme/payments-api");
+    expect(page.q("start-named")).not.toBeNull();
+    await page.key({});
+    expect(stub.posts, "Enter alone starts nothing").toEqual([]);
+    await page.key({ ctrlKey: true });
+    expect(stub.posts).toEqual([{ repos: [{ platform: "github", owner: "acme", name: "payments-api" }] }]);
+    expect(keptFirst("ses_new")).toMatchObject({ text: "Fix the login test in payments-api", key: expect.stringMatching(/^msg_/) });
+    expect(go).toHaveBeenCalledWith("/session/?id=ses_new");
+    await page.key({ ctrlKey: true });
+    expect(stub.posts, "it is on its way").toHaveLength(1);
+    page.done();
+  });
+
+  it("starts nothing before it knows the repositories the text may name, unless one is chosen", async () => {
+    const page = await ready();
+    const letGo = stub.holdRepos();
+    await page.write("Fix the login test in payments-api");
+    await page.key({ ctrlKey: true });
+    expect(stub.posts).toEqual([]);
+    expect(page.q("start-go")!.textContent).toContain("Reading repositories");
+    letGo();
+    await settle();
+    await page.key({ ctrlKey: true });
+    expect(stub.posts).toMatchObject([{ repos: [{ name: "payments-api" }] }]);
+    page.done();
+  });
+
+  it("can be tried again after a refusal, and not after an answer that names no session", async () => {
+    const page = await ready();
+    await page.write("Fix it");
+    stub.answerCreate({ status: 429, title: "Too Many", detail: "five sessions run already" }, 429);
+    await page.key({ metaKey: true });
+    expect(page.text()).toContain("five sessions run already");
+    stub.answerCreate({}, 202);
+    await page.key({ metaKey: true });
+    await page.key({ metaKey: true });
+    expect(stub.posts).toHaveLength(2);
+    expect(go).not.toHaveBeenCalled();
+    page.done();
+  });
+
+  it("starts nothing when the text could not be handed over", async () => {
+    const page = await ready();
+    await page.write("Fix it");
+    sessionStorage.clear();
+    await page.key({ ctrlKey: true });
+    expect(stub.posts).toEqual([]);
+    expect(page.text()).toContain("More options");
     page.done();
   });
 });

@@ -21,6 +21,7 @@
   import SessionEntry from './SessionEntry.svelte';
   import Problem from './Problem.svelte';
   import Logo from './Logo.svelte';
+  import StartBox from './StartBox.svelte';
   import StateMark from './StateMark.svelte';
   import WaitingList from './WaitingList.svelte';
   import { link, pageTitle, primary, secondary } from './ui';
@@ -250,9 +251,9 @@
     <h1 class="{pageTitle} max-md:sr-only">Sessions</h1>
     <!-- The two launch forms' entry points besides the empty state.
          @decision(DL-061) -->
-    <div class="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2">
+    <div class="flex flex-wrap gap-2 max-md:hidden">
       <a class={secondary} href="/jobs/new/">Start a job</a>
-      <a class={primary} href="/sessions/new/">Start a session</a>
+      <a class={secondary} href="/sessions/new/">Start a session</a>
     </div>
   </div>
 
@@ -276,6 +277,9 @@
       >
     {/if}
   </div>
+
+  <!-- @decision(DL-314) -->
+  <StartBox sessions={shown} ready={confirmed} />
 
   {#if streamError}
     <div class="mb-5"><Problem error={streamError} what="your sessions" /></div>

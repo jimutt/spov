@@ -247,8 +247,9 @@ const stub = vi.hoisted(() => {
 });
 
 import SessionDetail from "./SessionDetail.svelte";
+import { Glance, LeftKey, leave } from "../lib/leftoff";
 import { WaitingNoteDelay } from "../lib/steer";
-import { clearKept, keepList, keepMe, keepSession, keptSession, lastOpened } from "../lib/kept";
+import { FirstFor, clearKept, dropFirst, keepList, keepMe, keepSession, keptFirst, keptSession, lastOpened, nameFirst, stashFirst } from "../lib/kept";
 import { Child, foregroundConversations, foregroundLog, subagentConversations, subagentLog } from "../lib/subagent.fixture";
 import { callFrames, childEnd, childStart } from "../lib/subagent.frames";
 import { injectedConversations, injectedLog } from "../lib/injected.fixture";
@@ -2470,6 +2471,191 @@ describe("what moves in an open conversation", () => {
     await settle();
     expect(page.target.textContent).toContain("first task");
     expect(animated.filter((el) => el.parentElement?.dataset.testid === "message")).toHaveLength(0);
+    page.done();
+  });
+});
+
+const wrote = (id: string, text: string, pos: number, at: string) => [
+  { name: "session.inbox.enqueued", source: "opencode", session: "ses_1", role: "user", message: id, delivery: "steer", text, at, pos: pos - 0.5 },
+  { name: "session.inbox.delivered", source: "opencode", session: "ses_1", message: id, at, pos },
+];
+const said = (text: string, pos: number, at: string) => ({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text, at, pos });
+
+// @decision(DL-313)
+describe("the outline", () => {
+  const talk = async () => {
+    const page = await open();
+    [...wrote("m1", "add retries", 1, "2026-09-16T10:00:00Z"), said("Retries are in.", 2, "2026-09-16T10:01:00Z")].forEach((e) => stub.say(e));
+    await settle();
+    expect(page.control("outline-toggle"), "one message needs none").toBeNull();
+    [...wrote("m2", "now the docs", 3, "2026-09-16T10:10:00Z"), said("Docs are in.", 4, "2026-09-16T10:11:00Z")].forEach((e) => stub.say(e));
+    await settle();
+    await new Promise((r) => setTimeout(r, 20));
+    flushSync();
+    return page;
+  };
+  const rows = (page: Awaited<ReturnType<typeof open>>) => [...page.target.querySelectorAll<HTMLElement>("[data-outline]")];
+  const press = async (el: HTMLElement) => {
+    el.click();
+    await settle();
+  };
+
+  it("folds the conversation into what was asked, and a row leads back to its place", async () => {
+    const page = await talk();
+    await press(page.control("outline-toggle")!);
+    expect(rows(page).map((r) => r.dataset.outline)).toEqual(["msg:m1", "msg:m2"]);
+    expect(rows(page)[0].textContent).toContain("Retries are in.");
+    expect(page.target.querySelectorAll('[data-testid="message"]')).toHaveLength(0);
+    const stood = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { stood((this as HTMLElement).dataset.turn); };
+    await press(rows(page)[0]);
+    expect(rows(page)).toHaveLength(0);
+    expect(stood).toHaveBeenCalledWith("msg:m1");
+    delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView;
+    page.done();
+  });
+
+  it("closes on Escape and when a message is sent", async () => {
+    const page = await talk();
+    await press(page.control("outline-toggle")!);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle();
+    expect(rows(page)).toHaveLength(0);
+    await press(page.control("outline-toggle")!);
+    const box = page.box()!;
+    box.value = "and tests";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    page.control("composer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    await settle();
+    expect(rows(page)).toHaveLength(0);
+    expect(page.target.textContent).toContain("and tests");
+    page.done();
+  });
+});
+
+// @decision(DL-312)
+describe("coming back to a session", () => {
+  const Away = 10 * 60_000;
+  beforeEach(() => localStorage.removeItem(LeftKey));
+  it("says what happened since, and draws a line where the reader was", async () => {
+    leave("u", "ses_1", 2, Date.parse("2026-09-16T10:01:00Z"), Date.now() - Away);
+    const page = await open();
+    [
+      ...wrote("m1", "add retries", 1, "2026-09-16T10:00:00Z"), said("First.", 2, "2026-09-16T10:01:00Z"),
+      { name: "session.tool.input.started", source: "opencode", session: "ses_1", call: "c", tool: "shell", at: "2026-09-16T10:02:00Z", pos: 3 },
+      said("Second.", 4, "2026-09-16T10:03:00Z"),
+    ].forEach((e) => stub.say(e));
+    await settle();
+    await new Promise((r) => setTimeout(r, 20));
+    flushSync();
+    const card = page.control("catch-up")!;
+    expect(card.textContent).toContain("10 min ago");
+    expect(card.textContent).toContain("1 command");
+    expect(card.textContent).toContain("1 message");
+    const text = page.target.textContent!;
+    expect(text.indexOf("First.")).toBeLessThan(text.indexOf("You left here"));
+    expect(text.indexOf("You left here")).toBeLessThan(text.indexOf("Second."));
+    (page.control("catch-up-read") as HTMLElement).click();
+    await settle();
+    expect(page.control("catch-up")).toBeNull();
+    expect(page.control("left-here")).not.toBeNull();
+    page.done();
+  });
+
+  it("says nothing when nothing did, and notes the place on the way out", async () => {
+    leave("u", "ses_1", 2, Date.parse("2026-09-16T10:01:00Z"), Date.now() - Away);
+    const page = await open();
+    [...wrote("m1", "add retries", 1, "2026-09-16T10:00:00Z"), said("First.", 2, "2026-09-16T10:01:00Z")].forEach((e) => stub.say(e));
+    await settle();
+    expect(page.control("catch-up")).toBeNull();
+    expect(page.control("left-here")).toBeNull();
+    keepMe({ user_id: "u" });
+    localStorage.removeItem(LeftKey);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem(LeftKey), "a glance notes nothing").toBeNull();
+    window.dispatchEvent(new Event("pageshow"));
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + Glance);
+    window.dispatchEvent(new Event("pagehide"));
+    vi.restoreAllMocks();
+    expect(JSON.parse(localStorage.getItem(LeftKey)!).places.ses_1).toMatchObject({ pos: 2, seen: Date.parse("2026-09-16T10:01:00Z") });
+    page.done();
+  });
+});
+
+// @decision(DL-314)
+describe("a session started with its first message", () => {
+  beforeEach(() => {
+    dropFirst("ses_1");
+    keepMe({ user_id: "u" });
+  });
+  const handOver = (at = Date.now()) => {
+    expect(stashFirst({ key: "msg_first", text: "fix the login", at })).toBe(true);
+    nameFirst("ses_1");
+  };
+  const opened = async () => {
+    const page = await open();
+    await settle();
+    await settle();
+    return page;
+  };
+
+  it("holds it until the sandbox runs, sends it under its id once, and keeps it until then", async () => {
+    handOver();
+    stub.sessionState("starting");
+    const page = await opened();
+    expect(page.target.textContent).toContain("fix the login");
+    expect(page.control("message-starting-wait")).not.toBeNull();
+    expect(stub.bodies()).toEqual([]);
+    expect(keptFirst("ses_1"), "a reload would find it").toBeDefined();
+    page.done();
+
+    stub.sessionState("running");
+    const again = await opened();
+    expect(stub.bodies()).toMatchObject([{ id: "msg_first", text: "fix the login" }]);
+    expect(keptFirst("ses_1")).toBeUndefined();
+    again.done();
+  });
+
+  it("gives the words back when the wait is cancelled", async () => {
+    handOver();
+    stub.sessionState("starting");
+    const page = await opened();
+    (page.control("message-starting-cancel") as HTMLElement).click();
+    await settle();
+    expect(page.box()!.value).toBe("fix the login");
+    expect(keptFirst("ses_1")).toBeUndefined();
+    page.done();
+  });
+
+  it("never sends it into a later run: a session that had ended shows it and forgets it", async () => {
+    handOver();
+    stub.sessionState("stopped");
+    const page = await opened();
+    expect(stub.bodies()).toEqual([]);
+    expect(keptFirst("ses_1")).toBeUndefined();
+    expect(page.control("never-sent")?.textContent ?? page.box()?.value).toContain("fix the login");
+    page.done();
+  });
+
+  it("is a draft when it is found long after", async () => {
+    handOver(Date.now() - FirstFor - 1);
+    stub.sessionState("running");
+    const page = await opened();
+    expect(stub.bodies()).toEqual([]);
+    expect(page.box()!.value).toBe("fix the login");
+    page.done();
+  });
+
+  it("is kept, with its id, when nobody knows whether it arrived", async () => {
+    handOver();
+    stub.sessionState("running");
+    stub.refuse(502, { title: "Bad Gateway" });
+    const page = await opened();
+    expect(stub.bodies()).toHaveLength(1);
+    expect(keptFirst("ses_1")?.key).toBe("msg_first");
+    expect(page.box()!.value).toBe("fix the login");
     page.done();
   });
 });

@@ -18,11 +18,12 @@ function filled(next: Listing, last: Listing | undefined): Listing {
  * repoListing is the caller's repositories as the launch forms read them:
  * the server's kept list at once, then the fresh one in its place when
  * that was a stale one. A Resource in shape, with `refreshing` while the
- * second read runs. Construct it during component initialisation.
+ * second read runs. With `when`, nothing is read before it is true.
+ * Construct it during component initialisation.
  *
  * @decision(DL-297)
  */
-export function repoListing() {
+export function repoListing(when?: () => boolean) {
   let shown = $state.raw<Listing | undefined>(undefined);
   let refreshing = $state(false);
   const latest = resource(async (signal) => {
@@ -39,7 +40,7 @@ export function repoListing() {
       // An aborted read has been replaced, and the flag with it.
       if (!signal.aborted) refreshing = false;
     }
-  });
+  }, { when });
   return {
     get data() {
       return shown;

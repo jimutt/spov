@@ -2,9 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-314 | A session can be started by typing its task on the sessions page | proposed | web | coming-back, sessions-list |
-| DL-313 | A long conversation can be folded into its outline | proposed | web | coming-back, session-page |
-| DL-312 | A session says what happened since the reader left it, and where they were | proposed | web | coming-back, session-page |
+| DL-314 | A session can be started by typing its task on the sessions page | accepted | web | coming-back, sessions-list |
+| DL-313 | A long conversation can be folded into its outline | accepted | web | coming-back, session-page |
+| DL-312 | A session says what happened since the reader left it, and where they were | accepted | web | coming-back, session-page |
 | DL-311 | Tool calls, sheets and questions grow out of what was pressed | accepted | web | motion |
 | DL-310 | A sent message travels from the composer to its place | accepted | web | motion, composer |
 | DL-309 | The web app moves by one small set of lengths, one curve and six rules | accepted | web | motion |

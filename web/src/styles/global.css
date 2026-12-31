@@ -444,7 +444,9 @@ body > header {
 }
 /* Words keep their size; the box around them moves. */
 ::view-transition-old(session-title),
-::view-transition-new(session-title) {
+::view-transition-new(session-title),
+::view-transition-old(turn),
+::view-transition-new(turn) {
   width: auto;
   height: 100%;
 }
@@ -471,6 +473,11 @@ body > header {
 }
 ::view-transition-new(root) {
   animation: page-in var(--t-grow) var(--ease-settle) both;
+}
+/* Within a page, from a conversation to its outline and back, nothing but
+   the words changes place. @decision(DL-313) */
+:root[data-way="within"]::view-transition-new(root) {
+  animation: page-out var(--t-grow) var(--ease-settle) reverse both;
 }
 @keyframes page-out {
   to {
