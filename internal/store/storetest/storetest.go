@@ -2840,6 +2840,103 @@ var cases = map[string]func(t *testing.T, s store.Store){
 			t.Error("another org saw the last message")
 		}
 	},
+	// @decision(DL-305)
+	"conversations: attention events are the newest turn and ask frames": func(t *testing.T, s store.Store) {
+		ctx := context.Background()
+		busy := runningSession(t, s, "org", "u1", "alpha")
+		quiet := runningSession(t, s, "org", "u1", "beta")
+		root := conversation(t, s, busy, "ses_1")
+		child, err := s.Conversations().UpsertConversation(ctx, store.Conversation{
+			ID: store.NewID(t0), OrgID: "org", SessionID: busy.ID, OpenCodeID: "ses_2", ParentOpenCodeID: "ses_1",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var events []store.Event
+		put := func(conv string, source store.EventSource, name string) {
+			n := len(events) + 1
+			ev := store.Event{
+				ID: store.NewID(t0.Add(time.Duration(n) * time.Second)), OrgID: "org", SessionID: busy.ID, ConversationID: conv,
+				Source: source, Name: name, At: t0.Add(time.Duration(n) * time.Second), Raw: []byte(`{"n":1}`),
+			}
+			if source == store.SourceOpenCode {
+				ev.Seq = int64(n)
+			}
+			events = append(events, ev)
+		}
+		for _, name := range store.AttentionNames {
+			source := store.SourceOpenCode
+			if !strings.HasPrefix(name, "session.") {
+				source = store.SourceEphemeral
+			}
+			put(root.ID, source, name)
+			// What a session's log mostly holds, which is left out.
+			put(root.ID, store.SourceOpenCode, "session.text.ended")
+		}
+		put(child.ID, store.SourceOpenCode, "session.execution.started")
+		put("", store.SourceSpov, "spov.session.gap")
+		if _, err := s.Conversations().PutEvents(ctx, events); err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.Conversations().AttentionEvents(ctx, "org", []string{busy.ID, quiet.ID, "nope"}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || len(got[busy.ID]) != len(store.AttentionNames)+1 {
+			t.Fatalf("attention events = %+v", got)
+		}
+		for i, a := range got[busy.ID] {
+			last := i == len(store.AttentionNames)
+			if want := !last; a.Root != want {
+				t.Errorf("event %d: root = %t, want %t", i, a.Root, want)
+			}
+			if !last && a.Event.Name != store.AttentionNames[i] {
+				t.Errorf("event %d is %s, want %s: oldest first", i, a.Event.Name, store.AttentionNames[i])
+			}
+			if has := len(a.Event.Raw) > 0; has != (a.Event.Source == store.SourceEphemeral) {
+				t.Errorf("event %d (%s): raw kept = %t", i, a.Event.Name, has)
+			}
+			if a.Event.ConversationID == "" || a.Event.At.IsZero() || a.Event.CreatedAt.IsZero() {
+				t.Errorf("event %d is not whole: %+v", i, a.Event)
+			}
+		}
+		few, err := s.Conversations().AttentionEvents(ctx, "org", []string{busy.ID}, 2)
+		if err != nil || len(few[busy.ID]) != 2 || few[busy.ID][0].Event.Name != "form.cancelled" || few[busy.ID][1].Root {
+			t.Errorf("the newest two = %+v, %v", few, err)
+		}
+		if other, _ := s.Conversations().AttentionEvents(ctx, "org-2", []string{busy.ID}, 100); len(other) != 0 {
+			t.Error("another org saw the events")
+		}
+		if none, err := s.Conversations().AttentionEvents(ctx, "org", nil, 100); err != nil || len(none) != 0 {
+			t.Errorf("no sessions: %+v, %v", none, err)
+		}
+
+		// The words of its turn, the root conversation's alone.
+		events = nil
+		for _, name := range store.WordNames {
+			put(root.ID, store.SourceOpenCode, name)
+			put(child.ID, store.SourceOpenCode, name)
+		}
+		for i := range events {
+			events[i].Seq += 1000
+			events[i].Text = "words"
+		}
+		if _, err := s.Conversations().PutEvents(ctx, events); err != nil {
+			t.Fatal(err)
+		}
+		words, err := s.Conversations().TurnWords(ctx, "org", []string{busy.ID, quiet.ID}, 2)
+		if err != nil || len(words) != 1 || len(words[busy.ID]) != 2 {
+			t.Fatalf("turn words = %+v, %v", words, err)
+		}
+		for i, ev := range words[busy.ID] {
+			if ev.Name != store.WordNames[i] || ev.ConversationID != root.ID || ev.Text != "words" || len(ev.Raw) == 0 {
+				t.Errorf("word %d = %+v", i, ev)
+			}
+		}
+		if other, _ := s.Conversations().TurnWords(ctx, "org-2", []string{busy.ID}, 2); len(other) != 0 {
+			t.Error("another org saw the words")
+		}
+	},
 	// A session's preview is its root conversations' newest message,
 	// never a subagent's, however much newer. @decision(DL-115)
 	"conversations: last messages come from root conversations only": func(t *testing.T, s store.Store) {

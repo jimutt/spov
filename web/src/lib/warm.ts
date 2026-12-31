@@ -37,6 +37,17 @@ export async function warm(ref: string): Promise<void> {
   }
 }
 
+/** readConversations reads a session's conversations now, undefined when
+ *  they cannot be read. */
+export async function readConversations(ref: string): Promise<Conversation[] | undefined> {
+  try {
+    const { data, response } = await probe.GET("/api/v1/sessions/{ref}/messages", { params: { path: { ref } } });
+    return response.ok ? ((data?.conversations ?? []) as Conversation[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** forgetWarmed lets a test start afresh. */
 export const forgetWarmed = (): void => warmed.clear();
 

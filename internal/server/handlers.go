@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -110,6 +111,10 @@ type SessionView struct {
 	//
 	// @decision(DL-203)
 	Ending *EndingView `json:"ending,omitempty"`
+	// Attention is for the owner of a running session.
+	//
+	// @decision(DL-305)
+	Attention *AttentionView `json:"attention,omitempty" doc:"Whether a running session works, asks something or waits for its owner; only for the owner"`
 	// Credentials names what the sandbox was given for each platform:
 	// the kind of credential, never anything about the secret.
 	//
@@ -561,6 +566,8 @@ func (s *Server) withRuns(ctx context.Context, p auth.Principal, sessions []stor
 		}
 		return
 	}
+	// @decision(DL-305)
+	s.withAttention(ctx, p, sessions, views, runs, jobs)
 	for i, sess := range sessions {
 		rs := runs[sess.ID]
 		if len(rs) == 0 {
@@ -649,6 +656,11 @@ func (s *Server) decorationStamp(ctx context.Context, p auth.Principal, sessions
 	if err != nil {
 		return "?"
 	}
+	// @decision(DL-305)
+	attention, err := s.attentions(ctx, p, sessions, runs, jobs)
+	if err != nil {
+		return "?"
+	}
 	// The hash of nothing, so a session with neither decoration is
 	// skipped rather than contributing a constant line to every stamp.
 	empty := fnv.New64a().Sum64()
@@ -683,6 +695,11 @@ func (s *Server) decorationStamp(ctx context.Context, p auth.Principal, sessions
 		// @decision(DL-149)
 		if title := titleOf(titles[id], jobs[id].Title); title != "" {
 			_, _ = fmt.Fprintf(h, "\x00title\x00%s", title)
+		}
+		// @decision(DL-305)
+		if a, ok := attention[id]; ok {
+			_, _ = h.Write([]byte("\x00attention\x00"))
+			_ = json.NewEncoder(h).Encode(a)
 		}
 		if sum := h.Sum64(); sum != empty {
 			fmt.Fprintf(&b, "%s:%x\n", id, sum)

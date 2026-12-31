@@ -1828,7 +1828,7 @@ describe("the session page on a phone", () => {
     stub.setSession({ title: "Fix the flaky login test", repos: [{ platform: "github", owner: "acme", name: "storefront" }] });
     const page = await open();
     const bar = page.control("session-bar")!;
-    const [lead, below] = Array.from(bar.querySelectorAll("p"));
+    const [lead, below] = Array.from(bar.querySelectorAll('[data-testid="sessions-sheet-open"] > span'));
     expect(lead.textContent!.trim()).toBe("Fix the flaky login test");
     expect(below.textContent).toContain("acme/storefront");
     // The name is in the details sheet; the line under a title keeps the
@@ -1847,7 +1847,7 @@ describe("the session page on a phone", () => {
   it("leads with the repository and the name when the session has no title", async () => {
     stub.setSession({ repos: [{ platform: "github", owner: "acme", name: "storefront" }] });
     const page = await open();
-    const [lead, below] = Array.from(page.control("session-bar")!.querySelectorAll("p"));
+    const [lead, below] = Array.from(page.control("session-bar")!.querySelectorAll('[data-testid="sessions-sheet-open"] > span'));
     expect(lead.textContent!.replace(/\s+/g, "")).toBe("acme/storefront");
     expect(below.textContent).toContain("live");
     expect(page.target.querySelector("h1")!.textContent!.trim()).toBe("live");
@@ -2110,7 +2110,7 @@ describe("the session page from lg", () => {
   beforeEach(() => {
     localStorage.clear();
     window.matchMedia = ((query: string) => ({
-      matches: query === "(min-width: 64rem)",
+      matches: query === "(min-width: 64rem)" || query === "(min-width: 80rem)",
       addEventListener: () => {},
       removeEventListener: () => {},
     })) as unknown as typeof window.matchMedia;

@@ -210,6 +210,47 @@ components:
         - mime
         - size
       type: object
+    AttentionView:
+      additionalProperties: false
+      properties:
+        ask:
+          $ref: "#/components/schemas/AskEvent"
+          description: The oldest pending ask, when asking
+        ask_truncated:
+          description: The ask's content was left out for its size; the session's log has it
+          type: boolean
+        asked:
+          description: When asking, the last thing a person wrote in the main conversation, shortened
+          type: string
+        asks:
+          description: How many asks are pending
+          format: int64
+          type: integer
+        from_subagent:
+          description: A subagent raised the ask
+          type: boolean
+        idle_stops_at:
+          description: The earliest time the idle stop ends the sandbox, unless something happens in the session
+          format: date-time
+          type: string
+        said:
+          description: When asking, the last thing the agent said after it, shortened
+          type: string
+        since:
+          description: When it began to work, ask or wait
+          format: date-time
+          type: string
+        state:
+          description: "working: the agent is at it; asking: a permission or a question is pending; turn: its turn is over and it waits for a message"
+          enum:
+            - working
+            - asking
+            - turn
+          type: string
+      required:
+        - state
+        - since
+      type: object
     CancelledMessage:
       additionalProperties: false
       properties:
@@ -2900,6 +2941,9 @@ components:
           type:
             - array
             - "null"
+        attention:
+          $ref: "#/components/schemas/AttentionView"
+          description: Whether a running session works, asks something or waits for its owner; only for the owner
         booted_image:
           description: The image the sandbox was created from
           type: string

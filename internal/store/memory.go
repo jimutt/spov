@@ -1756,6 +1756,65 @@ func (s memConversations) LastMessages(_ context.Context, orgID string, sessionI
 	return out, nil
 }
 
+// AttentionEvents implements ConversationStore.
+//
+// @decision(DL-305)
+func (s memConversations) AttentionEvents(_ context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]AttentionEvent, error) {
+	defer s.m.lock()()
+	out := map[string][]AttentionEvent{}
+	for _, id := range sessionIDs {
+		if _, done := out[id]; done {
+			continue
+		}
+		var found []AttentionEvent
+		ids := s.sessionEvents(id)
+		for i := len(ids) - 1; i >= 0 && len(found) < perSession; i-- {
+			e := s.m.events[ids[i]]
+			conv, ok := s.m.conversations[e.ConversationID]
+			if !ok || e.OrgID != orgID || !slices.Contains(AttentionNames, e.Name) {
+				continue
+			}
+			e = copyEvent(e)
+			if e.Source != SourceEphemeral {
+				e.Raw = nil
+			}
+			found = append(found, AttentionEvent{Event: e, Root: conv.IsRoot()})
+		}
+		if len(found) > 0 {
+			slices.Reverse(found)
+			out[id] = found
+		}
+	}
+	return out, nil
+}
+
+// TurnWords implements ConversationStore.
+//
+// @decision(DL-305)
+func (s memConversations) TurnWords(_ context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]Event, error) {
+	defer s.m.lock()()
+	out := map[string][]Event{}
+	for _, id := range sessionIDs {
+		if _, done := out[id]; done {
+			continue
+		}
+		var found []Event
+		ids := s.sessionEvents(id)
+		for i := len(ids) - 1; i >= 0 && len(found) < perSession; i-- {
+			e := s.m.events[ids[i]]
+			conv, ok := s.m.conversations[e.ConversationID]
+			if ok && conv.IsRoot() && e.OrgID == orgID && slices.Contains(WordNames, e.Name) {
+				found = append(found, copyEvent(e))
+			}
+		}
+		if len(found) > 0 {
+			slices.Reverse(found)
+			out[id] = found
+		}
+	}
+	return out, nil
+}
+
 // Titles implements ConversationStore.
 //
 // @decision(DL-149)

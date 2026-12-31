@@ -1,0 +1,11 @@
+---
+// The sessions that wait for the reader, one at a time.
+//
+// @decision(DL-308) @decision(DL-055)
+import Base from '../../layouts/Base.astro';
+import Waiting from '../../components/Waiting.svelte';
+---
+
+<Base title="Waiting for you — spov" fillsWindow>
+  <Waiting client:load />
+</Base>

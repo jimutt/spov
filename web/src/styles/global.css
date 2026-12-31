@@ -439,6 +439,24 @@ body > header {
   width: auto;
   height: 100%;
 }
+/* From one session to another two titles share the name, and the sessions
+   beside them stay where they are. @decision(DL-307) */
+:root[data-way="across"]::view-transition-old(session-title) {
+  display: none;
+}
+:root[data-way="across"]::view-transition-group(session-title),
+:root[data-way="across"]::view-transition-new(session-title) {
+  animation: none;
+}
+.other-sessions {
+  view-transition-name: other-sessions;
+}
+::view-transition-old(other-sessions):not(:only-child) {
+  display: none;
+}
+::view-transition-new(other-sessions):not(:only-child) {
+  animation: none;
+}
 ::view-transition-old(root) {
   animation: page-out 90ms ease-out both;
 }

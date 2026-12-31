@@ -155,14 +155,29 @@ export function answerSummary(fields: FormField[], answer: Record<string, unknow
 }
 
 /**
- * permissionSummary is what a permission asks, in the card's mono line:
- * the action and its resources.
+ * visible writes out the characters a reader would not see, or that change
+ * how the ones around them are drawn: controls, bidirectional marks,
+ * zero-width and other invisible ones. Line breaks and tabs stay, for a
+ * place that keeps them.
  *
- * @decision(DL-020)
+ * @decision(DL-306)
+ */
+export function visible(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/gu, (c) =>
+    c === "\n" || c === "\t" ? c : `\\u{${c.codePointAt(0)!.toString(16)}}`,
+  );
+}
+
+/**
+ * permissionSummary is what a permission asks, in the card's mono line:
+ * the action and its resources, one to a line when there are several.
+ *
+ * @decision(DL-020) @decision(DL-306)
  */
 export function permissionSummary(ask: Ask): string {
-  const resources = (ask.resources ?? []).filter((r) => r.trim() !== "");
-  return resources.length ? `${ask.action ?? "?"} ${resources.join(" ")}` : (ask.action ?? "?");
+  const resources = (ask.resources ?? []).filter((r) => r.trim() !== "").map(visible);
+  const action = visible(ask.action ?? "?");
+  return resources.length > 1 ? [action, ...resources].join("\n") : [action, ...resources].join(" ");
 }
 
 /**

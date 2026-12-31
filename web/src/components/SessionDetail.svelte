@@ -137,7 +137,9 @@
     viewHref,
     workingSubagents,
   } from '../lib/subagentview';
-  import { DetailsPanel, isDetailsKey, slideFrom } from '../lib/details.svelte';
+  import { isDetailsKey, slideFrom } from '../lib/details.svelte';
+  import { Panels, isSessionsKey } from '../lib/sessionspanel.svelte';
+  import OtherSessions from './OtherSessions.svelte';
   import After from './After.svelte';
   import { activated, dropSession, keepOpened, keepSession, keptSession, prerendering } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
@@ -604,7 +606,9 @@
   const dividers = $derived(timeDividers(windowed.shown, now));
   const sessionDividerTimes = $derived(dividerTimes(windowed.shown, now));
 
-  const s = $derived(session.data);
+  // The listing's word on who waits is as old as the row it came with, and
+  // this page reads its own log. @decision(DL-307)
+  const s = $derived(session.data?.attention ? { ...session.data, attention: undefined } : session.data);
   // spov sends synthetic messages only into a job's session, so in any
   // other one a synthetic is OpenCode's or a plugin's; in a job's, the
   // server names those that are. @decision(DL-173) @decision(DL-180)
@@ -1196,7 +1200,7 @@
     // The sheet is a panel there, and its page scrolls.
     const on = () => {
       wide = mq.matches;
-      if (wide) infoOpen = false;
+      if (wide) infoOpen = sessionsSheet = false;
     };
     on();
     mq.addEventListener('change', on);
@@ -1213,28 +1217,47 @@
     await tick();
     document.querySelector<HTMLElement>('[data-testid="end-session"]')?.focus();
   }
-  const panel = new DetailsPanel();
+  // Whether both panels fit beside the reading column. @decision(DL-307)
+  const Roomy = '(min-width: 80rem)';
+  let roomy = $state(typeof window !== 'undefined' && window.matchMedia?.(Roomy).matches === true);
+  $effect(() => {
+    const mq = window.matchMedia?.(Roomy);
+    if (!mq) return;
+    const on = () => (roomy = mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  });
+  const panels = new Panels(() => roomy);
   const detailsKind = $derived(s?.job ? 'job' : 'chat');
-  const detailsOpen = $derived(panel.open(detailsKind));
+  const detailsOpen = $derived(panels.details(detailsKind));
+  const sessionsOpen = $derived(panels.sessions(detailsKind));
+  let sessionsSheet = $state(false);
+  let othersWait = $state(0);
+  let sessionsButton = $state<HTMLElement | null>(null);
   let column = $state<HTMLElement | null>(null);
   let panelButton = $state<HTMLElement | null>(null);
   // The layout changes once, and the column slides from where it was; the
   // panel's own slide is a CSS transition. Focus never stays in a panel
   // that has closed.
-  async function toggleDetailsPanel(): Promise<void> {
+  async function togglePanel(which: 'sessions' | 'details'): Promise<void> {
     const left = column?.getBoundingClientRect().left;
-    const held = document.getElementById('session-details')?.contains(document.activeElement) ?? false;
-    panel.toggle(detailsKind);
+    const holds = (id: string) => document.getElementById(id)?.contains(document.activeElement) ?? false;
+    const [inDetails, inSessions] = [holds('session-details'), holds('other-sessions')];
+    if (which === 'details') panels.toggleDetails(detailsKind);
+    else panels.toggleSessions(detailsKind);
     await tick();
     if (column && left !== undefined) slideFrom(column, left);
-    if (held && !detailsOpen) panelButton?.focus();
+    if (inDetails && !detailsOpen) panelButton?.focus();
+    if (inSessions && !sessionsOpen) sessionsButton?.focus();
   }
   $effect(() => {
     if (!wide) return;
     const onKey = (e: KeyboardEvent) => {
-      if (!isDetailsKey(e) || previewOpen || !s) return;
+      const which = isDetailsKey(e) ? 'details' : isSessionsKey(e) ? 'sessions' : undefined;
+      if (!which || previewOpen || !s) return;
       e.preventDefault();
-      if (!e.repeat) void toggleDetailsPanel();
+      if (!e.repeat) void togglePanel(which);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1383,9 +1406,24 @@
       {@const st = listState(s)}
       {@const pr = jobPRs.find((d) => d.status === 'verified' && d.url)}
       <div
-        class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper pr-2 pl-[var(--page-pad-x)] text-md whitespace-nowrap text-soft max-lg:hidden"
+        class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper px-2 text-md whitespace-nowrap text-soft max-lg:hidden"
         data-testid="session-bar-wide"
       >
+        <!-- Closed, it says how many others wait. @decision(DL-307) -->
+        <button
+          type="button"
+          bind:this={sessionsButton}
+          class="-mr-1 inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-ctl border-0 bg-transparent px-1.5 text-md text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
+          aria-label="Other sessions{othersWait ? `, ${othersWait} waiting for you` : ''}"
+          title="{sessionsOpen ? 'Hide' : 'Show'} the other sessions (Ctrl or ⌘ and B)"
+          aria-expanded={sessionsOpen}
+          aria-controls="other-sessions"
+          data-testid="sessions-toggle"
+          onclick={() => togglePanel('sessions')}
+        >
+          <Icon name="panel-left" class="size-[18px]" />
+          {#if othersWait && !sessionsOpen}<span class="font-medium text-gold-t">{othersWait} waiting</span>{/if}
+        </button>
         <h1 class="vt-title m-0 min-w-0 truncate text-base font-semibold text-ink" title={s.title?.trim() || undefined}>
           {s.title?.trim() || s.name || s.id}
         </h1>
@@ -1423,7 +1461,7 @@
           aria-expanded={detailsOpen}
           aria-controls="session-details"
           data-testid="details-toggle"
-          onclick={toggleDetailsPanel}
+          onclick={() => togglePanel('details')}
         >
           <Icon name="panel-right" class="size-[18px]" />
         </button>
@@ -1434,7 +1472,7 @@
          above it, so the dock stands at its foot however little it holds,
          and one width whatever the details do. Its rows fill it.
          @decision(DL-154) @decision(DL-298) @decision(DL-299) -->
-    <div class={detailsOpen ? 'lg:pr-[var(--side-w)]' : undefined}>
+    <div class="{detailsOpen ? 'lg:pr-[var(--side-w)]' : ''} {sessionsOpen ? 'lg:pl-[var(--side-w)]' : ''}">
     <div
       bind:this={column}
       class="flex min-h-[calc(100dvh-var(--header-h)-var(--main-pad-y))] min-w-0 flex-col lg:mx-auto lg:min-h-[calc(100dvh-var(--stick-top))] lg:max-w-[calc(var(--read-w)+2rem)] lg:px-4 lg:pt-[var(--main-pad-y)] lg:[--log-w:100%]"
@@ -1462,26 +1500,34 @@
             >
               <Icon name="back" class="size-5" />
             </a>
-            <div class="min-w-0 flex-1">
+            <!-- The title is the way to the other sessions. @decision(DL-307) -->
+            <button
+              type="button"
+              class="min-w-0 flex-1 cursor-pointer rounded-ctl border-0 bg-transparent px-1 py-0.5 text-left text-ink active:bg-sunk focus-visible:outline-2 focus-visible:outline-olive"
+              aria-haspopup="dialog"
+              aria-expanded={sessionsSheet}
+              data-testid="sessions-sheet-open"
+              onclick={() => (sessionsSheet = true)}
+            >
               <!-- The title leads when there is one, and the repository joins
                    the line below it. @decision(DL-151) -->
-              <p class="vt-title m-0 w-fit max-w-full truncate text-base leading-tight font-semibold" title={lead.kind === 'title' ? lead.title : undefined}>
+              <span class="vt-title block m-0 w-fit max-w-full truncate text-base leading-tight font-semibold" title={lead.kind === 'title' ? lead.title : undefined}>
                 {#if lead.kind === 'title'}{lead.title}{:else if lead.kind === 'repo'}<span class="font-normal text-soft"
                     >{lead.repo.owner}</span
                   >{lead.repo.name}{#if lead.repo.more > 0}<span class="ml-1.5 text-sm font-normal text-soft">+{lead.repo.more}</span
                     >{/if}{:else}{lead.name}{/if}
-              </p>
+              </span>
               <!-- Under a title the repository stands in for the name, which
                    is in the details, and gives way before the reason does.
                    @decision(DL-151) -->
-              <p class="m-0 flex min-w-0 items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-soft">
+              <span class="flex min-w-0 items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-soft">
                 <StateMark mark={st.mark} word={st.word} />
                 {#if st.why}<span class="min-w-0 truncate">{st.why}</span>
                 {:else}<span class="tabular-nums">{duration(age(s, now))}</span>{/if}
                 {#if lead.kind === 'title'}{#if repoLine(s)}<span class="min-w-0 shrink-[1000] truncate">{repoLine(s)}</span>{/if}
                 {:else if lead.kind === 'repo'}<span class="min-w-0 truncate">{s.name || s.id}</span>{/if}
-              </p>
-            </div>
+              </span>
+            </button>
             <button
               type="button"
               bind:this={infoButton}
@@ -1922,6 +1968,17 @@
     </div>
 
     </div>
+
+    <!-- @decision(DL-307) -->
+    <OtherSessions
+      here={s.id}
+      {now}
+      {wide}
+      open={sessionsOpen}
+      sheet={sessionsSheet}
+      onclose={() => (sessionsSheet = false)}
+      bind:waiting={othersWait}
+    />
 
     <!-- Below `lg` it is the sheet the title bar opens, full screen over
          the page; from `lg` it is a panel at the window's edge, which

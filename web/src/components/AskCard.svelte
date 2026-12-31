@@ -109,7 +109,7 @@
   <div class="rounded-ctl border border-gold bg-raised px-3.5 py-3" data-testid="ask-permission">
     <p class="m-0 text-sm font-medium text-gold-t">The agent asks permission</p>
     {#if fromLine}<p class="m-0 mt-0.5 text-sm text-faint" data-testid="ask-from">{fromLine}</p>{/if}
-    <p class="m-0 mt-1 font-mono text-md break-all text-ink">{permissionSummary(ask)}</p>
+    <p class="m-0 mt-1 font-mono text-md break-all whitespace-pre-wrap text-ink">{permissionSummary(ask)}</p>
     {#if !open}
       <p class="m-0 mt-2 text-sm text-faint">{askLine(ask, askState)}</p>
     {:else if rejecting}

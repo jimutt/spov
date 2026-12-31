@@ -1199,6 +1199,34 @@ type Event struct {
 	CreatedAt time.Time
 }
 
+// AttentionNames are the events that say whether a session works, asks
+// or waits: a turn's frames and an ask's. The events_attention index and
+// its query name the same ones.
+//
+// @decision(DL-305)
+var AttentionNames = []string{
+	"session.execution.started", "session.execution.succeeded",
+	"session.execution.failed", "session.execution.interrupted",
+	"permission.asked", "permission.replied",
+	"form.created", "form.replied", "form.cancelled",
+}
+
+// WordNames are the events that hold what was said: the agent's finished
+// text, and a message put in its inbox. The events_words index and its
+// query name the same ones.
+//
+// @decision(DL-305)
+var WordNames = []string{"session.text.ended", "session.inbox.enqueued"}
+
+// AttentionEvent is one of a session's turn or ask frames, and whether
+// its conversation is a root one.
+//
+// @decision(DL-305)
+type AttentionEvent struct {
+	Event Event
+	Root  bool
+}
+
 // ConversationStore holds conversations, their messages and their
 // events. Writes are idempotent on OpenCode's own identifiers, so a
 // caller may repeat a read of the sandbox without remembering what it
@@ -1255,6 +1283,19 @@ type ConversationStore interface {
 	//
 	// @decision(DL-148)
 	LastMessages(ctx context.Context, orgID string, sessionIDs []string) (map[string]Message, error)
+	// AttentionEvents answers the list page in one query: each session's
+	// newest events named in AttentionNames that belong to a
+	// conversation, at most perSession of them, oldest first, keyed by
+	// session ID. Raw is set on an ephemeral one only.
+	//
+	// @decision(DL-305)
+	AttentionEvents(ctx context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]AttentionEvent, error)
+	// TurnWords answers the list page in one query: each session's
+	// newest events named in WordNames in a root conversation, at most
+	// perSession of them, oldest first, keyed by session ID.
+	//
+	// @decision(DL-305)
+	TurnWords(ctx context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]Event, error)
 	// Titles answers the list page in one query: the title of each
 	// session's main conversation, its oldest root, keyed by session ID.
 	// A session whose oldest root has no title, or that has no root, is
