@@ -14,6 +14,7 @@
   import { DetailsSheet } from '../lib/detailssheet.svelte';
   import { Dock } from '../lib/dock.svelte';
   import { clockBar, documentTitle, jobRunning, sessionMark, sessionSettling, stateWord } from '../lib/format';
+  import { JobActs } from '../lib/jobacts.svelte';
   import { endable, ended, endQuestion } from '../lib/jobcontrols';
   import {
     activated,
@@ -177,6 +178,7 @@
     onOtherUser(() => {
       session.data = undefined;
       jobs.data = undefined;
+      previewOpen = false;
       log.startOver();
       void session.refresh();
       void jobs.refresh();
@@ -395,6 +397,7 @@
   async function reread(): Promise<void> {
     await Promise.all([session.refresh(), jobs.refresh()]);
   }
+  const jobActs = new JobActs(() => job?.id ?? '', reread);
   // Resume, from this page or from anywhere else. A stopped session that
   // can resume is read again every 30 s, a store read; once it is
   // starting or running again the transcript and the log are reopened.
@@ -673,6 +676,7 @@
             {askingIn}
             href={(id) => viewHref(ref, id)}
             onview={go}
+            onjump={place.toAsk}
             oninplace={place.inPlace}
           />
         {/if}
@@ -892,14 +896,23 @@
       {/if}
 
       {#if job}
-        <JobSummary {job} working={subagentsShown} onread={(report, from) => void preview?.open(report, from)} onchanged={reread} />
+        <JobSummary {job} working={subagentsShown} onread={(report, from) => void preview?.open(report, from)} acts={jobActs} />
       {/if}
 
       <SessionFacts {s} {now} />
     </aside>
   </div>
 
-  <ReportPreview bind:this={preview} bind:showing={previewOpen} {job} onexpired={() => void jobs.refresh()} />
 {:else}
   <p class="text-soft">Loading…</p>
 {/if}
+
+<!-- Outside the branches above, so that an open report is still there when
+     the session could not be read for a moment. -->
+<ReportPreview
+  bind:this={preview}
+  bind:showing={previewOpen}
+  drawn={s !== undefined && !session.error}
+  {job}
+  onexpired={() => void jobs.refresh()}
+/>

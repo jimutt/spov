@@ -2,8 +2,8 @@ import { tick } from "svelte";
 import { Grow, Settle, Travel, ms, sheetFrom } from "./motion";
 import { lockScroll } from "./scrolllock";
 
-/** The id of the element that is the sheet, and the panel on a wide page. */
-export const DetailsID = "session-details";
+/** The element that is the sheet, and the panel on a wide page. */
+const DetailsID = "session-details";
 
 /**
  * The session's details as a sheet over the page, below `lg`, opened from

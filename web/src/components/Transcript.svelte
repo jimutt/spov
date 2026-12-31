@@ -51,6 +51,7 @@
     askingIn,
     href,
     onview,
+    onjump,
     oninplace,
   }: {
     ref: string;
@@ -65,7 +66,7 @@
     arrivals: Arrivals;
     /** The message on its way to or from its row in the outline. */
     morph: string;
-    /** Whether spov itself writes into this session. @decision(DL-180) */
+    /** Whether this is a job's session, which spov writes into. @decision(DL-180) */
     jobSession: boolean;
     /** Whether a turn is running in what is drawn. */
     live: boolean;
@@ -81,6 +82,8 @@
     askingIn: (scope: string[]) => string[];
     href: (id: string) => string;
     onview: (ev: MouseEvent, id: string) => void;
+    /** Scrolls to an ask. */
+    onjump: (id: string) => void;
     oninplace: (opening: boolean) => void;
   } = $props();
 
@@ -88,12 +91,6 @@
   // @decision(DL-058) @decision(DL-070)
   const dividers = $derived(timeDividers(blocks, now));
   const sessionDividerTimes = $derived(dividerTimes(blocks, now));
-
-  // A press on a subagent's badge scrolls to its first ask. @decision(DL-112)
-  function jumpToAsk(id: string) {
-    const el = Array.from(document.querySelectorAll<HTMLElement>('[data-ask-id]')).find((e) => e.dataset.askId === id);
-    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }
 </script>
 
 <!-- Words an agent wrote, in the transcript and in a subagent's card:
@@ -260,7 +257,7 @@
         entry={block.entry}
         {kids}
         {askingIn}
-        onjump={jumpToAsk}
+        {onjump}
         {markdown}
         {href}
         {onview}

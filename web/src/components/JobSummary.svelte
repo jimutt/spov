@@ -3,7 +3,6 @@
   // for, what it delivered, its verdict, and the acts on it.
   //
   // @decision(DL-057) @decision(DL-051) @decision(DL-050) @decision(DL-101)
-  import { api } from '../lib/api/client';
   import {
     STATUS_WORDS,
     changeNounOf,
@@ -32,7 +31,8 @@
     wallClock,
     type Job,
   } from '../lib/format';
-  import { CancelQuestion, DiscardQuestion, cancellable, discardable, ended } from '../lib/jobcontrols';
+  import type { JobActs } from '../lib/jobacts.svelte';
+  import { CancelQuestion, DiscardQuestion, cancellable, discardable } from '../lib/jobcontrols';
   import { schedulePage } from '../lib/schedule';
   import ConfirmAct from './ConfirmAct.svelte';
   import Icon from './Icon.svelte';
@@ -44,15 +44,14 @@
     job,
     working,
     onread,
-    onchanged,
+    acts,
   }: {
     job: Job;
     /** Said after its state: the subagents still at work, "" for none. */
     working: string;
     /** Reads a report over the page; focus returns to the element. */
     onread: (report: Deliverable, from: HTMLElement) => void;
-    /** Reads the session and the job again. */
-    onchanged: () => Promise<void>;
+    acts: JobActs;
   } = $props();
 
   const jobGates = $derived(job.gates ?? []);
@@ -73,38 +72,6 @@
   const jobSync = $derived(syncState(job));
   // @decision(DL-049)
   const jobClock = $derived(wallClock(job));
-
-  // Cancel job and Discard held work. Each failure is held here, not in
-  // the control, which the re-read after it can withdraw. The re-read is
-  // awaited, so the control stays pending until the page shows the
-  // outcome.
-  //
-  // @decision(DL-057)
-  let cancelFailure = $state<unknown>(undefined);
-  async function cancelJob(): Promise<void> {
-    cancelFailure = undefined;
-    try {
-      await ended(() => api.DELETE('/api/v1/jobs/{id}', { params: { path: { id: job.id ?? '' } } }));
-    } catch (err) {
-      cancelFailure = err;
-    } finally {
-      await onchanged();
-    }
-  }
-  // Discard held work ends a held sync job's sandbox without applying.
-  //
-  // @decision(DL-101) @decision(DL-102)
-  let discardFailure = $state<unknown>(undefined);
-  async function discardHeld(): Promise<void> {
-    discardFailure = undefined;
-    try {
-      await ended(() => api.POST('/api/v1/jobs/{id}/release', { params: { path: { id: job.id ?? '' } } }));
-    } catch (err) {
-      discardFailure = err;
-    } finally {
-      await onchanged();
-    }
-  }
 </script>
 
 <!-- Shown here rather than on a page of its own — see
@@ -293,13 +260,13 @@
         label="Cancel job"
         question={CancelQuestion}
         yes="Yes, cancel"
-        run={cancelJob}
+        run={acts.cancel}
         testid="cancel-job"
       />
     </div>
   {/if}
-  {#if cancelFailure}
-    <div class="mt-3"><Problem error={cancelFailure} what="cancelling the job" /></div>
+  {#if acts.cancelFailure}
+    <div class="mt-3"><Problem error={acts.cancelFailure} what="cancelling the job" /></div>
   {/if}
   <!-- @decision(DL-101) -->
   {#if discardable(job)}
@@ -308,12 +275,12 @@
         label="Discard held work"
         question={DiscardQuestion}
         yes="Yes, discard it"
-        run={discardHeld}
+        run={acts.discard}
         testid="discard-held"
       />
     </div>
   {/if}
-  {#if discardFailure}
-    <div class="mt-3"><Problem error={discardFailure} what="discarding the held work" /></div>
+  {#if acts.discardFailure}
+    <div class="mt-3"><Problem error={acts.discardFailure} what="discarding the held work" /></div>
   {/if}
 </section>

@@ -12,11 +12,14 @@
   let {
     job,
     showing = $bindable(false),
+    drawn,
     onexpired,
   }: {
     job: Job | undefined;
     /** Whether a report is open, for the page behind to know. */
     showing?: boolean;
+    /** Whether the page has a session to draw it over. */
+    drawn: boolean;
     /** The report's files turned out to have expired. */
     onexpired: () => void;
   } = $props();
@@ -128,7 +131,7 @@
      read. Dismissed by Escape, the backdrop and its own control.
      Content is sanitised (lib/markdown.ts) — the second of the two
      places Svelte's escaping is bypassed. @decision(DL-063) -->
-{#if showing}
+{#if showing && drawn}
   <!-- bg-ink/40 is wrong here: --ink is near-white in dark mode, so
        it would brighten the page instead of dimming it. A fixed black
        is the one colour that dims either palette. @decision(DL-056) -->

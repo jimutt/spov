@@ -133,7 +133,7 @@ export class ReadingPlace {
   inPlace = (opening: boolean): void => {
     const el = scroller();
     if (opening) {
-      this.release();
+      this.#hold();
     } else if (el && atBottom(el)) {
       this.#tail.following = true;
       this.#start = undefined;
@@ -142,9 +142,14 @@ export class ReadingPlace {
     this.measure();
   };
 
-  /** Stops following the end, with what is drawn held as it is. */
+  /** Stops following the end. */
   release(): void {
     this.#tail.release();
+  }
+
+  /** The same, with what is drawn held as it is. */
+  #hold(): void {
+    this.release();
     this.#start = held(this.#blocks(), this.#start);
   }
 
@@ -196,7 +201,7 @@ export class ReadingPlace {
 
   /** Draws from this block on, if it was not drawn before. */
   async drawFrom(key: string): Promise<void> {
-    this.release();
+    this.#hold();
     const index = this.#blocks().findIndex((b) => b.key === key);
     if (index >= 0 && index < this.#drawn.hidden) this.#start = { key, index };
     this.#anchoring();
@@ -208,6 +213,13 @@ export class ReadingPlace {
   standAt(el: Element | null | undefined, block: ScrollLogicalPosition = "start"): void {
     el?.scrollIntoView?.({ block, behavior: scrollsOnly() ? "smooth" : "instant" });
   }
+
+  /** To an ask, from the badge of the subagent that raised it.
+   *  @decision(DL-112) */
+  toAsk = (id: string): void => {
+    const el = Array.from(document.querySelectorAll<HTMLElement>("[data-ask-id]")).find((e) => e.dataset.askId === id);
+    el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  };
 
   /** Where the reader is, for putBack. */
   here(): Place {
