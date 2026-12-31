@@ -29,8 +29,7 @@
     withLoggedChildren,
     recordingStopped,
   } from '../lib/timeline';
-  import { Tail, atBottom } from '../lib/tail';
-  import { earlier, held, windowOf, type Start } from '../lib/transcriptwindow';
+  import { held } from '../lib/transcriptwindow';
   import { render } from '../lib/markdown';
   import { pullRequests } from '../lib/deliverables';
   import {
@@ -44,7 +43,6 @@
     inboxClosed,
     echoNote,
     send,
-    touchFirst,
     turnInFlight,
     turnsEnded,
     unseen,
@@ -76,11 +74,14 @@
   } from '../lib/subagentview';
   import { isDetailsKey, slideFrom } from '../lib/details.svelte';
   import { Panels, isSessionsKey } from '../lib/sessionspanel.svelte';
-  import { Glance, leave, leftOff, type LeftOff } from '../lib/leftoff';
-  import { asked, happened, turnsOf } from '../lib/turns';
+  import { leave } from '../lib/leftoff';
+  import { asked, turnsOf } from '../lib/turns';
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
+  import { OutlineView } from '../lib/outlineview.svelte';
+  import { ReadingPlace } from '../lib/readingplace.svelte';
+  import { SinceLeft } from '../lib/sinceleft.svelte';
   import { Media } from '../lib/media.svelte';
   import { SessionLog } from '../lib/sessionlog.svelte';
   import { SessionVariants } from '../lib/sessionvariants.svelte';
@@ -94,7 +95,7 @@
   import ReportPreview from './ReportPreview.svelte';
   import SessionFacts from './SessionFacts.svelte';
   import SubagentList from './SubagentList.svelte';
-  import { Grow, Settle, Travel, dim, land, ms, sheetFrom } from '../lib/motion';
+  import { Grow, Settle, Travel, dim, ms, sheetFrom } from '../lib/motion';
   import {
     FirstFor,
     activated,
@@ -102,7 +103,6 @@
     dropSession,
     keepOpened,
     keepSession,
-    keptBy,
     keptFirst,
     keptSession,
     onOtherUser,
@@ -146,17 +146,17 @@
   let echoes = $state<Echo[]>([]);
   const arrivals = new Arrivals(
     () => viewing,
-    () => landing,
+    () => place.landing,
   );
   const track: EchoTrack = {
     open: (e: Echo) => {
       startSendFailure = undefined;
-      outline = false;
-      caughtUp = true;
+      outline.open = false;
+      since.caughtUp = true;
       // One held until the sandbox is up stays where it is. @decision(DL-229)
       arrivals.leaves(e.waiting ? undefined : messageKey(e.key));
       echoes = [...echoes, e];
-      void followSend();
+      void place.backToEnd();
     },
     sent: (key: string, id: string) =>
       (echoes = echoes.map((e) => (e.key === key ? { ...e, id, sending: false } : e))),
@@ -252,13 +252,6 @@
   const unknownAgent =$derived(agent !== '' && log.hasRead && viewing === '');
   const blocks = $derived(blocksOf(condense(viewing ? (timelines.children.get(viewing) ?? []) : timelines.entries)));
 
-  // Only a window of the newest blocks is drawn. It slides while the
-  // page follows the tail and is held once the reader leaves the end.
-  //
-  // @decision(DL-070)
-  let start = $state<Start>(undefined);
-  const windowed = $derived(windowOf(blocks, start));
-
   // A queued message can no longer be read once the session has ended or
   // its job's run is over: it is then drawn as not processed.
   //
@@ -327,25 +320,6 @@
   // What the reader opened in the transcript. Held here, since the
   // outline takes the transcript's place for a while.
   const transcript = new TranscriptView();
-  // Opening a run or a subagent's card in place stops the page following
-  // its end, or the page would carry the pressed line away as the new
-  // lines open below it. Folding it takes the follow up again if that
-  // leaves the page at its end.
-  //
-  // @decision(DL-301) @decision(DL-070)
-  function inPlace(opening: boolean): void {
-    const el = scroller();
-    if (opening) {
-      tail.release();
-      start = held(blocks, start);
-    } else if (el && atBottom(el)) {
-      tail.following = true;
-      start = undefined;
-    }
-    anchoring();
-    measure();
-  }
-
   // The report open over the page. @decision(DL-063)
   let preview = $state<ReturnType<typeof ReportPreview>>();
   let previewOpen = $state(false);
@@ -639,149 +613,27 @@
     }
   }
 
-  // The page scrolls in the document rather than in a container, so the
-  // scrolling element is the document's.
+  // Where the reader is, and the conversation as its outline: the main
+  // one's, one row for each message of theirs that the agent has read.
   //
-  // @decision(DL-057)
-  const tail = new Tail();
-  function scroller(): HTMLElement | null {
-    if (typeof document === 'undefined') return null;
-    return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
-  }
-
-  // Whether the reader is at the end right now, as measured — not
-  // `tail.following`. Content growth moves the end without a scroll
-  // event, so a control keyed on the latch alone would go stale until
-  // the reader next moved; both the scroll handler and the growth
-  // effect below re-measure it.
-  //
-  // @decision(DL-057)
-  let atEnd = $state(true);
-  // A page that follows is at its end or on its way there by a smooth
-  // scroll (`followTo`), so "Jump to latest" stays away meanwhile.
-  //
-  // @decision(DL-163)
-  function endReached(el: HTMLElement): boolean {
-    return tail.following || atBottom(el);
-  }
-  function measure(): void {
-    const el = scroller();
-    if (el) atEnd = endReached(el);
-  }
-  // A scroll the page makes to keep up with the end as it moves: smooth,
-  // never instant, since Firefox for Android stops drawing the top bar
-  // after an instant one until the reader's next touch.
-  //
-  // @decision(DL-163)
-  //
-  // Except while the page is landing: until what it reads first has
-  // settled it is put at its end, never seen travelling there. That ends a
-  // moment after the last addition, or as the reader touches the page, and
-  // a page prepared unseen has not begun to land. In
-  // Firefox on a touch screen, where the fault is, it never applies.
-  //
-  // @decision(DL-302)
-  const LandedAfter = 300;
-  const LandingMax = 1_500;
-  const scrollsOnly = touchFirst() && typeof CSS !== 'undefined' && CSS.supports?.('-moz-appearance', 'none');
-  let landing = !scrollsOnly;
-  let landed: ReturnType<typeof setTimeout> | undefined;
-  $effect(() => {
-    const over = () => {
-      landing = false;
-      clearTimeout(landed);
-    };
-    let longest: ReturnType<typeof setTimeout> | undefined;
-    let here = true;
-    const unseen = prerendering();
-    void activated().then(() => {
-      if (!here) return;
-      longest = setTimeout(over, LandingMax);
-      const el = scroller();
-      if (unseen && el && tail.following) followTo(el, el.scrollHeight);
-    });
-    const touches = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-    touches.forEach((t) => window.addEventListener(t, over, { passive: true }));
-    return () => {
-      here = false;
-      clearTimeout(longest);
-      clearTimeout(landed);
-      touches.forEach((t) => window.removeEventListener(t, over));
-    };
+  // @decision(DL-057) @decision(DL-313)
+  const place: ReadingPlace = new ReadingPlace(
+    () => blocks,
+    () => outline.open,
+  );
+  const outline = new OutlineView(place, () => blocks, () => {
+    if (infoOpen || sessionsSheet || previewOpen) return true;
+    // Something open in the composer or over the page.
+    const on = document.activeElement;
+    return Boolean(
+      dock?.querySelector('[aria-expanded="true"], [role="listbox"]') || on?.closest('[popover], [role="dialog"], dialog'),
+    );
   });
-  function followTo(el: HTMLElement, to: number): void {
-    if (landing && !prerendering()) {
-      clearTimeout(landed);
-      landed = setTimeout(() => (landing = false), LandedAfter);
-    }
-    el.scrollTo({ top: to, behavior: landing ? 'instant' : 'smooth' });
-  }
-  function onScroll(): void {
-    const el = scroller();
-    // The outline has an end of its own, which is not the conversation's.
-    if (!el || outline) return;
-    tail.onScroll(el);
-    atEnd = endReached(el);
-    // @decision(DL-070)
-    start = tail.following ? undefined : held(blocks, start);
-    anchoring();
-  }
+  const outlined = $derived(!viewing && asked(activity, children) > 1);
+  const turns = $derived(outline.open ? turnsOf(activity, children, inFlight && !tailClosed && s?.state === 'running') : []);
+  // @decision(DL-312)
+  const since = new SinceLeft(() => session.data?.id, () => activity, () => (viewing ? [] : blocks));
 
-  // Scroll anchoring is off while the page follows the tail: a sliding
-  // window drops blocks above the reader, and anchoring would move them
-  // up by that height in the same frame the page moved them to the end.
-  //
-  // @decision(DL-070)
-  function anchoring(): void {
-    if (typeof document !== 'undefined') document.documentElement.style.overflowAnchor = tail.following ? 'none' : '';
-  }
-  $effect(() => {
-    anchoring();
-    return () => {
-      document.documentElement.style.overflowAnchor = '';
-    };
-  });
-
-  // Draws one more window above the first block, then scrolls by what
-  // that added, so the block the reader was looking at stays put.
-  //
-  // @decision(DL-070)
-  // Anchoring is off meanwhile, so only this correction moves the page.
-  async function showEarlier(ev: MouseEvent): Promise<void> {
-    // The first block's own row, not its time divider, which goes once
-    // the block is no longer first.
-    let first = (ev.currentTarget as HTMLElement).parentElement?.nextElementSibling ?? null;
-    while (first?.matches('[data-testid="time-divider"]')) first = first.nextElementSibling;
-    const before = first?.getBoundingClientRect().top;
-    tail.release();
-    document.documentElement.style.overflowAnchor = 'none';
-    start = earlier(blocks, start);
-    await tick();
-    const after = first?.getBoundingClientRect().top;
-    if (before !== undefined && after !== undefined && after !== before) scroller()?.scrollBy(0, after - before);
-    anchoring();
-  }
-  // Sending is a request to see the answer: the page returns to the end
-  // and follows again, wherever the reader had scrolled to.
-  //
-  // @decision(DL-106) @decision(DL-057)
-  async function followSend(): Promise<void> {
-    start = undefined;
-    await tick();
-    requestAnimationFrame(toEnd);
-  }
-  function toEnd(): void {
-    const el = scroller();
-    if (!el) return;
-    // Smooth, as every scroll the page makes: an instant one leaves Firefox
-    // for Android's top bar undrawn. The latch is re-armed first and only
-    // a move up releases it, so the frames of the way down keep it.
-    // @decision(DL-163)
-    landing = false; // the reader asked to be taken there
-    followTo(el, tail.resume(el));
-    anchoring();
-    measure();
-  }
   // Switching view: the address is pushed (or read back on Back and
   // Forward) and the page changes what it draws from what it already
   // holds. The log is not reopened and nothing is requested. The window
@@ -789,173 +641,12 @@
   //
   // @decision(DL-113) @decision(DL-070) @decision(DL-057)
   function show(next: string): void {
-    outline = false;
+    outline.open = false;
     if (next === agent) return;
     agent = next;
     infoOpen = false;
-    void followSend();
+    void place.backToEnd();
   }
-  // The conversation as its outline: the main one's, one row for each
-  // message a person wrote.
-  //
-  // @decision(DL-313)
-  let outline = $state(false);
-  const outlined = $derived(!viewing && asked(activity, children) > 1);
-  const turns = $derived(outline ? turnsOf(activity, children, inFlight && !tailClosed && s?.state === 'running') : []);
-  // The turn the reader was at, and the message on its way to or from its
-  // row.
-  let turnHere = $state('');
-  let morph = $state('');
-  let before = { following: false, start: undefined as Start, top: 0 };
-  function turnInView(): string {
-    const rows = [...document.querySelectorAll<HTMLElement>('[data-turn]')];
-    const line = window.innerHeight * 0.4;
-    const at = atEnd ? rows.at(-1) : rows.findLast((r) => r.getBoundingClientRect().top <= line);
-    if (at) return at.dataset.turn ?? '';
-    // The reader is in a turn that began before what is drawn.
-    const mine = blocks.slice(0, windowed.hidden).findLast((b) => b.kind === 'message' && b.entry.role === 'user');
-    return mine?.key ?? rows[0]?.dataset.turn ?? '';
-  }
-  // A place is stood at, not travelled to, but for the browser where that
-  // has a fault. @decision(DL-313) @decision(DL-163)
-  function standAt(el: Element | null | undefined, block: ScrollLogicalPosition = 'start'): void {
-    el?.scrollIntoView?.({ block, behavior: scrollsOnly ? 'smooth' : 'instant' });
-  }
-  // The drawn window begins at this block if it was not drawn before.
-  async function drawFrom(key: string): Promise<void> {
-    tail.release();
-    start = held(blocks, start);
-    const index = blocks.findIndex((b) => b.key === key);
-    if (index >= 0 && index < windowed.hidden) start = { key, index };
-    anchoring();
-    await tick();
-  }
-  async function toOutline(): Promise<void> {
-    before = { following: tail.following, start: held(blocks, start), top: scroller()?.scrollTop ?? 0 };
-    turnHere = turnInView();
-    await within(turnHere, async () => {
-      outline = true;
-      tail.release();
-      await tick();
-      standAt(document.querySelector('[data-outline][aria-current]'), 'center');
-      measure();
-    });
-  }
-  const toggleOutline = () => void (outline ? toConversation() : toOutline());
-  /** Back to the conversation, at a turn or where the reader was. */
-  async function toConversation(key = ''): Promise<void> {
-    const el = scroller();
-    if (!outline || !el) return;
-    await within(key || turnHere, async () => {
-      outline = false;
-      if (key) {
-        await drawFrom(key);
-        const row = document.querySelector<HTMLElement>(`[data-turn="${CSS.escape(key)}"]`);
-        standAt(row);
-        row?.focus({ preventScroll: true });
-      } else {
-        // The same blocks above, so the same distance from the top.
-        start = before.following ? undefined : before.start;
-        await tick();
-        if (before.following) el.scrollTo({ top: tail.resume(el), behavior: 'instant' });
-        else el.scrollTo({ top: before.top, behavior: 'instant' });
-        anchoring();
-      }
-      measure();
-    });
-  }
-  // A view transition within the page, where the browser has them. A newer
-  // one takes over from one still running.
-  let changing = 0;
-  async function within(key: string, change: () => Promise<void>): Promise<void> {
-    const doc = document as Document & {
-      startViewTransition?: (f: () => Promise<void>) => { ready: Promise<void>; finished: Promise<void> };
-    };
-    if (!doc.startViewTransition || ms(Grow) === 0) return change();
-    const mine = ++changing;
-    morph = key;
-    document.documentElement.dataset.way = 'within';
-    await tick();
-    const run = doc.startViewTransition(change);
-    run.ready.catch(() => {});
-    await run.finished.catch(() => {});
-    if (mine !== changing) return;
-    morph = '';
-    delete document.documentElement.dataset.way;
-  }
-  $effect(() => {
-    if (!outline) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || infoOpen || sessionsSheet || previewOpen) return;
-      // Something open in the composer or over the page has it first.
-      const on = document.activeElement;
-      if (dock?.querySelector('[aria-expanded="true"], [role="listbox"]') || on?.closest('[popover], [role="dialog"], dialog')) return;
-      void toConversation();
-    };
-    // Heard before those close and are gone.
-    window.addEventListener('keydown', onKey, { capture: true });
-    return () => window.removeEventListener('keydown', onKey, { capture: true });
-  });
-
-  // Where the reader left this session, and what has happened since.
-  //
-  // @decision(DL-312)
-  let left = $state.raw<LeftOff | undefined>(undefined);
-  let caughtUp = $state(true);
-  const sessionId = $derived(session.data?.id);
-  $effect(() => {
-    const id = sessionId;
-    if (!id) return;
-    let away = true;
-    let cameAt = 0;
-    const back = () => {
-      if (!away || document.visibilityState === 'hidden') return;
-      away = false;
-      cameAt = Date.now();
-      const was = leftOff(id);
-      if (!was) return;
-      left = was;
-      caughtUp = false;
-    };
-    const gone = () => {
-      if (away) return;
-      away = true;
-      const last = activity.at(-1);
-      const user = keptBy();
-      if (last && user && Date.now() - cameAt >= Glance) leave(user, id, last.pos, Date.parse(last.at));
-    };
-    const onLook = () => (document.visibilityState === 'hidden' ? gone() : back());
-    void activated().then(() => untrack(back));
-    document.addEventListener('visibilitychange', onLook);
-    window.addEventListener('pagehide', gone);
-    window.addEventListener('pageshow', back);
-    return () => {
-      document.removeEventListener('visibilitychange', onLook);
-      window.removeEventListener('pagehide', gone);
-      window.removeEventListener('pageshow', back);
-    };
-  });
-  const since = $derived(left ? activity.filter((e) => e.pos > left!.pos) : []);
-  const missed = $derived(!viewing && since.some(happened));
-  // The first block that is wholly from after the reader left.
-  const leftKey = $derived(
-    left && missed
-      ? blocks.find((b) => {
-          const at = b.kind === 'events' ? b.events[0]?.at : b.entry.at;
-          return at !== undefined && new Date(at).getTime() > left!.seen;
-        })?.key
-      : undefined,
-  );
-  async function readFromLeft(): Promise<void> {
-    if (!leftKey) return;
-    caughtUp = true;
-    await drawFrom(leftKey);
-    const line = document.querySelector<HTMLElement>('[data-testid="left-here"]');
-    standAt(line);
-    line?.focus({ preventScroll: true });
-    measure();
-  }
-
   function go(ev: MouseEvent, next: string): void {
     if (!isPlainClick(ev)) return;
     ev.preventDefault();
@@ -966,10 +657,6 @@
     const onPop = () => show(agentOf(location.search));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  });
-  $effect(() => {
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
   });
   // A finger dragging the conversation while the composer's box has
   // focus takes the focus away, which closes a phone's keyboard, as a
@@ -997,32 +684,6 @@
     return () => {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
-    };
-  });
-  // The page also follows growth no event announces: a font arriving, an
-  // image, the dock changing height. Only while the latch is armed, as
-  // with a new block, so a reader up the page is left where they are.
-  //
-  // @decision(DL-106) @decision(DL-057)
-  //
-  // So does the screen shrinking under it: a phone's keyboard opening
-  // resizes the viewport (`interactive-widget=resizes-content`), which
-  // changes no element's size on a long page, and the end would slip
-  // behind the dock. @decision(DL-154)
-  $effect(() => {
-    const follow = () => {
-      const el = scroller();
-      if (!el) return;
-      const to = tail.onGrow(el);
-      if (to !== undefined) followTo(el, to);
-      measure();
-    };
-    window.addEventListener('resize', follow);
-    const watch = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(follow);
-    watch?.observe(document.body);
-    return () => {
-      window.removeEventListener('resize', follow);
-      watch?.disconnect();
     };
   });
   // Below `lg` the sidebar is a sheet over the page, opened from the
@@ -1141,27 +802,6 @@
       infoButton?.focus();
     };
   });
-  // Re-runs whenever the rendered timeline changes, which is what
-  // "grew" means here. Reading blocks.length is what registers the
-  // dependency; the scroll itself waits a frame so it measures the
-  // layout that includes the new rows rather than the one before them.
-  //
-  // It follows only while the latch is armed — an event arriving while
-  // the reader is up the page must not yank them back down.
-  $effect(() => {
-    void blocks.length;
-    const el = scroller();
-    if (!el) return;
-    const frame = requestAnimationFrame(() => {
-      const to = tail.onGrow(el);
-      if (to !== undefined) followTo(el, to);
-      // Growing moved the end away from a reader who is not following,
-      // and that fires no scroll event — so the control's visibility is
-      // re-measured here or it goes stale until the reader moves.
-      measure();
-    });
-    return () => cancelAnimationFrame(frame);
-  });
 </script>
 
 {#if !resolved}
@@ -1201,7 +841,7 @@
       {sessionsOpen}
       {detailsOpen}
       {othersWait}
-      outline={outlined ? { open: outline, toggle: toggleOutline } : undefined}
+      outline={outlined ? outline : undefined}
       end={wide ? endControl : undefined}
       {endFailure}
       ondismiss={dismissEndFailure}
@@ -1230,7 +870,7 @@
         <SessionBarPhone
           {s}
           {now}
-          outline={outlined ? { open: outline, toggle: toggleOutline } : undefined}
+          outline={outlined ? outline : undefined}
           sheet={sessionsSheet}
           onsheet={() => (sessionsSheet = true)}
           details={infoOpen}
@@ -1276,19 +916,19 @@
         {/each}
 
         <!-- @decision(DL-070) -->
-        {#if outline}
-          <Outline {turns} {now} here={turnHere} {morph} onopen={(key) => toConversation(key)} />
+        {#if outline.open}
+          <Outline {turns} {now} here={outline.here} morph={outline.morph} onopen={outline.leave} />
         {:else}
           <Transcript
             {ref}
             view={transcript}
-            blocks={windowed.shown}
-            hidden={windowed.hidden}
-            onearlier={showEarlier}
-            left={leftKey && left ? { key: leftKey, at: left.at } : undefined}
+            blocks={place.drawn.shown}
+            hidden={place.drawn.hidden}
+            onearlier={place.showEarlier}
+            left={since.key && since.left ? { key: since.key, at: since.left.at } : undefined}
             {now}
             {arrivals}
-            {morph}
+            morph={outline.morph}
             {jobSession}
             live={!viewing && inFlight}
             open={composerShown(s.state, log.ended)}
@@ -1301,7 +941,7 @@
             {askingIn}
             href={(id) => viewHref(ref, id)}
             onview={go}
-            oninplace={inPlace}
+            oninplace={place.inPlace}
           />
         {/if}
 
@@ -1316,14 +956,14 @@
           </div>
         {/if}
 
-        {#if left && missed && !caughtUp && !outline}
+        {#if since.left && since.untold && !viewing && !outline.open}
           <CatchUp
-            {since}
-            left={left.at}
+            since={since.events}
+            left={since.left.at}
             {now}
             state={s.state === 'starting' ? 'starts' : s.state !== 'running' || tailClosed ? 'over' : asking ? 'asks' : inFlight ? 'works' : 'waits'}
-            onread={leftKey ? readFromLeft : undefined}
-            onclose={() => (caughtUp = true)}
+            onread={since.key ? () => since.read(place) : undefined}
+            onclose={() => (since.caughtUp = true)}
           />
         {/if}
 
@@ -1379,7 +1019,7 @@
            @decision(DL-106) @decision(DL-229) @decision(DL-231) @decision(DL-298) -->
       <div
         class="sticky bottom-0 z-[15] mt-auto {viewing || interactiveComposer || resumeComposer
-          ? `border-t pt-2 max-lg:-mx-[var(--page-pad-x)] max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:-mx-2 lg:bg-paper lg:px-2 lg:pb-4 ${atEnd ? 'lg:border-transparent' : 'lg:border-rule'}`
+          ? `border-t pt-2 max-lg:-mx-[var(--page-pad-x)] max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:-mx-2 lg:bg-paper lg:px-2 lg:pb-4 ${place.atEnd ? 'lg:border-transparent' : 'lg:border-rule'}`
           : ''}"
         bind:this={dock}
         data-testid="dock"
@@ -1392,12 +1032,12 @@
            no focus from the composer, so a phone's keyboard stays up while
            the page jumps.
            @decision(DL-057) @decision(DL-155) @decision(DL-298) -->
-      {#if !atEnd && !outline}
+      {#if !place.atEnd && !outline.open}
         <div class="pointer-events-none absolute inset-x-0 bottom-full pb-3 text-center">
           <button
             type="button"
             onmousedown={(e) => e.preventDefault()}
-            onclick={toEnd}
+            onclick={place.toEnd}
             class="{secondarySmall} pointer-events-auto shadow-sm"
           >
             <Icon name="down" class="size-3.5" />
