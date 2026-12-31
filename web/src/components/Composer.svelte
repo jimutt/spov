@@ -1002,12 +1002,12 @@
        form: `canStop` and the form's guard are separate rules, and
        sending is refused on a `blocked` job, where Resume matters most.
        @decision(DL-059) @decision(DL-053) @decision(DL-054) -->
-  {#if status}
+  {#if status || stoppable}
     <!-- @decision(DL-310) -->
     <div class="pb-3 max-lg:pb-2 max-md:pb-1.5" bind:this={workersAnchor} data-testid="composer-status" transition:unroll>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-md">
         <div class="flex items-center gap-2">
-          {#if canOpenWorkers}
+          {#if status && canOpenWorkers}
             <!-- The status line opens the working subagents beneath it, in
                  the composer's own column, each a link to its own view.
                  @decision(DL-265) -->
@@ -1023,7 +1023,7 @@
               <StateMark mark={status.mark} word={status.word} class="breathe" />
               <Icon name="chevron" class="size-3 shrink-0 text-faint transition-transform {workersOpen ? '-rotate-90' : 'rotate-90'}" />
             </button>
-          {:else}
+          {:else if status}
             <StateMark mark={status.mark} word={status.word} class="breathe" />
           {/if}
         </div>

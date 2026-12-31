@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api/client";
 import {
+  AnswerWithin,
+  showsWorking,
   type Echo,
   type SteerRequest,
   KNOWN_JOB_STATES,
@@ -37,7 +39,7 @@ import {
   dragDismisses,
   restoredDraft,
 } from "./steer";
-import { childIds, type Activity, type Conversation } from "./timeline";
+import { childIds, type Activity, type Block, type Conversation } from "./timeline";
 import { currentModel } from "./modelpick";
 import { Child, foregroundConversations, foregroundLog, subagentConversations, subagentLog } from "./subagent.fixture";
 
@@ -726,12 +728,12 @@ describe("the word under a waiting message", () => {
 
 // @decision(DL-059)
 describe("the status bar above the box", () => {
-  it("says what the agent is doing and whose the job is", () => {
-    expect(composerStatus("running", true)?.word).toBe("Working on a step");
-    expect(composerStatus("steered", true)?.word).toBe("Working on a step · paused for you");
+  it("says whose the job is and what waits", () => {
+    expect(composerStatus("running", true), "said in the conversation").toBeNull();
+    expect(composerStatus("steered", true)).toEqual({ mark: "wait", word: "Paused for you" });
     expect(composerStatus("steered", false)).toEqual({ mark: "wait", word: "Paused for you" });
     expect(composerStatus("blocked", false)?.word).toBe("Waiting on a question");
-    expect(composerStatus(undefined, true)?.word).toBe("Working on a step");
+    expect(composerStatus(undefined, true)).toBeNull();
   });
 
   // @decision(DL-020)
@@ -759,7 +761,7 @@ describe("the status bar above the box", () => {
     expect(composerStatus(undefined, false, false, 2)).toEqual({ mark: "run", word: "2 subagents working", subagents: true });
     expect(composerStatus("steered", false, false, 2)).toEqual({ mark: "run", word: "2 subagents working · paused for you", subagents: true });
     // The agent's own turn and the reader's ask still come first.
-    expect(composerStatus("running", true, false, 2)).toEqual({ mark: "run", word: "Working on a step" });
+    expect(composerStatus("running", true, false, 2)).toBeNull();
     expect(composerStatus("running", false, true, 2)).toEqual({ mark: "wait", word: "Waiting on your answer" });
     expect(composerStatus("blocked", false, false, 2)).toEqual({ mark: "wait", word: "Waiting on a question" });
   });
@@ -840,5 +842,29 @@ describe("/compact", () => {
     const { composerStatus } = await import("./steer");
     expect(composerStatus(undefined, true, false, 0, true)).toEqual({ mark: "run", word: "Compacting context" });
     expect(composerStatus(undefined, true, true, 0, true)?.word).toBe("Waiting on your answer");
+  });
+});
+
+// @decision(DL-317)
+describe("whether the conversation shows that the agent works", () => {
+  const now = Date.parse("2026-12-31T10:00:00Z");
+  const said = (role: string, over: object = {}) => ({ kind: "message", key: "k", entry: { kind: "message", key: "k", role, text: "x", at: now, seq: 1, ...over } }) as Block;
+  const run = { kind: "events", key: "e", events: [] } as unknown as Block;
+  it("is under a message from the moment it is sent", () => {
+    expect(showsWorking(said("user", { pending: "Sending…" }), false, now)).toBe("now");
+    expect(showsWorking(said("user", { status: "queued" }), false, now)).toBe("now");
+    expect(showsWorking(said("user", { status: "processed" }), true, now)).toBe("now");
+  });
+  it("ends for one that nothing is heard of, that was cancelled, or whose turn ended with no answer", () => {
+    expect(showsWorking(said("user", { pending: "Sent", at: now - AnswerWithin }), false, now)).toBe("");
+    for (const status of ["cancelled", "unprocessed", "processed"]) expect(showsWorking(said("user", { status }), false, now)).toBe("");
+  });
+  it("is under a run that goes on, and soon after words that may be the last", () => {
+    expect(showsWorking(run, true, now)).toBe("now");
+    expect(showsWorking(said("assistant"), true, now)).toBe("soon");
+    expect(showsWorking(undefined, true, now)).toBe("now");
+  });
+  it("is nowhere between turns", () => {
+    for (const last of [run, said("assistant"), undefined]) expect(showsWorking(last, false, now)).toBe("");
   });
 });

@@ -208,7 +208,9 @@ const current = nav.find((item) => item.match.some((m) => here === m || here.sta
          element below it can clear it. Measured rather than written
          down: the header wraps on a narrow viewport and follows the
          type scale, so a stale literal reads as a z-index bug rather
-         than a wrong number. The property's own fallback only has to be
+         than a wrong number. Not rounded: the height is often a fraction,
+         and the page shows through what a rounded one leaves open.
+         The property's own fallback only has to be
          close, for before this runs or if it never does.
          @decision(DL-057) -->
     <script is:inline>
@@ -218,7 +220,7 @@ const current = nav.find((item) => item.match.some((m) => here === m || here.sta
         const publish = () =>
           document.documentElement.style.setProperty(
             '--header-h',
-            `${Math.round(header.getBoundingClientRect().height)}px`,
+            `${header.getBoundingClientRect().height}px`,
           );
         publish();
         if (typeof ResizeObserver !== 'undefined') new ResizeObserver(publish).observe(header);

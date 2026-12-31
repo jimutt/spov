@@ -51,6 +51,7 @@
     inboxClosed,
     turnInFlight,
     turnsEnded,
+    showsWorking,
   } from '../lib/steer';
   import { subagentsWord, subagentsWorking } from '../lib/subagent';
   import {
@@ -252,6 +253,16 @@
   // The working subagents the composer's status line opens. @decision(DL-265)
   const workingList = $derived(workingSubagents(tree));
   const subagentsShown = $derived(!inFlight && working > 0 ? ` · ${subagentsWord(working)}` : '');
+
+  // Whether the conversation shows that the agent works. Not while it waits
+  // for the reader or for its sandbox, nor for what the composer names.
+  //
+  // @decision(DL-317)
+  const workingNow = $derived(
+    viewing || asking || compactingNow || held.message || s?.state !== 'running' || tailClosed
+      ? ''
+      : showsWorking(blocks.at(-1), inFlight, now.getTime()),
+  );
 
   // What the reader opened in the transcript. Held here, since the
   // outline takes the transcript's place for a while.
@@ -665,7 +676,7 @@
             {arrivals}
             morph={outline.morph}
             {jobSession}
-            live={!viewing && inFlight}
+            working={workingNow}
             open={composerShown(s.state, log.ended)}
             {asks}
             held={held.message ? { key: messageKey(held.message.key), cancel: held.withdraw } : undefined}

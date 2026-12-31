@@ -251,7 +251,7 @@ const stub = vi.hoisted(() => {
 
 import SessionDetail from "./SessionDetail.svelte";
 import { Glance, LeftKey, leave } from "../lib/leftoff";
-import { WaitingNoteDelay } from "../lib/steer";
+import { WaitingNoteDelay, WorkingDelay } from "../lib/steer";
 import { FirstFor, clearKept, dropFirst, keepList, keepMe, keepSession, keptFirst, keptSession, lastOpened, nameFirst, stashFirst } from "../lib/kept";
 import { Child, foregroundConversations, foregroundLog, subagentConversations, subagentLog } from "../lib/subagent.fixture";
 import { callFrames, childEnd, childStart } from "../lib/subagent.frames";
@@ -2666,8 +2666,8 @@ describe("a session started with its first message", () => {
     handOver(Date.now() - FirstFor - 1);
     stub.sessionState("running");
     const page = await opened();
+    await vi.waitFor(() => expect(page.box()!.value).toBe("fix the login"));
     expect(stub.bodies()).toEqual([]);
-    expect(page.box()!.value).toBe("fix the login");
     page.done();
   });
 
@@ -2679,6 +2679,58 @@ describe("a session started with its first message", () => {
     expect(stub.bodies()).toHaveLength(1);
     expect(keptFirst("ses_1")?.key).toBe("msg_first");
     expect(page.box()!.value).toBe("fix the login");
+    page.done();
+  });
+});
+
+// @decision(DL-317)
+describe("that the agent works", () => {
+  const frame = (name: string, pos: number, over: object = {}) => ({ name, source: "opencode", session: "ses_1", at: "2026-09-16T10:00:00Z", pos, ...over });
+  const put = async (...frames: object[]) => {
+    frames.forEach((f) => stub.say(f));
+    await settle();
+  };
+
+  it("shows under the message from the moment it is sent, until the turn is over", async () => {
+    const page = await open();
+    const dots = () => page.control("working");
+    expect(dots()).toBeNull();
+    const box = page.box()!;
+    box.value = "add retries";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    page.control("composer")!.dispatchEvent(new Event("submit", { cancelable: true }));
+    flushSync();
+    expect(dots(), "before the sandbox has said anything").not.toBeNull();
+    expect(page.control("composer-status"), "nothing above the box yet").toBeNull();
+    await settle();
+    const id = stub.bodies()[0].id as string;
+    await put(frame("session.inbox.enqueued", 1, { role: "user", message: id, text: "add retries" }), frame("session.execution.started", 2), frame("session.inbox.delivered", 3, { message: id }));
+    expect(dots()).not.toBeNull();
+    expect(page.control("composer-stop")).not.toBeNull();
+    await put(frame("session.tool.input.started", 4, { call: "c", tool: "shell" }), frame("session.tool.input.ended", 5, { call: "c", text: '{"command":"npm test"}' }));
+    expect(page.target.querySelectorAll('[data-testid="working"]'), "one sign, after the call").toHaveLength(1);
+    expect(page.target.textContent!.indexOf("npm test")).toBeGreaterThan(0);
+    const call = page.target.querySelector('[data-testid="tool-call"]')!;
+    expect(call.compareDocumentPosition(dots()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await put(frame("session.text.ended", 6, { role: "assistant", text: "Done." }));
+    expect(dots(), "these words may be the last").toBeNull();
+    await new Promise((r) => setTimeout(r, WorkingDelay + 50));
+    flushSync();
+    expect(dots(), "but it goes on").not.toBeNull();
+    await put(frame("session.execution.succeeded", 7));
+    expect(dots()).toBeNull();
+    page.done();
+  });
+
+  it("does not show while the agent waits for the reader", async () => {
+    const page = await open();
+    await put(frame("session.execution.started", 1));
+    expect(page.control("working")).not.toBeNull();
+    const ask = { id: "per_1", kind: "permission", action: "glob", resources: ["*.txt"], call: "call_1" };
+    await put({ ...frame("permission.asked", 2), source: "ephemeral", ask });
+    expect(page.control("composer-status")?.textContent).toContain("Waiting on your answer");
+    expect(page.control("working")).toBeNull();
     page.done();
   });
 });

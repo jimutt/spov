@@ -5,22 +5,57 @@ import { merged } from "./paging";
 /** How many sessions the panel beside a session holds. Every live one is
  *  among them, however many those are. @decision(DL-307) */
 export const PanelRows = 20;
+/** How many stopped ones it shows until asked for more. @decision(DL-316) */
+export const EarlierRows = 5;
 
 export interface PanelGroup {
   title: string;
   sessions: Session[];
 }
 
-/** panelGroups is the panel's rows: the live sessions, then the newest
- *  stopped ones. The order changes only as a session starts or stops. */
-export function panelGroups(sessions: readonly Session[]): PanelGroup[] {
+/**
+ * panelGroups is the panel's rows: the live sessions, then the newest
+ * stopped ones, a few of them unless `all` is asked for. The one being
+ * read is always among them. The order changes only as a session starts or
+ * stops. `more` is how many stopped ones there are beyond the few.
+ *
+ * @decision(DL-307) @decision(DL-316)
+ */
+export function panelGroups(
+  sessions: readonly Session[],
+  here: string | undefined,
+  all: boolean,
+): { groups: PanelGroup[]; more: number } {
   const ordered = [...sessions].sort(byLiveThenRecent);
   const alive = ordered.filter(live);
-  const earlier = ordered.filter((s) => !live(s)).slice(0, Math.max(0, PanelRows - alive.length));
-  return [
+  const stopped = ordered.filter((s) => !live(s)).slice(0, Math.max(0, PanelRows - alive.length));
+  const few = stopped.filter((s, i) => i < EarlierRows || s.id === here);
+  const groups = [
     { title: "Live", sessions: alive },
-    { title: "Earlier", sessions: earlier },
+    { title: "Earlier", sessions: all ? stopped : few },
   ].filter((g) => g.sessions.length > 0);
+  return { groups, more: stopped.length - few.length };
+}
+
+const MoreKey = "spov-sessions-more";
+
+/** Whether the reader asked for more, in this tab: going to one of them is
+ *  a page load, which would fold the list again. @decision(DL-316) */
+export function wantsMore(): boolean {
+  try {
+    return sessionStorage.getItem(MoreKey) === "yes";
+  } catch {
+    return false;
+  }
+}
+
+export function keepMore(more: boolean): void {
+  try {
+    if (more) sessionStorage.setItem(MoreKey, "yes");
+    else sessionStorage.removeItem(MoreKey);
+  } catch {
+    /* storage unavailable: it lasts as long as the page */
+  }
 }
 
 /** othersWaiting counts the sessions that wait for the reader, but for the

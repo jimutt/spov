@@ -49,8 +49,10 @@
   const st = $derived(listState(s));
 </script>
 
+<!-- The shadow reaches a pixel up behind the page's header, so that no
+     rounding of the two edges leaves a slit. -->
 <div
-  class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper px-2 text-md whitespace-nowrap text-soft max-lg:hidden"
+  class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper px-2 shadow-[0_-1px_0_var(--paper)] text-md whitespace-nowrap text-soft max-lg:hidden"
   data-testid="session-bar-wide"
 >
   <!-- Closed, it says how many others wait. @decision(DL-307) -->

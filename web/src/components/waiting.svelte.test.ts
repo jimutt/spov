@@ -214,6 +214,32 @@ describe("the other sessions beside a session", () => {
     page.done();
   });
 
+  // @decision(DL-316)
+  it("show five stopped ones, and the rest when asked, also on the next page", async () => {
+    const old = (n: number) => ({ ...base(`old${n}`), state: "stopped", attention: undefined, created_at: `2026-12-${10 + n}T10:00:00Z` });
+    const list = [turn("b"), ...Array.from({ length: 8 }, (_, n) => old(n))];
+    const page = await open(OtherSessions as never, props({ here: "b" }));
+    stub.list(list);
+    await settle();
+    expect(page.all("panel-session")).toHaveLength(6);
+    const more = page.all("panel-more")[0];
+    expect(more.textContent!.trim()).toBe("Show 3 more");
+    more.click();
+    flushSync();
+    expect(page.all("panel-session")).toHaveLength(9);
+    expect(page.all("panel-more")[0], "the pressed button keeps its focus").toBe(more);
+    expect(more.textContent!.trim()).toBe("Show fewer");
+    page.done();
+    const next = await open(OtherSessions as never, props({ here: "old0" }));
+    stub.list(list);
+    await settle();
+    expect(next.all("panel-session")).toHaveLength(9);
+    next.all("panel-more")[0].click();
+    flushSync();
+    expect(next.all("panel-session"), "the one being read stays").toHaveLength(7);
+    next.done();
+  });
+
   it("hold the stream only while the tab is looked at", async () => {
     const page = await open(OtherSessions as never, props({}));
     expect(stub.live()).toBe(1);

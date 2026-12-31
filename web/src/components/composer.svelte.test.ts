@@ -672,7 +672,7 @@ describe("the status bar", () => {
   it("puts Interrupt and Resume in one bar under one state", () => {
     const c = draw("steered", { inFlight: true });
     const bar = c.target.querySelector('[data-testid="composer-status"]')!;
-    expect(bar.textContent).toContain("Working on a step · paused for you");
+    expect(bar.textContent).toContain("Paused for you");
     expect(bar.querySelector('[data-testid="composer-stop"]')).not.toBeNull();
     expect(bar.querySelector('[data-testid="composer-resume"]')).not.toBeNull();
     // Resume job's explanation stays closed until asked for, and
@@ -775,7 +775,9 @@ describe("the status bar", () => {
       workingSubagents: [{ id: "ses_a", parent: "", depth: 0, label: "Review client", agent: "general", state: "running", calls: 0, at: 0, seq: 0 }],
     });
     expect(c.target.querySelector('[data-testid="composer-subagents-toggle"]')).toBeNull();
-    expect(c.target.querySelector('[data-testid="composer-status"]')?.textContent).toContain("Working on a step");
+    // Interrupt stands alone: that the agent works is said in the
+    // conversation. @decision(DL-317)
+    expect(c.target.querySelector('[data-testid="composer-status"]')?.textContent?.trim()).toBe("Interrupt");
     c.done();
   });
 });

@@ -2,6 +2,8 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-317 | The conversation shows that the agent works, from the moment a message is sent | accepted | web | session-page, motion |
+| DL-316 | The panel of other sessions shows five stopped ones until asked for more | accepted | web | session-page, attention |
 | DL-315 | The session page connects parts that each hold one concern | accepted | web | session-page, structure |
 | DL-314 | A session can be started by typing its task on the sessions page | accepted | web | coming-back, sessions-list |
 | DL-313 | A long conversation can be folded into its outline | accepted | web | coming-back, session-page |
