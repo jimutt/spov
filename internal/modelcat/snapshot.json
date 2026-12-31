@@ -748,21 +748,6 @@
     "image": true
    },
    {
-    "id": "glm-5.3-fast",
-    "name": "GLM-5.3 Fast",
-    "released": "2026-12-19",
-    "context": 1000000,
-    "output": 131072
-   },
-   {
-    "id": "kimi-k3.1-pro-fast",
-    "name": "Kimi K3.1 Pro Fast",
-    "released": "2026-12-19",
-    "context": 1048576,
-    "output": 1048576,
-    "image": true
-   },
-   {
     "id": "gemini-helium",
     "name": "Gemini Helium",
     "released": "2026-12-18",
@@ -1497,21 +1482,6 @@
     "beta": true,
     "context": 4194304,
     "output": 4194304,
-    "image": true
-   },
-   {
-    "id": "glm-5.3-fast",
-    "name": "GLM-5.3 Fast",
-    "released": "2026-12-20",
-    "context": 1000000,
-    "output": 131072
-   },
-   {
-    "id": "kimi-k3.1-pro-fast",
-    "name": "Kimi K3.1 Pro Fast",
-    "released": "2026-12-20",
-    "context": 1048576,
-    "output": 1048576,
     "image": true
    },
    {
@@ -3221,7 +3191,7 @@
     "name": "DeepSeek V4 Pro",
     "released": "2026-04-24",
     "context": 1048576,
-    "output": 393216
+    "output": 384000
    },
    {
     "id": "openai/gpt-5.5",
@@ -4323,6 +4293,7 @@
    "glm-5-free",
    "glm-5.1",
    "glm-5.2",
+   "glm-5.3-fast",
    "glm-5.3-flash-free",
    "grok-code",
    "hy3-free",
@@ -4333,6 +4304,7 @@
    "kimi-k2.5",
    "kimi-k2.5-free",
    "kimi-k2.6",
+   "kimi-k3.1-pro-fast",
    "laguna-s-2.1-free",
    "ling-2.6-flash-free",
    "ling-3.0-flash-fin-free",
@@ -4377,9 +4349,11 @@
    "crouton-alpha-free",
    "gemini-4-argon-contributor",
    "glm-5.2",
+   "glm-5.3-fast",
    "hungerg-free",
    "hy3",
    "hy4-preview",
+   "kimi-k3.1-pro-fast",
    "longcat-2.0",
    "longcat-2.5-free",
    "longcat-2.5-preview-free",
@@ -4416,5 +4390,5 @@
    "qwen/qwen3.8-2.4t-a95b"
   ]
  },
- "as_of": "2026-12-30T00:00:00Z"
+ "as_of": "2026-12-31T00:00:00Z"
 }
