@@ -12,12 +12,8 @@
     clock,
     clockBar,
     duration,
-    age,
     jobRunning,
-    listState,
     documentTitle,
-    repoLine,
-    sessionHeadline,
     sessionMark,
     sessionSettling,
     stateWord,
@@ -39,7 +35,7 @@
   import { Tail, atBottom } from '../lib/tail';
   import { earlier, held, windowOf, type Start } from '../lib/transcriptwindow';
   import { render } from '../lib/markdown';
-  import { pullRequestName, pullRequests } from '../lib/deliverables';
+  import { pullRequests } from '../lib/deliverables';
   import {
     type Echo,
     type EchoTrack,
@@ -89,6 +85,8 @@
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
+  import SessionBar from './SessionBar.svelte';
+  import SessionBarPhone from './SessionBarPhone.svelte';
   import { Arrivals } from '../lib/arrivals';
   import { TranscriptView } from '../lib/transcriptview';
   import Transcript from './Transcript.svelte';
@@ -111,7 +109,6 @@
     onOtherUser,
     prerendering,
   } from '../lib/kept';
-  import { goBack, type NavigationLike } from '../lib/wayback';
   import { lockScroll } from '../lib/scrolllock';
   import SubagentBar from './SubagentBar.svelte';
   import Composer from './Composer.svelte';
@@ -120,7 +117,7 @@
   import { SentImages, shown } from '../lib/attachments';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { link, row, secondary, secondarySmall, textButton } from './ui';
+  import { link, row, secondary, secondarySmall } from './ui';
 
   // The session is named by the query string rather than the path.
   // Read at initialisation, not in an $effect: location is not
@@ -997,6 +994,7 @@
       measure();
     });
   }
+  const toggleOutline = () => void (outline ? toConversation() : toOutline());
   /** Back to the conversation, at a turn or where the reader was. */
   async function toConversation(key = ''): Promise<void> {
     const el = scroller();
@@ -1250,12 +1248,6 @@
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   });
-  // Back to the list as it was left, when the tab came from it.
-  // @decision(DL-303)
-  function back(ev: MouseEvent): void {
-    if (!isPlainClick(ev)) return;
-    if (goBack((window as Window & { navigation?: NavigationLike }).navigation)) ev.preventDefault();
-  }
   async function dismissEndFailure(): Promise<void> {
     endFailure = undefined;
     await tick();
@@ -1373,84 +1365,22 @@
 
     <!-- From `lg`: the title, the state, End session and the details'
          button, in one bar that stays. @decision(DL-299) @decision(DL-151) -->
-    {#if true}
-      {@const st = listState(s)}
-      {@const pr = pullRequests(job).find((d) => d.status === 'verified' && d.url)}
-      <div
-        class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper px-2 text-md whitespace-nowrap text-soft max-lg:hidden"
-        data-testid="session-bar-wide"
-      >
-        <!-- Closed, it says how many others wait. @decision(DL-307) -->
-        <button
-          type="button"
-          bind:this={sessionsButton}
-          class="-mr-1 inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-ctl border-0 bg-transparent px-1.5 text-md text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-          aria-label="Other sessions{othersWait ? `, ${othersWait} waiting for you` : ''}"
-          title="{sessionsOpen ? 'Hide' : 'Show'} the other sessions (Ctrl or ⌘ and B)"
-          aria-expanded={sessionsOpen}
-          aria-controls="other-sessions"
-          data-testid="sessions-toggle"
-          onclick={() => togglePanel('sessions')}
-        >
-          <Icon name="panel-left" class="size-[18px]" />
-          {#if othersWait && !sessionsOpen}<span class="font-medium text-gold-t">{othersWait} waiting</span>{/if}
-        </button>
-        <h1 class="vt-title m-0 min-w-0 truncate text-base font-semibold text-ink" title={s.title?.trim() || undefined}>
-          {s.title?.trim() || s.name || s.id}
-        </h1>
-        <StateMark mark={st.mark} word={st.word} />
-        {#if st.why}<span class="truncate">{st.why}</span>{/if}
-        <span class="tabular-nums">{duration(age(s, now))}</span>
-        {#if bar?.warn}<span class="font-semibold text-gold-t tabular-nums">{bar.endLabel} {bar.endValue}</span>{/if}
-        {#if repoLine(s)}<span class="min-w-0 shrink-[1000] truncate font-mono max-xl:hidden">{repoLine(s)}</span>{/if}
-        <span class="flex-1"></span>
-        {#if pr && !detailsOpen}
-          <a class="{link} font-medium text-ink" href={pr.url} target="_blank" rel="noreferrer noopener" data-testid="session-bar-pr"
-            >{pullRequestName(pr)} <Icon name="external" class="inline size-3.5" /></a
-          >
-        {/if}
-        {#if wide}
-          <div class="relative [&>button]:py-1">
-            {@render endControl()}
-            {#if endFailure}
-              <div
-                class="absolute top-full right-0 mt-3 w-80 rounded-ctl border border-rule-2 bg-raised p-3 whitespace-normal shadow-sm"
-                data-testid="end-failure"
-              >
-                <Problem error={endFailure} what="ending the session" />
-                <button type="button" class="{textButton} mt-2" onclick={dismissEndFailure}>Dismiss</button>
-              </div>
-            {/if}
-          </div>
-        {/if}
-        {#if outlined}
-          <button
-            type="button"
-            class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-            aria-label="Outline"
-            title={outline ? 'Back to the conversation' : 'Outline of the conversation'}
-            aria-pressed={outline}
-            data-testid="outline-toggle"
-            onclick={() => (outline ? toConversation() : toOutline())}
-          >
-            <Icon name="outline" class="size-[18px]" />
-          </button>
-        {/if}
-        <button
-          type="button"
-          bind:this={panelButton}
-          class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-          aria-label="Session details"
-          title="{detailsOpen ? 'Hide' : 'Show'} the details (Ctrl or ⌘ and .)"
-          aria-expanded={detailsOpen}
-          aria-controls="session-details"
-          data-testid="details-toggle"
-          onclick={() => togglePanel('details')}
-        >
-          <Icon name="panel-right" class="size-[18px]" />
-        </button>
-      </div>
-    {/if}
+    <SessionBar
+      {s}
+      {now}
+      {bar}
+      change={detailsOpen ? undefined : pullRequests(job).find((d) => d.status === 'verified' && d.url)}
+      {sessionsOpen}
+      {detailsOpen}
+      {othersWait}
+      outline={outlined ? { open: outline, toggle: toggleOutline } : undefined}
+      end={wide ? endControl : undefined}
+      {endFailure}
+      ondismiss={dismissEndFailure}
+      ontoggle={togglePanel}
+      bind:sessionsButton
+      bind:detailsButton={panelButton}
+    />
 
     <!-- The reading column: as tall as the window below what is sticky
          above it, so the dock stands at its foot however little it holds,
@@ -1469,76 +1399,16 @@
              the title, the state and the button for everything else. The
              page's own header has scrolled away by then.
              @decision(DL-106) -->
-        {#if true}
-          {@const st = listState(s)}
-          {@const lead = sessionHeadline(s)}
-          <div
-            class="sticky top-0 z-10 -mx-[var(--page-pad-x)] -mt-[var(--main-pad-y)] mb-4 flex items-center gap-1 border-b border-rule bg-raised px-1.5 py-1.5 lg:hidden"
-            data-testid="session-bar"
-          >
-            <a
-              href="/"
-              onclick={back}
-              aria-label="Back to the sessions"
-              class="grid size-10 shrink-0 place-items-center rounded-ctl text-ink no-underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-            >
-              <Icon name="back" class="size-5" />
-            </a>
-            <!-- The title is the way to the other sessions. @decision(DL-307) -->
-            <button
-              type="button"
-              class="min-w-0 flex-1 cursor-pointer rounded-ctl border-0 bg-transparent px-1 py-0.5 text-left text-ink active:bg-sunk focus-visible:outline-2 focus-visible:outline-olive"
-              aria-haspopup="dialog"
-              aria-expanded={sessionsSheet}
-              data-testid="sessions-sheet-open"
-              onclick={() => (sessionsSheet = true)}
-            >
-              <!-- The title leads when there is one, and the repository joins
-                   the line below it. @decision(DL-151) -->
-              <span class="vt-title block m-0 w-fit max-w-full truncate text-base leading-tight font-semibold" title={lead.kind === 'title' ? lead.title : undefined}>
-                {#if lead.kind === 'title'}{lead.title}{:else if lead.kind === 'repo'}<span class="font-normal text-soft"
-                    >{lead.repo.owner}</span
-                  >{lead.repo.name}{#if lead.repo.more > 0}<span class="ml-1.5 text-sm font-normal text-soft">+{lead.repo.more}</span
-                    >{/if}{:else}{lead.name}{/if}
-              </span>
-              <!-- Under a title the repository stands in for the name, which
-                   is in the details, and gives way before the reason does.
-                   @decision(DL-151) -->
-              <span class="flex min-w-0 items-center gap-x-2 overflow-hidden text-sm whitespace-nowrap text-soft">
-                <StateMark mark={st.mark} word={st.word} />
-                {#if st.why}<span class="min-w-0 truncate">{st.why}</span>
-                {:else}<span class="tabular-nums">{duration(age(s, now))}</span>{/if}
-                {#if lead.kind === 'title'}{#if repoLine(s)}<span class="min-w-0 shrink-[1000] truncate">{repoLine(s)}</span>{/if}
-                {:else if lead.kind === 'repo'}<span class="min-w-0 truncate">{s.name || s.id}</span>{/if}
-              </span>
-            </button>
-            {#if outlined}
-              <button
-                type="button"
-                class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-ink transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-                aria-label="Outline"
-                title={outline ? 'Back to the conversation' : 'Outline of the conversation'}
-                aria-pressed={outline}
-                data-testid="outline-toggle-phone"
-                onclick={() => (outline ? toConversation() : toOutline())}
-              >
-                <Icon name="outline" class="size-5" />
-              </button>
-            {/if}
-            <button
-              type="button"
-              bind:this={infoButton}
-              class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
-              aria-label="Session details"
-              aria-expanded={infoOpen}
-              aria-controls="session-details"
-              data-testid="session-details-open"
-              onclick={() => (infoOpen ? closeInfo() : openInfo())}
-            >
-              <Icon name="info" class="size-5" />
-            </button>
-          </div>
-        {/if}
+        <SessionBarPhone
+          {s}
+          {now}
+          outline={outlined ? { open: outline, toggle: toggleOutline } : undefined}
+          sheet={sessionsSheet}
+          onsheet={() => (sessionsSheet = true)}
+          details={infoOpen}
+          ondetails={() => (infoOpen ? closeInfo() : openInfo())}
+          bind:detailsButton={infoButton}
+        />
 
         <!-- A subagent's view: the way back, its heading and its siblings.
              An id this session does not have is a quiet note over the main
