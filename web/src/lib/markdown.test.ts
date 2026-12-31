@@ -388,6 +388,6 @@ describe("where the page bypasses Svelte's escaping", () => {
       const n = (source.match(/\{@html /g) ?? []).length;
       return n ? [`${f.split('/').pop()}:${n}`] : [];
     });
-    expect(sites).toEqual(['SessionDetail.svelte:2']);
+    expect(sites).toEqual(['ReportPreview.svelte:1', 'SessionDetail.svelte:1']);
   });
 });

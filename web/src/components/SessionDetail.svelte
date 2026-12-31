@@ -3,44 +3,26 @@
   // Reads from the store, not the sandbox.
   //
   // @decision(DL-058) @decision(DL-018) @decision(DL-057) @decision(DL-106) @decision(DL-113)
-  import { schedulePage } from '../lib/schedule';
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { ApiError, api, unwrap } from '../lib/api/client';
   import { logStream, steadyConnection, type LogEvent } from '../lib/api/live';
   import { resource } from '../lib/resource.svelte';
   import {
-    GoalLimit,
-    clip,
     clock,
     clockBar,
-    credentialLine,
-    routedCredentialLine,
-    routedCredentialTag,
-    credentialTag,
     duration,
     age,
-    gateMark,
-    gateName,
-    jobMark,
-    jobWord,
     jobRunning,
-    kindName,
-    lifetime,
     listState,
-    money,
     documentTitle,
     repoLine,
-    repoNames,
     sessionHeadline,
     sentence,
     sessionMark,
     sessionSettling,
     speaker,
     stateWord,
-    verdictSummary,
-    wallClock,
-    envRows,
   } from '../lib/format';
   import {
     blocksOf,
@@ -68,22 +50,7 @@
   import { Tail, atBottom } from '../lib/tail';
   import { earlier, earlierLabel, held, windowOf, type Start } from '../lib/transcriptwindow';
   import { hasMarkup, render } from '../lib/markdown';
-  import {
-    STATUS_WORDS,
-    changeNounOf,
-    deliverableMark,
-    expiredLine,
-    fileURL,
-    imageSource,
-    missingImage,
-    pullRequestName,
-    pullRequests,
-    reports,
-    reportsExpired,
-    syncState,
-    sizeText,
-    type Deliverable,
-  } from '../lib/deliverables';
+  import { pullRequestName, pullRequests } from '../lib/deliverables';
   import {
     WaitingNoteDelay,
     type Echo,
@@ -103,15 +70,7 @@
     unseen,
     compacting,
   } from '../lib/steer';
-  import {
-    CancelQuestion,
-    DiscardQuestion,
-    endQuestion,
-    cancellable,
-    discardable,
-    endable,
-    ended,
-  } from '../lib/jobcontrols';
+  import { endQuestion, endable, ended } from '../lib/jobcontrols';
   import { askStates, pendingAsks } from '../lib/asks';
   import {
     ResumeWatchEvery,
@@ -123,7 +82,7 @@
   } from '../lib/resume';
   import { currentModel } from '../lib/modelpick';
   import { VariantsRetries, VariantsRetryMs, type ModelVariants } from '../lib/reasoning';
-  import { stateMark, stateWord as subagentWord, subagentsWord, subagentsWorking } from '../lib/subagent';
+  import { subagentsWord, subagentsWorking } from '../lib/subagent';
   import {
     agentOf,
     askingSessions,
@@ -132,7 +91,6 @@
     siblingsOf,
     sidebarList,
     subagentTree,
-    type SubagentNode,
     trailTo,
     viewHref,
     workingSubagents,
@@ -144,9 +102,38 @@
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
-  import { Grow, Settle, Travel, type Lift, arrive, dim, land, liftFrom, ms, sheetFrom, unroll } from '../lib/motion';
+  import ClockStrip from './ClockStrip.svelte';
+  import JobSummary from './JobSummary.svelte';
+  import ReportPreview from './ReportPreview.svelte';
+  import SessionFacts from './SessionFacts.svelte';
+  import SubagentList from './SubagentList.svelte';
+  import {
+    Grow,
+    Settle,
+    Travel,
+    type Lift,
+    arrive,
+    dim,
+    land,
+    liftFrom,
+    ms,
+    sheetFrom,
+    unroll,
+  } from '../lib/motion';
   import After from './After.svelte';
-  import { FirstFor, activated, dropFirst, dropSession, keepOpened, keepSession, keptBy, keptFirst, keptSession, onOtherUser, prerendering } from '../lib/kept';
+  import {
+    FirstFor,
+    activated,
+    dropFirst,
+    dropSession,
+    keepOpened,
+    keepSession,
+    keptBy,
+    keptFirst,
+    keptSession,
+    onOtherUser,
+    prerendering,
+  } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
@@ -161,11 +148,9 @@
   import SkillChips from './SkillChips.svelte';
   import Attachments from './Attachments.svelte';
   import { SentImages, shown } from '../lib/attachments';
-  import InfoToggle from './InfoToggle.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { link, primary, secondary, secondarySmall, textButton } from './ui';
-  import { copyText } from '../lib/serviceaccounts';
+  import { link, secondary, secondarySmall, textButton } from './ui';
 
   // The session is named by the query string rather than the path.
   // Read at initialisation, not in an $effect: location is not
@@ -534,6 +519,10 @@
     measure();
   }
 
+  // The report open over the page. @decision(DL-063)
+  let preview = $state<ReturnType<typeof ReportPreview>>();
+  let previewOpen = $state(false);
+
   /**
    * markdownFor renders one message's text, or null when it has no
    * markup and the plain text will do. Memoised on the source text: the
@@ -542,84 +531,6 @@
    *
    * @decision(DL-063)
    */
-  let previewOpen = $state(false);
-  // Whether the pointer went down on the backdrop rather than inside
-  // the panel. See the click handler.
-  let backdropPress = false;
-  // The element focus returns to when the preview closes, so a reader
-  // who opened it from the keyboard is put back where they were rather
-  // than at the top of the document.
-  let previewOpener: HTMLElement | null = null;
-  let previewPanel = $state<HTMLElement | null>(null);
-  // The report being read, its body once fetched, and why it could not
-  // be. A body is fetched only when its preview opens, from the file
-  // endpoint: no job view carries one.
-  //
-  // @decision(DL-051)
-  let previewing = $state<Deliverable | undefined>(undefined);
-  let previewBody = $state('');
-  let previewFailed = $state('');
-  // The report's files expired while the page was open. @decision(DL-236)
-  let previewExpired = $state(false);
-  // What the last press of the preview's Copy came to. @decision(DL-288)
-  let previewCopied = $state<'' | 'copied' | 'failed'>('');
-  // Counts report opens, so a fetch can tell it is no longer the latest.
-  let previewSeq = 0;
-  // The report as sanitised HTML, rendered only while the preview is
-  // open. Its images resolve to the job's own collected files.
-  //
-  // @decision(DL-063)
-  // Keyed on the job's id, a string: the job object is re-parsed on
-  // every poll, and a 10 MiB report must not re-render every 10 s.
-  const previewJobID = $derived(job?.id ?? '');
-  const reportHTML = $derived(
-    previewOpen && previewBody && previewJobID
-      ? render(previewBody, imageSource(previewJobID, window.location.origin))
-      : null,
-  );
-
-  // openReport fetches one report's body and opens the preview on it.
-  //
-  // @decision(DL-051)
-  async function openReport(d: Deliverable, opener: HTMLElement) {
-    if (!job || !d.path) return;
-    previewing = d;
-    previewBody = '';
-    previewFailed = '';
-    previewExpired = false;
-    previewCopied = '';
-    previewOpener = opener;
-    previewOpen = true;
-    // A body that arrives after another report was opened, or after the
-    // preview closed, is dropped.
-    const seq = ++previewSeq;
-    const current = () => previewOpen && seq === previewSeq;
-    try {
-      const r = await fetch(new URL(fileURL(job.id, d.path), window.location.origin), { credentials: 'same-origin' });
-      // @decision(DL-236)
-      if (r.status === 410) {
-        if (current()) previewExpired = true;
-        void jobs.refresh();
-        return;
-      }
-      if (!r.ok) throw new Error(`the report could not be read (${r.status})`);
-      const body = await r.text();
-      if (current()) previewBody = body;
-    } catch (e) {
-      if (current()) previewFailed = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  // copyReport copies the open report's Markdown as the agent wrote it,
-  // not the rendered text.
-  //
-  // @decision(DL-288)
-  async function copyReport() {
-    const seq = previewSeq;
-    const ok = await copyText(previewBody, navigator.clipboard);
-    if (seq === previewSeq) previewCopied = ok ? 'copied' : 'failed';
-  }
-
   const rendered = new Map<string, string | null>();
   function markdownFor(text: string | undefined): string | null {
     const source = text ?? '';
@@ -671,7 +582,6 @@
   $effect(() => {
     document.title = pageTitle;
   });
-  const life = $derived(s ? lifetime(s, now) : undefined);
 
   // The reasoning modes the running session's sandbox lists: read once
   // per sandbox, at the page's level so a composer drawn again asks for
@@ -925,48 +835,17 @@
     !jobsUnsupported && (job !== undefined ? jobRunning(job) : !jobs.loaded),
   );
 
-  const jobGates = $derived(job?.gates ?? []);
-
-  // The goal folded to its first lines, the explanations the sidebar
-  // keeps behind a control, and which of them the reader opened. Not
-  // remembered across a reload.
-  //
-  // @decision(DL-057)
-  const goalClip = $derived(clip(job?.goal ?? '', GoalLimit));
-  let goalOpen = $state(false);
-  const credentialNotes = new SvelteSet<string>();
-
-  // The job's inventory, by kind. Bodies are never in it.
-  //
-  // @decision(DL-051)
-  const jobPRs = $derived(pullRequests(job));
-  const jobReports = $derived(reports(job));
-  // @decision(DL-101)
-  const jobSync = $derived(syncState(job));
-  // @decision(DL-049)
-  const jobClock = $derived(wallClock(job));
   // @decision(DL-057)
   const bar = $derived(s ? clockBar(s, job, now) : null);
-  // Cancel job and End session. Each failure is held here, not in the
-  // control: a refusal re-reads the page, which can withdraw the control,
-  // and the message has to outlive it. The re-read is awaited, so the
-  // control stays pending until the page shows the act's outcome.
+  // End session. Its failure is held here, not in the control: a refusal
+  // re-reads the page, which can withdraw the control, and the message has
+  // to outlive it. The re-read is awaited, so the control stays pending
+  // until the page shows the act's outcome.
   //
   // @decision(DL-057)
-  let cancelFailure = $state<unknown>(undefined);
   let endFailure = $state<unknown>(undefined);
   async function reread(): Promise<void> {
     await Promise.all([session.refresh(), jobs.refresh()]);
-  }
-  async function cancelJob(): Promise<void> {
-    cancelFailure = undefined;
-    try {
-      await ended(() => api.DELETE('/api/v1/jobs/{id}', { params: { path: { id: job?.id ?? '' } } }));
-    } catch (err) {
-      cancelFailure = err;
-    } finally {
-      await reread();
-    }
   }
   // Resume, from this page or from anywhere else. A stopped session that
   // can resume is read again every 30 s, a store read; once it is
@@ -1004,20 +883,6 @@
       void loadTranscript(ctl.signal);
     });
   });
-  // Discard held work ends a held sync job's sandbox without applying.
-  //
-  // @decision(DL-101) @decision(DL-102)
-  let discardFailure = $state<unknown>(undefined);
-  async function discardHeld(): Promise<void> {
-    discardFailure = undefined;
-    try {
-      await ended(() => api.POST('/api/v1/jobs/{id}/release', { params: { path: { id: job?.id ?? '' } } }));
-    } catch (err) {
-      discardFailure = err;
-    } finally {
-      await reread();
-    }
-  }
   async function endSession(): Promise<void> {
     endFailure = undefined;
     try {
@@ -1555,29 +1420,6 @@
       infoButton?.focus();
     };
   });
-  // The preview's keyboard and focus behaviour, in one effect. Escape
-  // is bound on the window so it works without a click inside first;
-  // focus moves into the panel on open and returns to the opening
-  // control on close; the page behind is stopped from scrolling.
-  //
-  // @decision(DL-063)
-  $effect(() => {
-    if (!previewOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') previewOpen = false;
-    };
-    window.addEventListener('keydown', onKey);
-    const release = lockScroll();
-    // After the panel is in the DOM.
-    const frame = requestAnimationFrame(() => previewPanel?.focus());
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      release();
-      cancelAnimationFrame(frame);
-      previewOpener?.focus();
-      previewOpener = null;
-    };
-  });
   // Re-runs whenever the rendered timeline changes, which is what
   // "grew" means here. Reading blocks.length is what registers the
   // dependency; the scroll itself waits a frame so it measures the
@@ -1629,39 +1471,6 @@
       {/if}
     {/snippet}
 
-    <!-- The clock bar, at the top of the details. @decision(DL-057) @decision(DL-299) -->
-    {#snippet clockStrip()}
-      {#if bar}
-        <div role="img" aria-label={bar.label}>
-          <div class="relative h-1 bg-sunk">
-            <span
-              class="absolute inset-y-0 left-0 {bar.warn || !bar.now ? 'bg-gold' : 'bg-olive'}"
-              style={`width:${(bar.fraction * 100).toFixed(1)}%`}
-            ></span>
-            {#if bar.now}
-              <span
-                class="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 bg-ink"
-                style={`left:${(bar.fraction * 100).toFixed(1)}%`}
-              ></span>
-            {/if}
-          </div>
-          <div class="relative mt-1.5 flex justify-between gap-4 text-sm text-soft tabular-nums" aria-hidden="true">
-            <span>{bar.start}</span>
-            <!-- Hidden near either end, where it would sit on top of
-                 the end captions. -->
-            {#if bar.now && bar.fraction > 0.15 && bar.fraction < 0.75}
-              <span
-                class="absolute -translate-x-1/2 text-ink max-sm:hidden"
-                style={`left:${(bar.fraction * 100).toFixed(1)}%`}>{bar.now}</span
-              >
-            {/if}
-            <span class={bar.warn ? 'font-semibold text-gold-t' : ''}
-              >{bar.endLabel} <b class="font-semibold {bar.warn ? 'text-gold-t' : 'text-ink'}">{bar.endValue}</b></span
-            >
-          </div>
-        </div>
-      {/if}
-    {/snippet}
     <!-- One End session, in the bar from `lg` and in the details below it.
          @decision(DL-057) @decision(DL-203) @decision(DL-299) -->
     {#snippet endControl()}
@@ -1681,7 +1490,7 @@
          button, in one bar that stays. @decision(DL-299) @decision(DL-151) -->
     {#if true}
       {@const st = listState(s)}
-      {@const pr = jobPRs.find((d) => d.status === 'verified' && d.url)}
+      {@const pr = pullRequests(job).find((d) => d.status === 'verified' && d.url)}
       <div
         class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper px-2 text-md whitespace-nowrap text-soft max-lg:hidden"
         data-testid="session-bar-wide"
@@ -2341,7 +2150,7 @@
         <span class="text-base font-semibold">Session details</span>
         <button type="button" bind:this={infoClose} class={secondary} onclick={closeInfo}>Close</button>
       </div>
-      {@render clockStrip()}
+      {#if bar}<ClockStrip {bar} />{/if}
       <!-- The session by its name, which the bar has only when there is no
            title. @decision(DL-151) -->
       <section>
@@ -2375,482 +2184,18 @@
       </section>
 
       {#if tree.order.length > 0}
-        <!-- The session's subagents, nested under their parents, each a
-             link to its view. Facts only. In this one sidebar, which is
-             the sheet below `lg`. @decision(DL-113) @decision(DL-106) -->
-        <!-- Only the live ones, and the open view with its ancestors, are
-             listed; the finished ones are behind one disclosure, newest
-             first, so a long session's sidebar stays short. -->
-        {#snippet subagentRow(node: SubagentNode, indent: number)}
-              <li style:padding-left="{indent * 0.875}rem">
-                <a
-                  class="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 text-ink no-underline hover:underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 {node.id === viewing ? 'font-semibold' : ''}"
-                  href={viewHref(ref, node.id)}
-                  aria-current={node.id === viewing ? 'page' : undefined}
-                  data-testid="subagent-link"
-                  onclick={(ev) => go(ev, node.id)}
-                >
-                  <span class="min-w-0 truncate" title={node.label}>{node.label}</span>
-                  <span class="inline-flex items-center gap-2 text-sm font-normal text-soft">
-                    <StateMark mark={stateMark(node.state)} word={subagentWord(node.state)} />
-                    <span class="tabular-nums">{node.calls === 1 ? '1 call' : `${node.calls} calls`}</span>
-                  </span>
-                </a>
-              </li>
-        {/snippet}
-        <section data-testid="subagents">
-          <h2 class="m-0 mb-2 text-base font-semibold" data-testid="subagents-heading">
-            Subagents{#if sidebarSubagents.counts}{' '}<span class="font-normal text-soft"
-                >·
-                {#each sidebarSubagents.counts.split(', ') as part, i (part)}<span class="whitespace-nowrap">{part}{i < sidebarSubagents.counts.split(', ').length - 1 ? ',' : ''}</span>{' '}{/each}</span
-              >{/if}
-          </h2>
-          {#if sidebarSubagents.live.length}
-            <ul class="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="subagents-live">
-              {#each sidebarSubagents.live as node (node.id)}
-                {@render subagentRow(node, node.depth)}
-              {/each}
-            </ul>
-          {/if}
-          {#if sidebarSubagents.finished.length}
-            <!-- Closed by default, as the Sandbox section is. A link in it
-                 closes the sheet like any other. @decision(DL-113) -->
-            <details class={sidebarSubagents.live.length ? 'mt-3' : ''} data-testid="subagents-finished">
-              <summary
-                class="flex cursor-pointer list-none items-center gap-1.5 text-md font-semibold select-none focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
-              >
-                <Icon name="chevron" class="chevron size-3 text-faint" />
-                {sidebarSubagents.finished.length} finished
-              </summary>
-              <ul class="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
-                {#each sidebarSubagents.finished as node (node.id)}
-                  {@render subagentRow(node, 0)}
-                {/each}
-              </ul>
-            </details>
-          {/if}
-        </section>
+        <SubagentList list={sidebarSubagents} {viewing} href={(id) => viewHref(ref, id)} onview={go} />
       {/if}
 
       {#if job}
-        <!-- Shown here rather than on a page of its own — see
-             AGENTS.md, "A job is shown on its session's page". Headed by
-             its kind, with its state on the same line.
-             @decision(DL-057) -->
-        <section>
-          <h2 class="m-0 mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-base font-semibold">
-            <span>{kindName(job.kind)} job</span>
-            <!-- @decision(DL-144) -->
-            <span data-testid="job-state"
-              ><StateMark class="text-md font-normal" mark={jobMark(job.state, job.partial)} word={jobWord(job.state, job.partial, job.sync?.held) + subagentsShown} /></span
-            >
-          </h2>
-          <!-- @decision(DL-195) -->
-          {#if job.schedule}
-            <p class="m-0 mb-2 text-md text-soft [overflow-wrap:anywhere]" data-testid="job-schedule">
-              From schedule {#if job.schedule.name}<a class={link} href={schedulePage(job.schedule.id)}>{job.schedule.name}</a
-                >{:else}(deleted){/if}
-            </p>
-          {/if}
-          <!-- @decision(DL-049) -->
-          {#if jobClock?.endsAt}
-            <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <dt
-                class="text-soft"
-                title="How long the job may run unattended. When it runs out, spov stops the job, keeps what it produced and judges it."
-              >
-                Stops at
-              </dt>
-              <dd class="m-0 text-right tabular-nums">
-                {clock(jobClock.endsAt)}
-                <span class="text-soft">({jobClock.length} limit)</span>
-              </dd>
-            </dl>
-          {:else if jobClock}
-            <p class="m-0 text-soft tabular-nums">{jobClock.note} ({jobClock.length} limit)</p>
-          {/if}
-
-          <!-- Folded to its first lines: a goal can be pages long, and
-               it is in the transcript whole. @decision(DL-057) -->
-          <p class="mt-2.5 mb-0 leading-snug text-soft [overflow-wrap:anywhere]" data-testid="job-goal">
-            {goalOpen || !goalClip.clipped ? job.goal : goalClip.head}
-          </p>
-          {#if goalClip.clipped}
-            <button type="button" class="{textButton} mt-1" aria-expanded={goalOpen} onclick={() => (goalOpen = !goalOpen)}>
-              {goalOpen ? 'Show less' : 'Show all'}
-            </button>
-          {/if}
-
-          {#if job.sync?.held}
-            <!-- @decision(DL-101) -->
-            <p class="mt-2.5 mb-0 text-sm leading-snug" data-testid="job-held">
-              Held{job.sync.held_until ? ` until ${clock(job.sync.held_until)}` : ''} for its work to be taken:
-              run <code class="[overflow-wrap:anywhere]">spov jobs apply {job.id}</code> in its checkout.
-            </p>
-          {/if}
-
-          {#if jobSync}
-            <!-- What a sync job's repository measured at delivery. @decision(DL-101) -->
-            <h3 class="mt-4 mb-1.5 text-md font-semibold">Repository</h3>
-            <div class="grid grid-cols-[1fr_auto] gap-x-2" data-testid="job-sync">
-              <span class="font-medium [overflow-wrap:anywhere]">{jobSync.repository}{jobSync.branch ? ` on ${jobSync.branch}` : ''}</span>
-              <StateMark mark={deliverableMark(jobSync.status)} word={STATUS_WORDS[jobSync.status]} />
-              {#if jobSync.detail}
-                <span class="col-span-2 text-sm leading-snug text-soft [overflow-wrap:anywhere]">{jobSync.detail}</span>
-              {/if}
-            </div>
-          {/if}
-
-          {#if jobPRs.length || jobReports.length}
-            <!-- Each deliverable on its own line, with what was found
-                 about it. A report is offered to read or save rather
-                 than rendered in a sidebar column.
-                 @decision(DL-051) @decision(DL-057) -->
-            <h3 class="mt-4 mb-1.5 text-md font-semibold">
-              <!-- @decision(DL-051) -->
-              {job.kind === 'pr' ? (changeNounOf(jobPRs) === 'merge request' ? 'Merge requests' : 'Pull requests') : 'Reports'}
-            </h3>
-            <ul class="m-0 list-none p-0" data-testid="deliverables">
-              {#each jobPRs as d ([d.platform, d.repository, d.branch].join('\u0000'))}
-                <li class="grid grid-cols-[1fr_auto] gap-x-2 py-1">
-                  {#if d.status === 'verified' && d.url && /^https?:\/\//.test(d.url)}
-                    <a class="font-medium" href={d.url} target="_blank" rel="noreferrer noopener">
-                      {pullRequestName(d)}
-                      <Icon name="external" class="inline size-3.5" />
-                    </a>
-                  {:else}
-                    <span class="font-medium">{pullRequestName(d)}</span>
-                  {/if}
-                  <StateMark mark={deliverableMark(d.status)} word={STATUS_WORDS[d.status]} />
-                  <span class="col-span-2 text-sm leading-snug text-soft [overflow-wrap:anywhere]">
-                    {d.repository}{d.title ? ` · ${d.title}` : ''}{d.detail ? ` · ${d.detail}` : ''}
-                  </span>
-                </li>
-              {/each}
-              {#each jobReports as d (d.path)}
-                <li class="py-1.5">
-                  <div class="grid grid-cols-[1fr_auto] gap-x-2">
-                    <span class="font-medium [overflow-wrap:anywhere]">{d.title || d.path}</span>
-                    <StateMark mark={deliverableMark(d.status)} word={STATUS_WORDS[d.status]} />
-                  </div>
-                  <p class="m-0 text-sm text-soft [overflow-wrap:anywhere]">
-                    <span class="font-mono">{d.path}</span>{d.size ? ` · ${sizeText(d.size)}` : ''}{d.detail
-                      ? ` · ${d.detail}`
-                      : ''}
-                  </p>
-                  {#if d.status === 'verified' && d.path && reportsExpired(job)}
-                    <!-- @decision(DL-236) -->
-                    <p class="m-0 mt-1 text-sm text-soft" data-testid="report-expired">{expiredLine(job)}</p>
-                  {:else if d.status === 'verified' && d.path}
-                    <!-- Preview for skimming without leaving the app;
-                         download for keeping. @decision(DL-063) -->
-                    <div class="mt-1.5 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        class={secondarySmall}
-                        onclick={(e) => openReport(d, e.currentTarget as HTMLElement)}
-                      >
-                        Read
-                      </button>
-                      <a class={secondarySmall} href={fileURL(job.id, d.path, true)}>Download</a>
-                    </div>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/if}
-
-          {#if job.unfinished}
-            <!-- @decision(DL-050) -->
-            <h3 class="mt-4 mb-1.5 text-md font-semibold">Left unfinished</h3>
-            <p class="m-0 text-sm leading-snug whitespace-pre-wrap text-soft [overflow-wrap:anywhere]">
-              {job.unfinished}
-            </p>
-          {/if}
-
-          {#if job.error}
-            <p class="mt-2.5 mb-0 text-sm leading-snug {job.state === 'failed' ? 'text-rust' : 'text-soft'}">
-              {job.error}
-            </p>
-          {/if}
-
-          {#if jobGates.length}
-            {@const summary = verdictSummary(jobGates)}
-            <!-- Folded to one mark and word, gate by gate when opened, and
-                 never as the stored blob (DL-050). Opens by itself when a
-                 gate failed or the deliverable was partial, the cases a
-                 reader needs the detail for. A succeeded job has a verdict
-                 too, so this is not drawn as an error.
-                 @decision(DL-057) @decision(DL-050) -->
-            <details class="mt-4" open={summary.open} data-testid="verdict">
-              <summary
-                class="flex cursor-pointer list-none items-center justify-between gap-x-2 text-md font-semibold select-none focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
-              >
-                <span class="flex items-center gap-1.5">
-                  <Icon name="chevron" class="chevron size-3 text-faint" />
-                  Verdict
-                </span>
-                <StateMark class="font-normal" mark={summary.mark} word={summary.word} />
-              </summary>
-              <ul class="m-0 mt-1.5 list-none p-0">
-                {#each jobGates as gate (gate.gate)}
-                  <li class="grid grid-cols-[1fr_auto] gap-x-2 py-1">
-                    <span class="font-medium">{gateName(gate.gate)}</span>
-                    <StateMark mark={gateMark(gate.outcome)} word={stateWord(gate.outcome)} />
-                    {#if gate.detail}
-                      <span class="col-span-2 text-sm leading-snug text-soft [overflow-wrap:anywhere]">{gate.detail}</span>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            </details>
-          {:else if job.verdict}
-            <!-- A verdict this build's parser could not turn into
-                 gates; shown so a reader sees the reasoning rather than
-                 nothing. -->
-            <h3 class="mt-4 mb-1.5 text-md font-semibold">Verdict</h3>
-            <p class="m-0 text-sm whitespace-pre-wrap text-soft">{job.verdict}</p>
-          {/if}
-
-          <!-- @decision(DL-057) -->
-          {#if job.id && cancellable(job.state)}
-            <div class="mt-3">
-              <ConfirmAct
-                label="Cancel job"
-                question={CancelQuestion}
-                yes="Yes, cancel"
-                run={cancelJob}
-                testid="cancel-job"
-              />
-            </div>
-          {/if}
-          {#if cancelFailure}
-            <div class="mt-3"><Problem error={cancelFailure} what="cancelling the job" /></div>
-          {/if}
-          <!-- @decision(DL-101) -->
-          {#if discardable(job)}
-            <div class="mt-3">
-              <ConfirmAct
-                label="Discard held work"
-                question={DiscardQuestion}
-                yes="Yes, discard it"
-                run={discardHeld}
-                testid="discard-held"
-              />
-            </div>
-          {/if}
-          {#if discardFailure}
-            <div class="mt-3"><Problem error={discardFailure} what="discarding the held work" /></div>
-          {/if}
-        </section>
+        <JobSummary {job} working={subagentsShown} onread={(report, from) => void preview?.open(report, from)} onchanged={reread} />
       {/if}
 
-      <!-- Collapsed by default (DL-057). A native <details> rather than
-           a $state flag: keyboard accessible and findable in-page with
-           nothing to manage. @decision(DL-057) -->
-      <details data-testid="sandbox-details">
-        <summary
-          class="flex cursor-pointer list-none items-center gap-1.5 text-base font-semibold select-none focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
-        >
-          <Icon name="chevron" class="chevron size-3 text-faint" />
-          Sandbox
-        </summary>
-        <dl class="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          <dt class="text-soft">State</dt>
-          <dd class="m-0 text-right"><StateMark mark={sessionMark(s.state)} word={stateWord(s.state)} /></dd>
-          <dt class="text-soft">Age</dt>
-          <dd class="m-0 text-right tabular-nums">{duration(age(s, now))}</dd>
-          {#if life}
-            <dt class="text-soft">Limit</dt>
-            <dd class="m-0 text-right tabular-nums {life.warn ? 'font-semibold text-gold-t' : ''}">
-              {life.note.replace(/^of /, '')}
-            </dd>
-          {/if}
-          {#if s.sandbox_id}
-            <dt class="text-soft">Name</dt>
-            <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]" data-testid="sandbox-id">{s.sandbox_id}</dd>
-          {/if}
-          {#if s.sandbox?.cpu}
-            <dt class="text-soft">CPU</dt>
-            <dd class="m-0 text-right tabular-nums">{s.sandbox.cpu}</dd>
-          {/if}
-          {#if s.sandbox?.memory_mib}
-            <dt class="text-soft">Memory</dt>
-            <dd class="m-0 text-right tabular-nums">{s.sandbox.memory_mib} MiB</dd>
-          {/if}
-          {#if s.egress}
-            <dt class="text-soft">Egress</dt>
-            <dd class="m-0 text-right">{sentence(s.egress)}</dd>
-          {/if}
-          <!-- The sandbox template the launch took settings from; the
-               settings themselves are drawn as any session's.
-               @decision(DL-121) -->
-          {#if s.template}
-            <dt class="text-soft">Template</dt>
-            <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]" data-testid="session-template">{s.template}</dd>
-          {/if}
-          <!-- A floor, and sandbox compute only: model tokens are not
-               metered. @decision(DL-116) @decision(DL-221) -->
-          <dt class="text-soft">Sandbox cost</dt>
-          <dd class="m-0 text-right text-rust tabular-nums">at least {money(s.estimated_cost)}</dd>
-        </dl>
-        <p class="mt-2 mb-0 text-sm leading-snug text-soft">
-          An estimate from requested resources and run time. Excludes model tokens.
-        </p>
-        <!-- The session's own variables, beside spov's; not secret, so
-             shown as they are. @decision(DL-096) @decision(DL-057) -->
-        {#if envRows(s.env).length}
-          <h3 class="m-0 mt-3 mb-1 text-sm font-semibold">Environment</h3>
-          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1" data-testid="session-env">
-            {#each envRows(s.env) as row (row.name)}
-              <dt class="font-mono text-soft [overflow-wrap:anywhere]">{row.name}</dt>
-              <dd class="m-0 text-right font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">{row.value}</dd>
-            {/each}
-          </dl>
-        {/if}
-      </details>
-
-      {#if repoNames(s).length || s.landing || s.plugins?.length || s.credentials?.length || s.routed_credentials?.length}
-        <section>
-          <h2 class="m-0 mb-2 text-base font-semibold">Workspace</h2>
-          <dl class="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-            {#each repoNames(s) as repo (repo)}
-              <dt class="text-soft">Repository</dt>
-              <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]">{repo}</dd>
-            {/each}
-            {#if s.landing}
-              <dt class="text-soft">Landed in</dt>
-              <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]">{s.landing}</dd>
-            {/if}
-            <!-- The plugins the launch added to OpenCode's config; a
-                 repository's own opencode.json may add more. @decision(DL-171) -->
-            {#each s.plugins ?? [] as plugin (plugin)}
-              <dt class="text-soft">Plugin</dt>
-              <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]" data-testid="session-plugin">{plugin}</dd>
-            {/each}
-          </dl>
-          <!-- What the sandbox holds for each platform, never the secret:
-               the kind, and anything unusual about where it is kept or how
-               far it reaches, with the full sentence on demand.
-               @decision(DL-043) @decision(DL-034) @decision(DL-057) -->
-          {#each s.credentials ?? [] as cred (cred.platform)}
-            {@const line = credentialLine(cred.kind, cred.holder, cred.forge, cred.access, s.git_access)}
-            {@const noteID = `credential-note-${cred.platform}`}
-            <div class="mt-1" data-testid="sandbox-credential">
-              <div class="grid grid-cols-[auto_1fr] items-center gap-x-3">
-                <span class="font-mono">{cred.platform}</span>
-                <span class="flex items-center justify-end gap-1 text-right text-soft">
-                  {credentialTag(cred.kind, cred.holder, cred.access, cred.tier)}
-                  <InfoToggle
-                    label={`About the ${cred.platform} credential`}
-                    controls={noteID}
-                    bind:open={
-                      () => credentialNotes.has(cred.platform),
-                      (v) => (v ? credentialNotes.add(cred.platform) : credentialNotes.delete(cred.platform))
-                    }
-                  />
-                </span>
-              </div>
-              {#if credentialNotes.has(cred.platform)}
-                <p id={noteID} class="mt-1 mb-1 text-sm leading-snug text-soft">{line.note}</p>
-              {/if}
-            </div>
-          {/each}
-          <!-- Each routed credential the proxy holds, with its hosts written
-               out, never the secret. @decision(DL-077) -->
-          {#each s.routed_credentials ?? [] as rc (rc.name)}
-            <div class="mt-1" data-testid="routed-credential">
-              <div class="grid grid-cols-[auto_1fr] items-center gap-x-3">
-                <span class="font-mono">{rc.name}</span>
-                <span class="text-right text-soft">{routedCredentialTag(rc.tier, rc.preset)}</span>
-              </div>
-              <p class="mt-0.5 mb-1 text-right text-sm text-soft [overflow-wrap:anywhere]">{routedCredentialLine(rc)}</p>
-            </div>
-          {/each}
-        </section>
-      {/if}
-
+      <SessionFacts {s} {now} />
     </aside>
   </div>
 
-  <!-- The report, read without leaving the page. A modal rather than a
-       section on the page, since the sidebar is not where a document is
-       read. Dismissed by Escape, the backdrop and its own control.
-       Content is sanitised (lib/markdown.ts) — the second of the two
-       places Svelte's escaping is bypassed. @decision(DL-063) -->
-  {#if previewOpen}
-    <!-- bg-ink/40 is wrong here: --ink is near-white in dark mode, so
-         it would brighten the page instead of dimming it. A fixed black
-         is the one colour that dims either palette. @decision(DL-056) -->
-    <div
-      class="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-black/50 p-4 sm:p-8"
-      role="presentation"
-      onpointerdown={(e) => (backdropPress = e.target === e.currentTarget)}
-      onclick={(e) => {
-        // The backdrop only, and the press has to have STARTED there.
-        // A click's target is the common ancestor of press and release,
-        // so a drag-select that begins on the report's text and ends
-        // outside the panel fires this handler with the backdrop as its
-        // target — dismissing the modal as the reader finishes
-        // selecting a word.
-        if (e.target === e.currentTarget && backdropPress) previewOpen = false;
-        backdropPress = false;
-      }}
-    >
-      <div
-        class="w-full max-w-[min(112ch,calc(100vw-2rem))] border border-rule bg-paper shadow-sm"
-        bind:this={previewPanel}
-        tabindex="-1"
-        role="dialog"
-        aria-modal="true"
-        aria-label="The report this job produced"
-      >
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule bg-raised px-5 py-3"
-        >
-          <h2 class="m-0 min-w-0 font-mono text-md font-normal [overflow-wrap:anywhere]">
-            {previewing?.title || previewing?.path}
-          </h2>
-          <div class="flex shrink-0 items-center gap-2">
-            {#if previewBody}
-              <!-- @decision(DL-288) -->
-              <button type="button" class={secondary} onclick={copyReport} data-testid="report-copy">
-                <span aria-live="polite"
-                  >{previewCopied === 'copied' ? 'Copied' : previewCopied === 'failed' ? 'Could not copy' : 'Copy'}</span
-                >
-              </button>
-            {/if}
-            {#if job && previewing?.path && !previewExpired && !reportsExpired(job)}
-              <a class={secondary} href={fileURL(job.id, previewing.path, true)}>Download</a>
-            {/if}
-            <button type="button" class={secondary} onclick={() => (previewOpen = false)}>
-              Close
-            </button>
-          </div>
-        </div>
-        <div class="px-5 py-4 text-read">
-          {#if previewExpired}
-            <!-- @decision(DL-236) -->
-            <p class="m-0 text-soft" data-testid="preview-expired">{expiredLine(job)}</p>
-          {:else if previewFailed}
-            <p class="m-0 text-rust">{previewFailed}</p>
-          {:else if !previewBody}
-            <p class="m-0 text-soft">Loading the report…</p>
-          {:else if reportHTML}
-            <!-- An image spov did not collect answers 404, and becomes its
-                 alt text rather than a broken picture. @decision(DL-051) -->
-            <div class="md-body" onerrorcapture={missingImage}>{@html reportHTML}</div>
-          {:else}
-            <!-- The renderer declined, so the reader sees exactly what
-                 the agent wrote rather than an error about it. -->
-            <p class="m-0 font-mono text-md leading-relaxed whitespace-pre-wrap">
-              {previewBody}
-            </p>
-          {/if}
-        </div>
-      </div>
-    </div>
-  {/if}
+  <ReportPreview bind:this={preview} bind:showing={previewOpen} {job} onexpired={() => void jobs.refresh()} />
 {:else}
   <p class="text-soft">Loading…</p>
 {/if}
