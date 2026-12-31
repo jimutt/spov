@@ -1,56 +1,56 @@
 <script lang="ts">
   // One session: its state, what it was asked for, and its conversation.
-  // Reads from the store, not the sandbox.
+  // Reads from the store, not the sandbox. This page connects parts that
+  // each hold one concern. @decision(DL-315)
   //
   // @decision(DL-058) @decision(DL-018) @decision(DL-057) @decision(DL-106) @decision(DL-113)
   import { tick } from 'svelte';
-  import { ApiError, api, unwrap } from '../lib/api/client';
+  import { api, ApiError, unwrap } from '../lib/api/client';
+  import { Arrivals } from '../lib/arrivals';
+  import { askStates, pendingAsks } from '../lib/asks';
+  import { SentImages } from '../lib/attachments';
+  import { pullRequests } from '../lib/deliverables';
+  import { isDetailsKey, slideFrom } from '../lib/details.svelte';
+  import { DetailsSheet } from '../lib/detailssheet.svelte';
+  import { Dock } from '../lib/dock.svelte';
+  import { clockBar, documentTitle, jobRunning, sessionMark, sessionSettling, stateWord } from '../lib/format';
+  import { endable, ended, endQuestion } from '../lib/jobcontrols';
+  import {
+    activated,
+    dropSession,
+    keepOpened,
+    keepSession,
+    keptSession,
+    onOtherUser,
+    prerendering,
+  } from '../lib/kept';
+  import { Media } from '../lib/media.svelte';
+  import { currentModel } from '../lib/modelpick';
+  import { dim } from '../lib/motion';
+  import { OutlineView } from '../lib/outlineview.svelte';
+  import { ReadingPlace } from '../lib/readingplace.svelte';
   import { resource } from '../lib/resource.svelte';
   import {
-    clock,
-    clockBar,
-    duration,
-    jobRunning,
-    documentTitle,
-    sessionMark,
-    sessionSettling,
-    stateWord,
-  } from '../lib/format';
-  import {
-    blocksOf,
-    buildTimelines,
-    condense,
-    messageKey,
-    pendingAskIds,
-    childIds,
-    shownWarnings,
-    openingAsk,
-    withLoggedChildren,
-    recordingStopped,
-  } from '../lib/timeline';
-  import { render } from '../lib/markdown';
-  import { pullRequests } from '../lib/deliverables';
-  import {
-    cancel,
-    composerInteractive,
-    composerShown,
-    inboxClosed,
-    send,
-    turnInFlight,
-    turnsEnded,
-    compacting,
-  } from '../lib/steer';
-  import { endQuestion, endable, ended } from '../lib/jobcontrols';
-  import { askStates, pendingAsks } from '../lib/asks';
-  import {
-    ResumeWatchEvery,
     followsAResume,
     resumed,
     resumeOffered,
     resumeQuestion,
+    ResumeWatchEvery,
     watchesForAResume,
   } from '../lib/resume';
-  import { currentModel } from '../lib/modelpick';
+  import { Cancelling, Echoes, HeldMessage } from '../lib/sending.svelte';
+  import { SessionLog } from '../lib/sessionlog.svelte';
+  import { isSessionsKey, Panels } from '../lib/sessionspanel.svelte';
+  import { SessionVariants } from '../lib/sessionvariants.svelte';
+  import { SinceLeft } from '../lib/sinceleft.svelte';
+  import {
+    compacting,
+    composerInteractive,
+    composerShown,
+    inboxClosed,
+    turnInFlight,
+    turnsEnded,
+  } from '../lib/steer';
   import { subagentsWord, subagentsWorking } from '../lib/subagent';
   import {
     agentOf,
@@ -64,50 +64,38 @@
     viewHref,
     workingSubagents,
   } from '../lib/subagentview';
-  import { isDetailsKey, slideFrom } from '../lib/details.svelte';
-  import { Panels, isSessionsKey } from '../lib/sessionspanel.svelte';
-  import { leave } from '../lib/leftoff';
+  import {
+    blocksOf,
+    buildTimelines,
+    childIds,
+    condense,
+    messageKey,
+    openingAsk,
+    pendingAskIds,
+    recordingStopped,
+    shownWarnings,
+    withLoggedChildren,
+  } from '../lib/timeline';
+  import { TranscriptView } from '../lib/transcriptview';
   import { asked, turnsOf } from '../lib/turns';
   import CatchUp from './CatchUp.svelte';
-  import OtherSessions from './OtherSessions.svelte';
-  import Outline from './Outline.svelte';
-  import { Cancelling, Echoes, HeldMessage } from '../lib/sending.svelte';
-  import { DetailsSheet } from '../lib/detailssheet.svelte';
-  import { Dock } from '../lib/dock.svelte';
-  import { OutlineView } from '../lib/outlineview.svelte';
-  import { ReadingPlace } from '../lib/readingplace.svelte';
-  import { SinceLeft } from '../lib/sinceleft.svelte';
-  import { Media } from '../lib/media.svelte';
-  import { SessionLog } from '../lib/sessionlog.svelte';
-  import { SessionVariants } from '../lib/sessionvariants.svelte';
-  import SessionBar from './SessionBar.svelte';
-  import SessionBarPhone from './SessionBarPhone.svelte';
-  import { Arrivals } from '../lib/arrivals';
-  import { TranscriptView } from '../lib/transcriptview';
-  import Transcript from './Transcript.svelte';
   import ClockStrip from './ClockStrip.svelte';
-  import JobSummary from './JobSummary.svelte';
-  import ReportPreview from './ReportPreview.svelte';
-  import SessionFacts from './SessionFacts.svelte';
-  import SubagentList from './SubagentList.svelte';
-  import { dim } from '../lib/motion';
-  import {
-    activated,
-    dropSession,
-    keepOpened,
-    keepSession,
-    keptSession,
-    onOtherUser,
-    prerendering,
-  } from '../lib/kept';
-  import SubagentBar from './SubagentBar.svelte';
   import Composer from './Composer.svelte';
   import ConfirmAct from './ConfirmAct.svelte';
   import Icon from './Icon.svelte';
-  import { SentImages, shown } from '../lib/attachments';
+  import JobSummary from './JobSummary.svelte';
+  import OtherSessions from './OtherSessions.svelte';
+  import Outline from './Outline.svelte';
   import Problem from './Problem.svelte';
+  import ReportPreview from './ReportPreview.svelte';
+  import SessionBar from './SessionBar.svelte';
+  import SessionBarPhone from './SessionBarPhone.svelte';
+  import SessionFacts from './SessionFacts.svelte';
   import StateMark from './StateMark.svelte';
-  import { link, row, secondary, secondarySmall } from './ui';
+  import SubagentBar from './SubagentBar.svelte';
+  import SubagentList from './SubagentList.svelte';
+  import Transcript from './Transcript.svelte';
+  import { row, secondary, secondarySmall } from './ui';
 
   // The session is named by the query string rather than the path.
   // Read at initialisation, not in an $effect: location is not
@@ -142,7 +130,6 @@
     void sentVersion;
     return sent.get(id);
   };
-
 
   let now = $state(new Date());
   $effect(() => {
@@ -216,7 +203,7 @@
   // The sidebar's list: the live ones, the open view and its ancestors,
   // and the finished ones apart. @decision(DL-113)
   const sidebarSubagents = $derived(sidebarList(tree, viewing, askingSessions(timelines.entries, asks)));
-  const unknownAgent =$derived(agent !== '' && log.hasRead && viewing === '');
+  const unknownAgent = $derived(agent !== '' && log.hasRead && viewing === '');
   const blocks = $derived(blocksOf(condense(viewing ? (timelines.children.get(viewing) ?? []) : timelines.entries)));
 
   // A queued message can no longer be read once the session has ended or
