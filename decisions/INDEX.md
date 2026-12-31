@@ -2,6 +2,10 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-301 | A sent message and an opened run no longer move the page | proposed | web | steady-ground, session-page, transcript |
+| DL-300 | Buttons answer a press, and a list is drawn in its shape before it is known | proposed | web | steady-ground, motion, lists |
+| DL-299 | From lg the session page has a bar of its own, and its details fold away | proposed | web | steady-ground, session-page, layout |
+| DL-298 | The composer is docked at the foot of the window at every width | proposed | web | steady-ground, session-page, composer |
 | DL-297 | The launch forms show the kept repository list first and swap in the fresh one | accepted | web | repos, repo-cache |
 | DL-296 | The plugin keeps the repository list across restarts, and shell completion takes an older one | accepted | cli | repos, repo-cache, desktop-plugin |
 | DL-295 | A kept repository listing may be answered at once, up to a day old, while it is read again | accepted | server | repos, repo-cache |
