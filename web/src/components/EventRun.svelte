@@ -24,6 +24,7 @@
   import { Grow, Small, dim, unfold, unroll } from '../lib/motion';
   import { lockScroll } from '../lib/scrolllock';
   import Icon from './Icon.svelte';
+  import Working from './Working.svelte';
   import { secondary, textButton } from './ui';
 
   interface Props {
@@ -64,7 +65,8 @@
   // inline run into a sheet nor a sheet into an inline run.
   let asSheet = $state(false);
   const sheet = $derived(open && foldable && asSheet);
-  const visible = $derived(shown(events, open && !sheet));
+  const inPlaceOpen = $derived(open && !sheet);
+  const visible = $derived(shown(events, inPlaceOpen));
 
   let root = $state<HTMLElement | null>(null);
   let head = $state<HTMLElement | null>(null);
@@ -252,6 +254,8 @@
         <!-- @decision(DL-168) -->
         <span class="min-w-0 truncate font-mono text-sm text-faint" data-testid="run-latest">· {latest}</span>
       {/if}
+      <!-- @decision(DL-317) -->
+      {#if live && !inPlaceOpen}<Working class="ml-1.5 shrink-0 self-center" />{/if}
     </div>
   {/if}
   {#if !foldable}
@@ -264,6 +268,7 @@
       {@render lines(visible, true)}
     </div>
   {/if}
+  {#if live && (!foldable || inPlaceOpen)}<div class="mt-2 flex h-4 items-center"><Working /></div>{/if}
 </div>
 
 {#if sheet}

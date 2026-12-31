@@ -247,8 +247,13 @@ describe("the newest run while the agent works", () => {
   it("names its latest action while folded", () => {
     const r = drawToggling({ live: true });
     expect(r.target.querySelector('[data-testid="run-latest"]')?.textContent).toContain("read src/player/seek.ts");
+    // @decision(DL-317)
+    const dots = () => r.target.querySelector('[data-testid="working"]');
+    expect(dots()?.closest('[data-testid="run-head"]')).not.toBeNull();
     r.summary().click();
     flushSync();
+    expect(dots(), "under the lines while it is open").not.toBeNull();
+    expect(dots()?.closest('[data-testid="run-head"]')).toBeNull();
     expect(r.target.querySelector('[data-testid="run-latest"]')).toBeNull();
     r.done();
   });

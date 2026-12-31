@@ -1,6 +1,6 @@
 import { ApiError, type Problem } from "./api/client";
 import type { components } from "./api/types";
-import { CompactionEnded, CompactionFailed, CompactionStarted, childIds, type Activity, type Conversation } from "./timeline";
+import { CompactionEnded, CompactionFailed, CompactionStarted, childIds, type Activity, type Block, type Conversation } from "./timeline";
 import { subagentsWord } from "./subagent";
 
 /**
@@ -778,11 +778,40 @@ export function queuedNote(delivery?: string): string {
   return delivery === "queue" ? "Queued" : "Waiting";
 }
 
+/** How long a message that nothing is heard of counts as being worked on,
+ *  in ms: a recorder that attached late never says it back. */
+export const AnswerWithin = 60_000;
+
 /**
- * composerStatus is the one line above the box: what the agent is doing
- * and whose the job is, or null when there is nothing to say. An ask in
- * the transcript waiting on the reader comes first. With the agent's own
- * turn over, `working` subagents still at it are said instead, and
+ * workingAt says where the conversation shows that the agent works: "end"
+ * for under the last block, "soon" for there once it has gone on for a
+ * moment, "run" for on the last block's own line, or "" for nowhere.
+ *
+ * It begins as a message is sent, before the sandbox has said that a turn
+ * runs. After words of the agent's it waits, since those may be the last.
+ *
+ * @decision(DL-317)
+ */
+export function workingAt(last: Block | undefined, inFlight: boolean, now: number): "end" | "soon" | "run" | "" {
+  if (last?.kind === "message" && last.entry.role === "user") {
+    const { pending, status, at } = last.entry;
+    const unheard = (pending !== undefined || status === "queued") && now - at < AnswerWithin;
+    return inFlight || unheard ? "end" : "";
+  }
+  if (!inFlight) return "";
+  return last?.kind === "events" ? "run" : last ? "soon" : "end";
+}
+
+/** How long the agent has to go on after its own words before that shows,
+ *  in ms. */
+export const WorkingDelay = 700;
+
+/**
+ * composerStatus is the one line above the box: what waits for the reader
+ * and whose the job is, or null when there is nothing to say. That the
+ * agent works is said at the end of the conversation instead (DL-317). An
+ * ask in the transcript waiting on the reader comes first. With the
+ * agent's own turn over, `working` subagents still at it are said instead, and
  * `subagents` marks that word as a list of them.
  *
  * @decision(DL-059) @decision(DL-020) @decision(DL-144) @decision(DL-262) @decision(DL-265)
@@ -800,12 +829,10 @@ export function composerStatus(
   if (compactingNow) return { mark: "run", word: "Compacting context" };
   const subagents = !inFlight && working > 0 ? subagentsWord(working) : "";
   if (state === "steered") {
-    if (inFlight) return { mark: "run", word: "Working on a step · paused for you" };
     return subagents
       ? { mark: "run", word: `${subagents} · paused for you`, subagents: true }
       : { mark: "wait", word: "Paused for you" };
   }
-  if (inFlight) return { mark: "run", word: "Working on a step" };
   return subagents ? { mark: "run", word: subagents, subagents: true } : null;
 }
 
