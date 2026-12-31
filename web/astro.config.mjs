@@ -1,4 +1,5 @@
 // @decision(DL-055)
+import { readFile, writeFile } from 'node:fs/promises';
 import { defineConfig } from 'astro/config';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
@@ -19,9 +20,36 @@ const toApi = {
   },
 };
 
+// The two pages drawn by a module of their own have that module in the
+// head, where it may hold the first frame until the page is drawn. Astro
+// has no way to say so, so it is done to the built files; a page without
+// exactly one such module fails the build.
+//
+// @decision(DL-302)
+const heldPages = ['index.html', 'session/index.html'];
+const firstFrame = {
+  name: 'spov:first-frame',
+  hooks: {
+    'astro:build:done': async ({ dir, logger }) => {
+      for (const page of heldPages) {
+        const file = new URL(page, dir);
+        const html = await readFile(file, 'utf8');
+        const modules = [...html.matchAll(/<script type="module" src="([^"]+)"><\/script>/g)];
+        if (modules.length !== 1) throw new Error(`${page} has ${modules.length} modules of its own, not 1`);
+        const [tag, src] = modules[0];
+        await writeFile(
+          file,
+          html.replace(tag, '').replace('</head>', `<script type="module" blocking="render" src="${src}"></script></head>`),
+        );
+        logger.info(`${page} holds its first frame for ${src}`);
+      }
+    },
+  },
+};
+
 export default defineConfig({
   output: 'static',
-  integrations: [svelte()],
+  integrations: [svelte(), firstFrame],
   vite: {
     plugins: [tailwindcss()],
     // Every path the server owns, so a dev browser follows the real

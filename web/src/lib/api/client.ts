@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch";
+import { activated, clearKept, prerendering } from "../kept";
 import type { paths } from "./types";
 
 /**
@@ -74,7 +75,12 @@ function atLogin(pathname: string): boolean {
 export function redirectToLogin(): void {
   if (typeof location === "undefined") return;
   if (atLogin(location.pathname)) return;
-  nav.go(loginURL(location));
+  // Nothing this tab kept outlives the session it was read in.
+  // @decision(DL-302)
+  clearKept();
+  // A page nobody sees yet must not start a sign-in. @decision(DL-304)
+  if (prerendering()) void activated().then(() => nav.go(loginURL(location)));
+  else nav.go(loginURL(location));
 }
 
 /**

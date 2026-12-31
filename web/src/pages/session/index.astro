@@ -2,11 +2,15 @@
 // The detail page is one static file that reads its session from the
 // query string, /session/?id=<ref>.
 //
-// @decision(DL-057) @decision(DL-055) @decision(DL-106) @decision(DL-299)
+// Drawn by a module of its own, as the list is.
+//
+// @decision(DL-302) @decision(DL-057) @decision(DL-055) @decision(DL-106) @decision(DL-299)
 import Base from '../../layouts/Base.astro';
-import SessionDetail from '../../components/SessionDetail.svelte';
 ---
 
-<Base title="Session — spov" stickyFromLg edgeFromLg>
-  <SessionDetail client:load />
+<Base title="Session — spov" stickyFromLg edgeFromLg ownModule>
+  <div id="page"></div>
+  <script>
+    import '../../entries/session';
+  </script>
 </Base>

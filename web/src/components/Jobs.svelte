@@ -31,6 +31,7 @@
   import StateMark from './StateMark.svelte';
   import { pageTitle, primary, secondary } from './ui';
   import { PageSize, appendPage, merged, olderLabel } from '../lib/paging';
+  import { about } from '../lib/warm';
 
   // Read at initialisation: there is no location while Astro renders
   // the static HTML.
@@ -218,6 +219,7 @@
           <div class="min-w-0 max-md:contents" role="cell">
             <a
               class="text-base font-semibold text-ink no-underline after:absolute after:inset-0 focus-visible:outline-none line-clamp-2 max-md:col-span-2 max-md:row-start-1"
+              {...about(job.session_id)}
               href={`/session/?id=${encodeURIComponent(job.session_id)}`}>{jobHeadline(job)}</a
             >
             <p class="m-0 mt-0.5 text-md text-soft max-md:hidden">

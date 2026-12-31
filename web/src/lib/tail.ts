@@ -92,15 +92,15 @@ export class Tail {
     return el.scrollHeight;
   }
 
-  /**
-   * resume is the reader taking the offered way back. It re-arms the
-   * latch and asks for the end.
-   */
   /** release is the reader asking for earlier output: stop following. */
   release(): void {
     this.following = false;
   }
 
+  /**
+   * resume is the reader taking the offered way back. It re-arms the
+   * latch and asks for the end.
+   */
   resume(el: Scroller): number {
     this.following = true;
     return el.scrollHeight;

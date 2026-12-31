@@ -4,7 +4,7 @@
   // /me through `probe` for exactly that reason.
   //
   // @decision(DL-055) @decision(DL-018) @decision(DL-060) @decision(DL-106)
-  import { onMount } from 'svelte';
+  import { flushSync } from 'svelte';
   import { ApiError, api, probe, loginURL, unwrap } from '../lib/api/client';
   // Aliased: `Problem` is also the error component imported below.
   import type { Problem as ProblemBody } from '../lib/api/client';
@@ -22,26 +22,41 @@
   import StateMark from './StateMark.svelte';
   import { link, pageTitle, primary, secondary } from './ui';
 
-  type Me = { quota?: { max_concurrent_sessions?: number; max_concurrent_jobs?: number } };
+  import { activated, clearKept, keepList, keepMe, keptList, keptMe, lastOpened } from '../lib/kept';
 
-  let me = $state<Me | null>(null);
+  type Me = { user_id?: string; quota?: { max_concurrent_sessions?: number; max_concurrent_jobs?: number } };
+
+  // What this tab already read, drawn until it is read again.
+  // @decision(DL-302)
+  const before = { me: keptMe(), sessions: keptList() };
+  let me = $state<Me | null>(before.me ?? null);
+  // Whether `/me` has answered in this page. What was kept is drawn, and
+  // starts no request: a 401 on one would lead to the login flow.
+  let confirmed = $state(false);
   let signedOut = $state(false);
-  let checked = $state(false);
+  let checked = $state(before.me !== undefined);
   // A probe that failed for any reason other than "not signed in".
   // Without this the page renders its signed-in layout with nothing in
   // it: the usage gate never opens, the stream never starts, and
   // nothing tells the viewer why.
   let probeError = $state<unknown>(undefined);
-  let sessions = $state<Session[]>([]);
+  let sessions = $state<Session[]>(before.sessions ?? []);
   let streamError = $state<unknown>(undefined);
   let connected = $state(true);
-  let seen = $state(false);
+  let seen = $state(before.sessions !== undefined);
   // Whether this browser was signed in last time, so that the page's shape
   // can be drawn before `/me` answers. A hint for the first paint only.
   //
   // @decision(DL-300)
   const SignedInKey = 'spov-signed-in';
-  let expected = $state(false);
+  let expected = $state(signedInLastTime());
+  function signedInLastTime(): boolean {
+    try {
+      return localStorage.getItem(SignedInKey) === '1';
+    } catch {
+      return false;
+    }
+  }
   function expectNextTime(signedIn: boolean): void {
     try {
       if (signedIn) localStorage.setItem(SignedInKey, '1');
@@ -50,12 +65,20 @@
       /* storage unavailable: the next visit waits for the answer */
     }
   }
-  onMount(() => {
-    try {
-      expected = localStorage.getItem(SignedInKey) === '1';
-    } catch {
-      /* storage unavailable: wait for the answer */
-    }
+  // The row last opened carries the name its page's title has,
+  // also when the page comes back from the browser's cache or was
+  // prepared before that.
+  // @decision(DL-303)
+  let opened = $state(lastOpened());
+  $effect(() => {
+    // Before the browser draws the page, so at once.
+    const again = () => flushSync(() => (opened = lastOpened()));
+    window.addEventListener('pageshow', again);
+    document.addEventListener('prerenderingchange', again);
+    return () => {
+      window.removeEventListener('pageshow', again);
+      document.removeEventListener('prerenderingchange', again);
+    };
   });
 
   // Ages advance on their own. This is a clock, not a request: nothing
@@ -75,8 +98,21 @@
         if (response.status === 401) {
           signedOut = true;
           expectNextTime(false);
+          clearKept();
+          me = null;
+          sessions = [];
+          seen = false;
         } else if (response.ok) {
+          // Somebody else signed in: nothing of the one before is shown.
+          // Told from what this page drew, since the header asks too and
+          // may have cleared the tab's entries already.
+          if (before.me?.user_id !== data?.user_id) {
+            sessions = [];
+            seen = false;
+          }
+          if (data) keepMe(data);
           me = data as Me;
+          confirmed = true;
           expectNextTime(true);
         } else {
           probeError = new ApiError(response.status, error as ProblemBody | undefined);
@@ -96,20 +132,23 @@
   // to /login — so the signed-out state below could never be seen.
   const usage = resource(
     async (signal) => unwrap(await api.GET('/api/v1/me/usage', { signal })),
-    { every: 60_000, when: () => me !== null },
+    { every: 60_000, when: () => confirmed },
   );
 
   // The stream starts only once we know there is somebody to stream to.
   $effect(() => {
-    if (!me) return;
+    if (!confirmed) return;
     const ctl = new AbortController();
     void (async () => {
+      // @decision(DL-304)
+      await activated();
       for await (const ev of sessionsStream({
         signal: ctl.signal,
         onConnected: steadyConnection((c) => (connected = c), ctl.signal),
       })) {
         sessions = ev.sessions ?? [];
         seen = true;
+        keepList(sessions);
         streamError = undefined;
       }
     })().catch((err) => {
@@ -251,7 +290,7 @@
       </div>
       <div role="rowgroup">
         {#each ordered as session (session.id)}
-          <SessionEntry {session} {now} />
+          <SessionEntry {session} {now} opened={session.id === opened} onopen={(id) => (opened = id)} />
         {/each}
       </div>
     </div>

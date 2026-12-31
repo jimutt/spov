@@ -2,9 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-304 | A page about to be opened is prepared by the browser | proposed | web | instant-switching, performance |
-| DL-303 | Moving between pages is animated by the browser, and the phone goes back through its history | proposed | web | instant-switching, motion |
-| DL-302 | A page is filled in its first frame from what the tab already read | proposed | web | instant-switching, performance |
+| DL-304 | A page about to be opened is prepared by the browser | accepted | web | instant-switching, performance |
+| DL-303 | Moving between pages is animated by the browser, and the phone goes back through its history | accepted | web | instant-switching, motion |
+| DL-302 | A page is filled in its first frame from what the tab already read | accepted | web | instant-switching, performance |
 | DL-301 | A sent message and an opened run no longer move the page | accepted | web | steady-ground, session-page, transcript |
 | DL-300 | Buttons answer a press, and a list is drawn in its shape before it is known | accepted | web | steady-ground, motion, lists |
 | DL-299 | From lg the session page has a bar of its own, and its details fold away | accepted | web | steady-ground, session-page, layout |

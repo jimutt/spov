@@ -80,6 +80,11 @@ const (
 	LoginPath    = "/login"
 	CallbackPath = "/oauth/github/callback"
 	LogoutPath   = "/logout"
+	// SignedOutPath is where a sign-out leads: the landing page, with the
+	// mark web/src/lib/kept.ts (SignedOutHash) looks for before it draws.
+	//
+	// @decision(DL-302)
+	SignedOutPath = "/#signed-out"
 )
 
 // register mounts the flow on mux.
@@ -428,16 +433,17 @@ func (l *Login) createUser(ctx context.Context, identity auth.GitHubIdentity, ad
 	return user, nil
 }
 
-// handleLogout destroys the session and its row.
+// handleLogout destroys the session and its row, and sends the browser to
+// the landing page with a mark that has it drop what the tab kept.
 //
-// @decision(DL-007)
+// @decision(DL-007) @decision(DL-302)
 func (l *Login) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if err := l.Sessions.Destroy(r.Context()); err != nil {
 		l.warn("logout: " + err.Error())
 		http.Error(w, "could not log out", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, SignedOutPath, http.StatusSeeOther)
 }
 
 // safeNext keeps a post-login redirect on this origin. Anything else —

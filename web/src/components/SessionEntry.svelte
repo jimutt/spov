@@ -21,7 +21,28 @@
   import Icon from './Icon.svelte';
   import StateMark from './StateMark.svelte';
 
-  let { session, now }: { session: Session; now: Date } = $props();
+  import { flushSync } from 'svelte';
+  import { keepOpened } from '../lib/kept';
+  import { about } from '../lib/warm';
+
+  let {
+    session,
+    now,
+    opened = false,
+    onopen,
+  }: {
+    session: Session;
+    now: Date;
+    /** Whether this is the row last opened, whose title travels. */
+    opened?: boolean;
+    onopen?: (id: string) => void;
+  } = $props();
+  // The names must stand on the row before the browser leaves the page.
+  // @decision(DL-303)
+  function open(): void {
+    keepOpened(session.id);
+    flushSync(() => onopen?.(session.id));
+  }
 
   const life = $derived(lifetime(session, now));
   const repos = $derived(repoNames(session));
@@ -60,8 +81,10 @@
     <!-- The name stretches over the whole row, so the row is the link. -->
     <a
       class="text-base font-semibold text-ink no-underline after:absolute after:inset-0 focus-visible:outline-none max-md:col-start-1 max-md:row-start-1 max-md:block max-md:min-w-0 max-md:truncate {titled
-        ? 'block min-w-0 truncate'
-        : ''}"
+        ? 'block w-fit max-w-full min-w-0 truncate'
+        : ''} {opened ? 'vt-title' : ''}"
+      {...about(session.id)}
+      onclick={open}
       href={`/session/?id=${encodeURIComponent(session.id)}`}
       title={lead.kind === 'title' ? lead.title : lead.kind === 'repo' && lead.repo.more > 0 ? repos.join(', ') : undefined}
       >{#if lead.kind === 'title'}{lead.title}{:else if lead.kind === 'repo'}<span class="font-normal text-soft">{lead.repo.owner}</span

@@ -6,7 +6,7 @@
   import { schedulePage } from '../lib/schedule';
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
-  import { api, unwrap } from '../lib/api/client';
+  import { ApiError, api, unwrap } from '../lib/api/client';
   import { logStream, steadyConnection, type LogEvent } from '../lib/api/live';
   import { resource } from '../lib/resource.svelte';
   import {
@@ -97,6 +97,7 @@
     queuedNote,
     echoNote,
     send,
+    touchFirst,
     turnInFlight,
     turnsEnded,
     unseen,
@@ -138,6 +139,8 @@
   } from '../lib/subagentview';
   import { DetailsPanel, isDetailsKey, slideFrom } from '../lib/details.svelte';
   import After from './After.svelte';
+  import { activated, dropSession, keepOpened, keepSession, keptSession, prerendering } from '../lib/kept';
+  import { goBack, type NavigationLike } from '../lib/wayback';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
   import { lockScroll } from '../lib/scrolllock';
@@ -168,6 +171,9 @@
   // segment away, sending this credentialed request to a path the
   // caller never named.
   const ref = /^\.+$/.test(named) ? '' : named;
+  // What this tab already holds of the session, drawn until it is read
+  // again. @decision(DL-302)
+  const kept = ref ? keptSession(ref) : undefined;
   // The subagent whose view is open, "" for the main conversation. Read
   // here for the same reason, and again on navigation (below).
   //
@@ -178,12 +184,12 @@
   // proxy over a long conversation makes every read of it a trap.
   //
   // @decision(DL-070)
-  let read = $state.raw<Conversation[]>([]);
+  let read = $state.raw<Conversation[]>(kept?.read ?? []);
   let warnings = $state<string[]>([]);
   let transcriptError = $state<unknown>(undefined);
-  let readTranscript = $state(false);
+  let readTranscript = $state(kept?.read !== undefined);
   // @decision(DL-058) @decision(DL-070)
-  let activity = $state.raw<LogEvent[]>([]);
+  let activity = $state.raw<LogEvent[]>(kept?.activity ?? []);
   // The conversations read, and any subagent the log has named since.
   //
   // @decision(DL-144)
@@ -249,6 +255,7 @@
       unwrap(await api.GET('/api/v1/sessions/{ref}', { params: { path: { ref } }, signal })),
     { every: 2_000, when: () => stillStarting },
   );
+  if (kept?.session) session.data = kept.session;
   // A $derived boolean, not the session object read directly: an object
   // freshly parsed on every answer would tear the resource's effect
   // down and reload on every round trip.
@@ -316,6 +323,9 @@
     const after = untrack(() => activity.at(-1)?.pos);
     const ctl = new AbortController();
     void (async () => {
+      // A page nobody sees yet holds no stream. @decision(DL-304)
+      await activated();
+      if (ctl.signal.aborted) return;
       for await (const ev of logStream(ref, {
         signal: ctl.signal,
         after,
@@ -668,6 +678,43 @@
       ),
     { every: 10_000, when: () => askAgain },
   );
+  if (kept?.jobs) jobs.data = kept.jobs as typeof jobs.data;
+  // What was drawn from this tab's own store is read again as soon as the
+  // page is seen, whatever the two resources' gates say, and so is what a
+  // page read while it was being prepared.
+  //
+  // @decision(DL-302) @decision(DL-304)
+  if (kept?.session || prerendering()) {
+    $effect(() => {
+      let here = true;
+      void activated().then(() => {
+        if (!here) return;
+        void session.refresh();
+        void jobs.refresh();
+      });
+      return () => (here = false);
+    });
+  }
+  // Left for the next visit in this tab, unless the session is not the
+  // reader's to see. @decision(DL-302)
+  $effect(() => {
+    const err = session.error;
+    if (err instanceof ApiError && (err.status === 403 || err.status === 404)) dropSession(ref);
+  });
+  // This session's row is the one its title goes back to, however the page
+  // was reached. @decision(DL-303)
+  const openedId = $derived(session.data?.id);
+  $effect(() => {
+    const id = openedId;
+    if (id) void activated().then(() => keepOpened(id));
+  });
+  $effect(() => {
+    const leave = () => {
+      if (session.data && !session.error) keepSession(session.data.id, { session: session.data, read, activity, jobs: jobs.data });
+    };
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  });
   // At most one: the filter is on a session, and a session has at most
   // one job.
   const job = $derived(jobs.data?.jobs?.[0]);
@@ -928,8 +975,47 @@
   // after an instant one until the reader's next touch.
   //
   // @decision(DL-163)
+  //
+  // Except while the page is landing: until what it reads first has
+  // settled it is put at its end, never seen travelling there. That ends a
+  // moment after the last addition, or as the reader touches the page, and
+  // a page prepared unseen has not begun to land. In
+  // Firefox on a touch screen, where the fault is, it never applies.
+  //
+  // @decision(DL-302)
+  const LandedAfter = 300;
+  const LandingMax = 1_500;
+  let landing = !(touchFirst() && typeof CSS !== 'undefined' && CSS.supports?.('-moz-appearance', 'none'));
+  let landed: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const over = () => {
+      landing = false;
+      clearTimeout(landed);
+    };
+    let longest: ReturnType<typeof setTimeout> | undefined;
+    let here = true;
+    const unseen = prerendering();
+    void activated().then(() => {
+      if (!here) return;
+      longest = setTimeout(over, LandingMax);
+      const el = scroller();
+      if (unseen && el && tail.following) followTo(el, el.scrollHeight);
+    });
+    const touches = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    touches.forEach((t) => window.addEventListener(t, over, { passive: true }));
+    return () => {
+      here = false;
+      clearTimeout(longest);
+      clearTimeout(landed);
+      touches.forEach((t) => window.removeEventListener(t, over));
+    };
+  });
   function followTo(el: HTMLElement, to: number): void {
-    el.scrollTo({ top: to, behavior: 'smooth' });
+    if (landing && !prerendering()) {
+      clearTimeout(landed);
+      landed = setTimeout(() => (landing = false), LandedAfter);
+    }
+    el.scrollTo({ top: to, behavior: landing ? 'instant' : 'smooth' });
   }
   function onScroll(): void {
     const el = scroller();
@@ -991,6 +1077,7 @@
     // for Android's top bar undrawn. The latch is re-armed first and only
     // a move up releases it, so the frames of the way down keep it.
     // @decision(DL-163)
+    landing = false; // the reader asked to be taken there
     followTo(el, tail.resume(el));
     anchoring();
     measure();
@@ -1115,6 +1202,12 @@
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   });
+  // Back to the list as it was left, when the tab came from it.
+  // @decision(DL-303)
+  function back(ev: MouseEvent): void {
+    if (!isPlainClick(ev)) return;
+    if (goBack((window as Window & { navigation?: NavigationLike }).navigation)) ev.preventDefault();
+  }
   async function dismissEndFailure(): Promise<void> {
     endFailure = undefined;
     await tick();
@@ -1293,7 +1386,7 @@
         class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper pr-2 pl-[var(--page-pad-x)] text-md whitespace-nowrap text-soft max-lg:hidden"
         data-testid="session-bar-wide"
       >
-        <h1 class="m-0 min-w-0 truncate text-base font-semibold text-ink" title={s.title?.trim() || undefined}>
+        <h1 class="vt-title m-0 min-w-0 truncate text-base font-semibold text-ink" title={s.title?.trim() || undefined}>
           {s.title?.trim() || s.name || s.id}
         </h1>
         <StateMark mark={st.mark} word={st.word} />
@@ -1363,6 +1456,7 @@
           >
             <a
               href="/"
+              onclick={back}
               aria-label="Back to the sessions"
               class="grid size-10 shrink-0 place-items-center rounded-ctl text-ink no-underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
             >
@@ -1371,7 +1465,7 @@
             <div class="min-w-0 flex-1">
               <!-- The title leads when there is one, and the repository joins
                    the line below it. @decision(DL-151) -->
-              <p class="m-0 truncate text-base leading-tight font-semibold" title={lead.kind === 'title' ? lead.title : undefined}>
+              <p class="vt-title m-0 w-fit max-w-full truncate text-base leading-tight font-semibold" title={lead.kind === 'title' ? lead.title : undefined}>
                 {#if lead.kind === 'title'}{lead.title}{:else if lead.kind === 'repo'}<span class="font-normal text-soft"
                     >{lead.repo.owner}</span
                   >{lead.repo.name}{#if lead.repo.more > 0}<span class="ml-1.5 text-sm font-normal text-soft">+{lead.repo.more}</span

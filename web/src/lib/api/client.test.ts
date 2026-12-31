@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import { api, loginURL, nav, probe } from './client';
+import { api, loginURL, nav, probe, redirectToLogin } from './client';
+import { keepList, keepMe, keptList } from '../kept';
 
 // The transport is injected per request: openapi-fetch captures
 // globalThis.fetch when the client is created, which happens on import,
@@ -135,5 +136,30 @@ describe('the 401 funnel', () => {
     expect(next!.startsWith('/')).toBe(true);
     expect(next).not.toMatch(/^https?:/);
     expect(next).not.toMatch(/^\/\//);
+  });
+});
+
+describe('a 401 and what the tab keeps', () => {
+  // @decision(DL-302)
+  test('drops all of it', () => {
+    keepMe({ user_id: 'u' });
+    keepList([]);
+    redirectToLogin();
+    expect(keptList()).toBeUndefined();
+    // The page being left keeps what it holds, too late.
+    keepList([]);
+    expect(keptList()).toBeUndefined();
+    expect(went).toHaveBeenCalledOnce();
+  });
+
+  // @decision(DL-304)
+  test('starts no sign-in from a page that is only being prepared', async () => {
+    Object.defineProperty(document, 'prerendering', { configurable: true, value: true });
+    redirectToLogin();
+    await Promise.resolve();
+    expect(went).not.toHaveBeenCalled();
+    delete (document as unknown as Record<string, unknown>).prerendering;
+    document.dispatchEvent(new Event('prerenderingchange'));
+    await vi.waitFor(() => expect(went).toHaveBeenCalledOnce());
   });
 });

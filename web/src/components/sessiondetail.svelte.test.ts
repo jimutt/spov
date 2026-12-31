@@ -248,6 +248,7 @@ const stub = vi.hoisted(() => {
 
 import SessionDetail from "./SessionDetail.svelte";
 import { WaitingNoteDelay } from "../lib/steer";
+import { clearKept, keepList, keepMe, keepSession, keptSession, lastOpened } from "../lib/kept";
 import { Child, foregroundConversations, foregroundLog, subagentConversations, subagentLog } from "../lib/subagent.fixture";
 import { callFrames, childEnd, childStart } from "../lib/subagent.frames";
 import { injectedConversations, injectedLog } from "../lib/injected.fixture";
@@ -255,6 +256,7 @@ import { injectedConversations, injectedLog } from "../lib/injected.fixture";
 beforeEach(() => {
   stub.reset();
   stub.accept();
+  sessionStorage.clear();
 });
 
 async function settle() {
@@ -262,6 +264,13 @@ async function settle() {
   await new Promise((r) => setTimeout(r, 0));
   for (let i = 0; i < 20; i++) await Promise.resolve();
   flushSync();
+}
+
+// A page that has just opened is put at its end, not scrolled there; the
+// reader's first touch ends that. @decision(DL-302)
+async function landed() {
+  window.dispatchEvent(new Event("pointerdown"));
+  await settle();
 }
 
 async function open(query = "") {
@@ -1873,6 +1882,7 @@ describe("the session page on a phone", () => {
   // @decision(DL-163)
   it("follows a growing transcript with a smooth scroll and offers no jump meanwhile", async () => {
     const page = await open();
+    await landed();
     let height = 5000;
     let top = 4300;
     const el = document.documentElement;
@@ -2318,6 +2328,100 @@ describe("what opens in place", () => {
     card.click();
     await settle();
     expect(await followed(902, root), "folded at the end, it follows again").toBe(true);
+    page.done();
+  });
+});
+
+// @decision(DL-302)
+describe("a session's page from what the tab kept", () => {
+  const session = { id: "ses_1", name: "live", title: "Kept title", org_id: "o", owner_id: "u", state: "running", created_at: "2026-09-16T10:00:00Z", updated_at: "2026-09-16T10:00:00Z", repos: [] };
+  const read = [{ id: "ses_1", messages: [{ id: "m1", role: "assistant", text: "kept words", at: "2026-09-16T10:00:00Z" }] }];
+
+  beforeEach(() => keepMe({ user_id: "u" }));
+
+  it("draws them before any answer, and then reads everything again", async () => {
+    keepList([session as never]);
+    keepSession("ses_1", { read: read as never });
+    stub.setSession({ title: "Fresh title" });
+    stub.withConversations([{ id: "ses_1", messages: [{ id: "m1", role: "assistant", text: "fresh words", at: "2026-09-16T10:00:00Z" }] }]);
+    history.replaceState({}, "", "/session/?id=ses_1");
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(SessionDetail, { target });
+    flushSync();
+    expect(target.querySelector("h1")?.textContent?.trim()).toBe("Kept title");
+    expect(target.textContent).toContain("kept words");
+    await settle();
+    await settle();
+    expect(target.querySelector("h1")?.textContent?.trim()).toBe("Fresh title");
+    expect(target.textContent).toContain("fresh words");
+    expect(target.textContent).not.toContain("kept words");
+    expect(stub.jobReads()).toBeGreaterThan(0);
+    unmount(app);
+    target.remove();
+  });
+
+  it("leaves the session, its words and its log for the next visit", async () => {
+    stub.withConversations(read);
+    const page = await open();
+    stub.say({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: "more", at: "2026-09-16T10:01:00Z", pos: 7 });
+    await settle();
+    window.dispatchEvent(new Event("pagehide"));
+    const kept = keptSession("ses_1");
+    expect(kept?.session?.name).toBe("live");
+    expect(kept?.read).toHaveLength(1);
+    expect(kept?.activity?.at(-1)?.pos).toBe(7);
+    expect(lastOpened(), "its row is the one the title goes back to").toBe("ses_1");
+    // Signed out in another page of the tab, then back to this one.
+    clearKept();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(Object.keys(sessionStorage)).toHaveLength(0);
+    page.done();
+  });
+
+  it("opens no stream while the page is prepared unseen, and reads again once it is shown", async () => {
+    Object.defineProperty(document, "prerendering", { configurable: true, value: true });
+    const page = await open();
+    expect(stub.logOpens()).toBe(0);
+    const reads = stub.sessionReads();
+    delete (document as unknown as Record<string, unknown>).prerendering;
+    document.dispatchEvent(new Event("prerenderingchange"));
+    await settle();
+    expect(stub.logOpens()).toBe(1);
+    expect(stub.sessionReads()).toBe(reads + 1);
+    page.done();
+  });
+
+  it("has not landed while it is prepared, however long that takes", async () => {
+    Object.defineProperty(document, "prerendering", { configurable: true, value: true });
+    const page = await open();
+    await new Promise((r) => setTimeout(r, 1_600));
+    const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+    delete (document as unknown as Record<string, unknown>).prerendering;
+    document.dispatchEvent(new Event("prerenderingchange"));
+    await settle();
+    stub.say({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: "reply", at: "2026-09-16T10:01:00Z", pos: 1 });
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(scrolled.mock.calls.length).toBeGreaterThan(1);
+    for (const [to] of scrolled.mock.calls) expect((to as unknown as { behavior: string }).behavior).toBe("instant");
+    scrolled.mockRestore();
+    page.done();
+  });
+
+  it("is put at its end while it lands, and scrolled there afterwards", async () => {
+    const page = await open();
+    const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+    const reply = async (pos: number) => {
+      stub.say({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: `reply ${pos}`, at: "2026-09-16T10:01:00Z", pos });
+      await settle();
+      await new Promise((r) => setTimeout(r, 40));
+      return scrolled.mock.lastCall?.[0] as unknown as { behavior: string };
+    };
+    expect((await reply(1)).behavior).toBe("instant");
+    await landed();
+    expect((await reply(2)).behavior).toBe("smooth");
+    scrolled.mockRestore();
     page.done();
   });
 });
