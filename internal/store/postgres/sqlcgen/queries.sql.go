@@ -76,6 +76,78 @@ func (q *Queries) AppendAdminEvent(ctx context.Context, arg AppendAdminEventPara
 	return err
 }
 
+const attentionEvents = `-- name: AttentionEvents :many
+select e.id, e.session_id, e.conversation_id, e.source, e.pos, e.name, e.at, e.created_at,
+       (case when e.source = 'ephemeral' then e.raw end)::bytea as raw,
+       (c.parent_opencode_id is null)::boolean as root
+from unnest($2::text[]) as s(id)
+cross join lateral (
+    select id, org_id, session_id, conversation_id, source, seq, pos, name, text, at, raw, created_at from events
+    where events.session_id = s.id and events.org_id = $1
+      and events.name in ('session.execution.started', 'session.execution.succeeded',
+                          'session.execution.failed', 'session.execution.interrupted',
+                          'permission.asked', 'permission.replied',
+                          'form.created', 'form.replied', 'form.cancelled')
+    order by events.pos desc
+    limit $3
+) e
+join conversations c on c.id = e.conversation_id
+order by e.session_id, e.pos
+`
+
+type AttentionEventsParams struct {
+	OrgID      string
+	SessionIds []string
+	PerSession int32
+}
+
+type AttentionEventsRow struct {
+	ID             string
+	SessionID      string
+	ConversationID *string
+	Source         string
+	Pos            int64
+	Name           string
+	At             pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	Raw            []byte
+	Root           bool
+}
+
+// Each session's newest turn and ask frames, oldest first. The names are
+// literals so that events_attention serves it. A turn frame's raw is left
+// out: only an ask's is read. @decision(DL-305)
+func (q *Queries) AttentionEvents(ctx context.Context, arg AttentionEventsParams) ([]AttentionEventsRow, error) {
+	rows, err := q.db.Query(ctx, attentionEvents, arg.OrgID, arg.SessionIds, arg.PerSession)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AttentionEventsRow
+	for rows.Next() {
+		var i AttentionEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.ConversationID,
+			&i.Source,
+			&i.Pos,
+			&i.Name,
+			&i.At,
+			&i.CreatedAt,
+			&i.Raw,
+			&i.Root,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bindUserGithub = `-- name: BindUserGithub :execrows
 update users set github_id = $3, updated_at = $4
 where id = $1 and org_id = $2 and github_id is null and kind = 'person'
@@ -4658,6 +4730,62 @@ type TrimScheduleFiresParams struct {
 func (q *Queries) TrimScheduleFires(ctx context.Context, arg TrimScheduleFiresParams) error {
 	_, err := q.db.Exec(ctx, trimScheduleFires, arg.ScheduleID, arg.Keep)
 	return err
+}
+
+const turnWords = `-- name: TurnWords :many
+select e.id, e.org_id, e.session_id, e.conversation_id, e.source, e.seq, e.pos, e.name, e.text, e.at, e.raw, e.created_at
+from unnest($2::text[]) as s(id)
+cross join lateral (
+    select events.id, events.org_id, events.session_id, events.conversation_id, events.source, events.seq, events.pos, events.name, events.text, events.at, events.raw, events.created_at from events
+    join conversations c on c.id = events.conversation_id
+    where events.session_id = s.id and events.org_id = $1
+      and events.name in ('session.text.ended', 'session.inbox.enqueued')
+      and c.parent_opencode_id is null
+    order by events.pos desc
+    limit $3
+) e
+order by e.session_id, e.pos
+`
+
+type TurnWordsParams struct {
+	OrgID      string
+	SessionIds []string
+	PerSession int32
+}
+
+// The newest things said in each session's root conversations, oldest
+// first, by the same rule about names. @decision(DL-305)
+func (q *Queries) TurnWords(ctx context.Context, arg TurnWordsParams) ([]Event, error) {
+	rows, err := q.db.Query(ctx, turnWords, arg.OrgID, arg.SessionIds, arg.PerSession)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Event
+	for rows.Next() {
+		var i Event
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.SessionID,
+			&i.ConversationID,
+			&i.Source,
+			&i.Seq,
+			&i.Pos,
+			&i.Name,
+			&i.Text,
+			&i.At,
+			&i.Raw,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateDeviceCode = `-- name: UpdateDeviceCode :execrows

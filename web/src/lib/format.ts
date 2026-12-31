@@ -1,3 +1,4 @@
+import { waitWord, waits } from "./attention";
 import type { components } from "./api/types";
 
 export type Session = components["schemas"]["SessionView"];
@@ -424,12 +425,14 @@ export interface ListState {
  * listState is the session list's State column. For a job's session it
  * is the JOB's state, which is what a reader scanning the list is
  * looking for, with a reason beneath when it matters. For an
- * interactive session it is the session's own state.
+ * interactive session it is the session's own state. One that waits for
+ * the reader says so instead, in the words of the waiting list.
  *
- * @decision(DL-060)
+ * @decision(DL-060) @decision(DL-306)
  */
 export function listState(s: Session): ListState {
   const j = s.job;
+  if (waits(s)) return { mark: "wait", word: waitWord(s.attention!), why: "" };
   if (!j) return { mark: sessionMark(s.state), word: stateWord(s.state), why: "" };
   let why = "";
   if (!live(s)) why = `Sandbox ${s.state}`;

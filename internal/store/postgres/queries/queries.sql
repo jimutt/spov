@@ -472,6 +472,43 @@ where m.org_id = $1 and m.session_id = any(sqlc.arg(session_ids)::text[])
   and m.role in ('user', 'assistant')
 order by m.session_id, m.at desc nulls last, m.id desc;
 
+-- name: AttentionEvents :many
+-- Each session's newest turn and ask frames, oldest first. The names are
+-- literals so that events_attention serves it. A turn frame's raw is left
+-- out: only an ask's is read. @decision(DL-305)
+select e.id, e.session_id, e.conversation_id, e.source, e.pos, e.name, e.at, e.created_at,
+       (case when e.source = 'ephemeral' then e.raw end)::bytea as raw,
+       (c.parent_opencode_id is null)::boolean as root
+from unnest(sqlc.arg(session_ids)::text[]) as s(id)
+cross join lateral (
+    select * from events
+    where events.session_id = s.id and events.org_id = $1
+      and events.name in ('session.execution.started', 'session.execution.succeeded',
+                          'session.execution.failed', 'session.execution.interrupted',
+                          'permission.asked', 'permission.replied',
+                          'form.created', 'form.replied', 'form.cancelled')
+    order by events.pos desc
+    limit sqlc.arg(per_session)
+) e
+join conversations c on c.id = e.conversation_id
+order by e.session_id, e.pos;
+
+-- name: TurnWords :many
+-- The newest things said in each session's root conversations, oldest
+-- first, by the same rule about names. @decision(DL-305)
+select e.*
+from unnest(sqlc.arg(session_ids)::text[]) as s(id)
+cross join lateral (
+    select events.* from events
+    join conversations c on c.id = events.conversation_id
+    where events.session_id = s.id and events.org_id = $1
+      and events.name in ('session.text.ended', 'session.inbox.enqueued')
+      and c.parent_opencode_id is null
+    order by events.pos desc
+    limit sqlc.arg(per_session)
+) e
+order by e.session_id, e.pos;
+
 -- name: ConversationTitles :many
 -- Each session's main conversation, its oldest root in ListConversations'
 -- order, with its title; a subagent's never stands in. @decision(DL-149)

@@ -32,7 +32,10 @@ export class DetailsPanel {
   }
 
   toggle(kind: DetailsKind): void {
-    const next = !this.open(kind);
+    this.set(kind, !this.open(kind));
+  }
+
+  set(kind: DetailsKind, next: boolean): void {
     this.#chosen[kind] = next;
     try {
       localStorage.setItem(`${DetailsKey}-${kind}`, next ? "open" : "closed");

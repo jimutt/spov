@@ -5,6 +5,7 @@
   //
   // @decision(DL-055) @decision(DL-018) @decision(DL-060) @decision(DL-106)
   import { flushSync } from 'svelte';
+  import { badge, inPlace, waits } from '../lib/attention';
   import { ApiError, api, probe, loginURL, unwrap } from '../lib/api/client';
   // Aliased: `Problem` is also the error component imported below.
   import type { Problem as ProblemBody } from '../lib/api/client';
@@ -20,6 +21,7 @@
   import Problem from './Problem.svelte';
   import Logo from './Logo.svelte';
   import StateMark from './StateMark.svelte';
+  import WaitingList from './WaitingList.svelte';
   import { link, pageTitle, primary, secondary } from './ui';
 
   import { activated, clearKept, keepList, keepMe, keptList, keptMe, lastOpened } from '../lib/kept';
@@ -188,8 +190,22 @@
 
   // A copy: sort() mutates, and mutating the array the stream assigns
   // would reorder it under the next event rather than re-deriving.
-  const shown = $derived(merged(sessions, older));
-  const ordered = $derived([...shown].sort(byLiveThenRecent));
+  //
+  // The stream holds every live session, so what an older page said of who
+  // waits is over once the stream no longer does. @decision(DL-306)
+  const shown = $derived(merged(sessions, older.map((s) => (s.attention ? { ...s, attention: undefined } : s))));
+  // The ones that wait for the reader lead, and keep their places once
+  // drawn. @decision(DL-306)
+  let drawnWaiting: string[] = [];
+  const waiting = $derived.by(() => {
+    const rows = inPlace(drawnWaiting, shown);
+    drawnWaiting = rows.map((s) => s.id);
+    return rows;
+  });
+  const ordered = $derived(shown.filter((s) => !waits(s)).sort(byLiveThenRecent));
+  $effect(() => {
+    if (seen) void badge(waiting.length, 'Sessions — spov');
+  });
 
   // What each concurrency limit counts, and the limits themselves.
   //
@@ -274,8 +290,13 @@
       <code class="bg-sunk px-1 font-mono text-md text-ink">spov fly</code> from a terminal.
     </p>
   {:else}
+    {#if waiting.length}
+      <WaitingList {waiting} {now} {opened} onopen={(id) => (opened = id)} />
+      {#if ordered.length}<h2 class="m-0 pb-2.5 text-base font-semibold">Other sessions</h2>{/if}
+    {/if}
     <!-- A table: columns let the eye run down one fact.
          @decision(DL-060) @decision(DL-116) -->
+    {#if ordered.length}
     <div class="border-t border-rule" role="table" aria-label="Sessions">
       <div role="rowgroup">
         <div
@@ -294,6 +315,7 @@
         {/each}
       </div>
     </div>
+    {/if}
     <!-- Older sessions on request, read once rather than streamed.
          @decision(DL-060) -->
     {#if olderCursor}

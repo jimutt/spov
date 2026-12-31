@@ -1174,6 +1174,38 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        AttentionView: {
+            /** @description The oldest pending ask, when asking */
+            ask?: components["schemas"]["AskEvent"];
+            /** @description The ask's content was left out for its size; the session's log has it */
+            ask_truncated?: boolean;
+            /** @description When asking, the last thing a person wrote in the main conversation, shortened */
+            asked?: string;
+            /**
+             * Format: int64
+             * @description How many asks are pending
+             */
+            asks?: number;
+            /** @description A subagent raised the ask */
+            from_subagent?: boolean;
+            /**
+             * Format: date-time
+             * @description The earliest time the idle stop ends the sandbox, unless something happens in the session
+             */
+            idle_stops_at?: string;
+            /** @description When asking, the last thing the agent said after it, shortened */
+            said?: string;
+            /**
+             * Format: date-time
+             * @description When it began to work, ask or wait
+             */
+            since: string;
+            /**
+             * @description working: the agent is at it; asking: a permission or a question is pending; turn: its turn is over and it waits for a message
+             * @enum {string}
+             */
+            state: "working" | "asking" | "turn";
+        };
         CancelledMessage: {
             /**
              * Format: uri
@@ -2597,6 +2629,8 @@ export interface components {
             addons?: string[] | null;
             /** @description The image's extra Debian packages */
             apt?: string[] | null;
+            /** @description Whether a running session works, asks something or waits for its owner; only for the owner */
+            attention?: components["schemas"]["AttentionView"];
             /** @description The image the sandbox was created from */
             booted_image?: string;
             /** @description Repositories cloned into the workspace, as owner/name */

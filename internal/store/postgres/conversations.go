@@ -237,6 +237,49 @@ func (p pgConversations) LastMessages(ctx context.Context, orgID string, session
 	return out, nil
 }
 
+// AttentionEvents implements store.ConversationStore.
+//
+// @decision(DL-305)
+func (p pgConversations) AttentionEvents(ctx context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]store.AttentionEvent, error) {
+	out := map[string][]store.AttentionEvent{}
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	rows, err := p.s.q.AttentionEvents(ctx, sqlcgen.AttentionEventsParams{
+		OrgID: orgID, SessionIds: sessionIDs, PerSession: int32(perSession), //nolint:gosec // a small constant
+	})
+	if err != nil {
+		return nil, mapErr("attention events", err)
+	}
+	for _, r := range rows {
+		out[r.SessionID] = append(out[r.SessionID], store.AttentionEvent{Root: r.Root, Event: eventFromRow(sqlcgen.Event{
+			ID: r.ID, OrgID: orgID, SessionID: r.SessionID, ConversationID: r.ConversationID,
+			Source: r.Source, Pos: r.Pos, Name: r.Name, At: r.At, Raw: r.Raw, CreatedAt: r.CreatedAt,
+		})})
+	}
+	return out, nil
+}
+
+// TurnWords implements store.ConversationStore.
+//
+// @decision(DL-305)
+func (p pgConversations) TurnWords(ctx context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]store.Event, error) {
+	out := map[string][]store.Event{}
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	rows, err := p.s.q.TurnWords(ctx, sqlcgen.TurnWordsParams{
+		OrgID: orgID, SessionIds: sessionIDs, PerSession: int32(perSession), //nolint:gosec // a small constant
+	})
+	if err != nil {
+		return nil, mapErr("turn words", err)
+	}
+	for _, r := range rows {
+		out[r.SessionID] = append(out[r.SessionID], eventFromRow(sqlcgen.Event(r)))
+	}
+	return out, nil
+}
+
 // Titles implements store.ConversationStore.
 //
 // @decision(DL-149)

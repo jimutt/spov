@@ -137,6 +137,10 @@ describe("an ask in the transcript", () => {
     expect(askLine(form, { status: "answered", answer: { q1: ["No"], q0: "Blue" } })).toBe("Answered: Blue, No");
     expect(askLine(form, { status: "dismissed" })).toBe("Dismissed");
     expect(askLine(form, { status: "unanswered" })).toBe("Not answered");
+    expect(permissionSummary({ ...permission, action: "shell", resources: ["echo hi # fine\nrm -rf ~/work\u202e txt\u200b"] })).toBe(
+      "shell echo hi # fine\nrm -rf ~/work\\u{202e} txt\\u{200b}",
+    );
+    expect(permissionSummary({ ...permission, resources: ["a", "b"] })).toBe("glob\na\nb");
     expect(permissionSummary(permission)).toBe("glob *.txt");
     expect(answerSummary([], { a: true, b: 3 })).toBe("Yes, 3");
   });

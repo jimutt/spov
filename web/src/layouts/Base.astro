@@ -25,15 +25,17 @@ interface Props {
   edgeFromLg?: boolean;
   /** The page's own module draws it, the address in the header included. @decision(DL-302) */
   ownModule?: boolean;
+  /** The page is as tall as the window and lays itself out in it. @decision(DL-308) */
+  fillsWindow?: boolean;
 }
 
-const { title, stickyFromLg = false, edgeFromLg = false, ownModule = false } = Astro.props;
+const { title, stickyFromLg = false, edgeFromLg = false, ownModule = false, fillsWindow = false } = Astro.props;
 
 // The nav's active item is known at build time: these are static pages.
 const here = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const nav = [
   // @decision(DL-232)
-  { href: '/', label: 'Sessions', match: ['/', '/session', '/sessions'] },
+  { href: '/', label: 'Sessions', match: ['/', '/session', '/sessions', '/waiting'] },
   // @decision(DL-060)
   { href: '/jobs/', label: 'Jobs', match: ['/jobs'] },
   // @decision(DL-220)
@@ -45,7 +47,7 @@ const nav = [
 // pages: the server's paths are never loaded ahead, /login above all.
 //
 // @decision(DL-304)
-const pages = ['/', '/session/*', '/sessions/*', '/jobs/*', '/schedules/*', '/usage/*', '/settings/*'];
+const pages = ['/', '/session/*', '/sessions/*', '/waiting/*', '/jobs/*', '/schedules/*', '/usage/*', '/settings/*'];
 // A subagent's view opens in the page it is linked from (DL-113).
 const prepared = (paths: string[]) => ({ and: [{ href_matches: paths }, { not: { href_matches: '/session/\\?*agent=*' } }] });
 const ahead = {
@@ -175,7 +177,14 @@ const current = nav.find((item) => item.match.some((m) => here === m || here.sta
          inside can stick at exactly the offset it already sits at — the
          sticky offset and the natural position are one number, written
          once. @decision(DL-057) -->
-    <main class:list={['mx-auto max-w-[var(--page-w)] px-[var(--page-pad-x)] py-[var(--main-pad-y)]', edgeFromLg && 'lg:max-w-none lg:p-0']}>
+    <main
+      class:list={[
+        fillsWindow
+          ? 'flex h-[calc(100dvh-var(--header-h))] flex-col'
+          : 'mx-auto max-w-[var(--page-w)] px-[var(--page-pad-x)] py-[var(--main-pad-y)]',
+        edgeFromLg && 'lg:max-w-none lg:p-0',
+      ]}
+    >
       <slot />
     </main>
     <!-- The menu button of the one-bar header. Closed by Escape, by a
