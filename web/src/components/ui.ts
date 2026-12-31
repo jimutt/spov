@@ -79,3 +79,7 @@ export const sectionTitle = 'm-0 text-lg font-semibold';
 
 /** A link set in running text. It takes its colour from the caller. */
 export const link = `underline decoration-rule-2 underline-offset-[3px] hover:decoration-ink ${focus}`;
+
+/** One row of the transcript: every kind caps at the same width.
+ *  @decision(DL-057) */
+export const row = 'max-w-[var(--log-w)]';

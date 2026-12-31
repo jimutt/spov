@@ -18,10 +18,8 @@
     documentTitle,
     repoLine,
     sessionHeadline,
-    sentence,
     sessionMark,
     sessionSettling,
-    speaker,
     stateWord,
   } from '../lib/format';
   import {
@@ -29,30 +27,20 @@
     buildTimelines,
     condense,
     messageKey,
-    noteText,
     pendingAskIds,
-    seamText,
-    dividerLabel,
-    dividerTimes,
     childIds,
     renamesMain,
     shownWarnings,
     openingAsk,
-    stopNote,
-    timeDividers,
-    trimBlankLines,
     withLoggedChildren,
     recordingStopped,
-    compactionLabel,
-    compactionFailure,
   } from '../lib/timeline';
   import type { Conversation } from '../lib/timeline';
   import { Tail, atBottom } from '../lib/tail';
-  import { earlier, earlierLabel, held, windowOf, type Start } from '../lib/transcriptwindow';
-  import { hasMarkup, render } from '../lib/markdown';
+  import { earlier, held, windowOf, type Start } from '../lib/transcriptwindow';
+  import { render } from '../lib/markdown';
   import { pullRequestName, pullRequests } from '../lib/deliverables';
   import {
-    WaitingNoteDelay,
     type Echo,
     type EchoTrack,
     Failed,
@@ -61,7 +49,6 @@
     composerShown,
     dragDismisses,
     inboxClosed,
-    queuedNote,
     echoNote,
     send,
     touchFirst,
@@ -102,25 +89,15 @@
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
+  import { Arrivals } from '../lib/arrivals';
+  import { TranscriptView } from '../lib/transcriptview';
+  import Transcript from './Transcript.svelte';
   import ClockStrip from './ClockStrip.svelte';
   import JobSummary from './JobSummary.svelte';
   import ReportPreview from './ReportPreview.svelte';
   import SessionFacts from './SessionFacts.svelte';
   import SubagentList from './SubagentList.svelte';
-  import {
-    Grow,
-    Settle,
-    Travel,
-    type Lift,
-    arrive,
-    dim,
-    land,
-    liftFrom,
-    ms,
-    sheetFrom,
-    unroll,
-  } from '../lib/motion';
-  import After from './After.svelte';
+  import { Grow, Settle, Travel, dim, land, ms, sheetFrom } from '../lib/motion';
   import {
     FirstFor,
     activated,
@@ -135,22 +112,15 @@
     prerendering,
   } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
-  import AskCard from './AskCard.svelte';
-  import EventRun from './EventRun.svelte';
   import { lockScroll } from '../lib/scrolllock';
   import SubagentBar from './SubagentBar.svelte';
-  import SubagentCard from './SubagentCard.svelte';
-  import SubagentPrompt from './SubagentPrompt.svelte';
   import Composer from './Composer.svelte';
   import ConfirmAct from './ConfirmAct.svelte';
   import Icon from './Icon.svelte';
-  import InjectedMessage from './InjectedMessage.svelte';
-  import SkillChips from './SkillChips.svelte';
-  import Attachments from './Attachments.svelte';
   import { SentImages, shown } from '../lib/attachments';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
-  import { link, secondary, secondarySmall, textButton } from './ui';
+  import { link, row, secondary, secondarySmall, textButton } from './ui';
 
   // The session is named by the query string rather than the path.
   // Read at initialisation, not in an $effect: location is not
@@ -197,40 +167,17 @@
   //
   // @decision(DL-059)
   let echoes = $state<Echo[]>([]);
-  // The message on its way out of the composer, for its bubble to pick up.
-  // @decision(DL-310)
-  let lift: Lift | undefined;
-  let flying: string | undefined;
-  function landingAt(node: HTMLElement, key: string): void {
-    if (lift?.key !== key) return;
-    const from = lift;
-    lift = undefined;
-    land(node, from);
-  }
-  // Blocks that arrive at the end of an open page rise into place. Those
-  // read with the page, drawn by "Show earlier", of another view or drawn
-  // again are just there.
-  // @decision(DL-309)
-  const drawnBefore = new Set<string>();
-  let drawnView: string | undefined;
-  let stillUntil = 0;
-  function arriving(node: HTMLElement, { key, last }: { key: string; last: boolean }): void {
-    if (viewing !== drawnView) {
-      drawnView = viewing;
-      stillUntil = performance.now() + 400;
-    }
-    if (drawnBefore.has(key)) return;
-    drawnBefore.add(key);
-    if (last && !landing && performance.now() > stillUntil && flying !== key) arrive(node);
-  }
+  const arrivals = new Arrivals(
+    () => viewing,
+    () => landing,
+  );
   const track: EchoTrack = {
     open: (e: Echo) => {
       startSendFailure = undefined;
       outline = false;
       caughtUp = true;
       // One held until the sandbox is up stays where it is. @decision(DL-229)
-      lift = e.waiting ? undefined : liftFrom(messageKey(e.key));
-      flying = lift?.key;
+      arrivals.leaves(e.waiting ? undefined : messageKey(e.key));
       echoes = [...echoes, e];
       void followSend();
     },
@@ -441,14 +388,10 @@
   const asking = $derived(pendingAsks(asks) > 0);
   // The asks a subagent's card counts: the ones raised in its own
   // conversation or any under it, which stay in this list so they can be
-  // answered. A press on the badge scrolls to the first.
+  // answered.
   //
   // @decision(DL-112) @decision(DL-020)
   const askingIn = (scope: string[]) => pendingAskIds(timelines.entries, asks, scope);
-  function jumpToAsk(id: string) {
-    const el = Array.from(document.querySelectorAll<HTMLElement>('[data-ask-id]')).find((e) => e.dataset.askId === id);
-    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-  }
   // The subagents' conversations, whose frames are not the root's.
   // @decision(DL-111)
   const children = $derived(childIds(conversations));
@@ -496,10 +439,9 @@
   const workingList = $derived(workingSubagents(tree));
   const subagentsShown = $derived(!inFlight && working > 0 ? ` · ${subagentsWord(working)}` : '');
 
-  // Runs the reader opened, by the run's stable key. Expanding reads
-  // only from what the page already holds: no request, and nothing that
-  // touches a sandbox.
-  const expanded = new SvelteSet<string>();
+  // What the reader opened in the transcript. Held here, since the
+  // outline takes the transcript's place for a while.
+  const transcript = new TranscriptView();
   // Opening a run or a subagent's card in place stops the page following
   // its end, or the page would carry the pressed line away as the new
   // lines open below it. Folding it takes the follow up again if that
@@ -523,51 +465,10 @@
   let preview = $state<ReturnType<typeof ReportPreview>>();
   let previewOpen = $state(false);
 
-  /**
-   * markdownFor renders one message's text, or null when it has no
-   * markup and the plain text will do. Memoised on the source text: the
-   * template asks twice per message and the timeline re-renders on
-   * every arriving frame.
-   *
-   * @decision(DL-063)
-   */
-  const rendered = new Map<string, string | null>();
-  function markdownFor(text: string | undefined): string | null {
-    const source = text ?? '';
-    if (!source) return null;
-    if (rendered.has(source)) return rendered.get(source) ?? null;
-    const html = hasMarkup(source) ? render(source) : null;
-    rendered.set(source, html);
-    return html;
-  }
-
-  // One row of the transcript: a single column, so every kind of row
-  // caps at the same --log-w. Who spoke is in the layout, and who and
-  // when are under each message, shown on hover, focus or tap.
-  //
-  // @decision(DL-058) @decision(DL-057)
-  const row = 'max-w-[var(--log-w)]';
   // The page runs edge to edge from `lg`, so what is drawn without a
   // session brings the page's own margins. @decision(DL-299)
   const margins =
     'lg:mx-auto lg:max-w-[var(--page-w)] lg:px-[var(--page-pad-x)] lg:py-[var(--main-pad-y)]';
-  const revealed = new SvelteSet<string>();
-  function toggleDetails(key: string) {
-    // A tap that ends a text selection is not a request for details.
-    if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
-    if (revealed.has(key)) revealed.delete(key);
-    else revealed.add(key);
-  }
-  const details = (key: string) =>
-    `mt-1 text-xs text-faint tabular-nums transition-opacity duration-150 ${
-      revealed.has(key) ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
-    }`;
-  // @decision(DL-058)
-  // Over the drawn window, so its first block has its quiet time.
-  // @decision(DL-058) @decision(DL-070)
-  const dividers = $derived(timeDividers(windowed.shown, now));
-  const sessionDividerTimes = $derived(dividerTimes(windowed.shown, now));
-
   // The listing's word on who waits is as old as the row it came with, and
   // this page reads its own log. @decision(DL-307)
   const s = $derived(session.data?.attention ? { ...session.data, attention: undefined } : session.data);
@@ -1455,22 +1356,6 @@
        page is edge to edge: the bar, then the reading column in what the
        details panel leaves. @decision(DL-106) @decision(DL-299) -->
   <div class="max-lg:-mb-[var(--main-pad-y)]">
-    <!-- Words an agent wrote, in the transcript and in a subagent's card:
-         the one place either is drawn. Blank lines at either end of plain
-         text are dropped, since pre-wrap would draw them as an empty band.
-         @decision(DL-058) @decision(DL-112) -->
-    {#snippet markdown(text: string, klass: string)}
-      {#if markdownFor(text)}
-        <!-- The HTML is sanitised (lib/markdown.ts) — one of two places
-             on the page where Svelte's escaping is deliberately bypassed.
-             @decision(DL-063) -->
-        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="md-body md-message {klass}">{@html markdownFor(text)}</div>
-      {:else}
-        <p class="m-0 whitespace-pre-wrap {klass}">{trimBlankLines(text)}</p>
-      {/if}
-    {/snippet}
-
     <!-- One End session, in the bar from `lg` and in the details below it.
          @decision(DL-057) @decision(DL-203) @decision(DL-299) -->
     {#snippet endControl()}
@@ -1696,281 +1581,30 @@
         {#if outline}
           <Outline {turns} {now} here={turnHere} {morph} onopen={(key) => toConversation(key)} />
         {:else}
-        {#if windowed.hidden > 0}
-          <div class="{row} mb-6">
-            <button type="button" class={secondary} onclick={showEarlier} data-testid="transcript-earlier">
-              {earlierLabel(windowed.hidden)}
-            </button>
-          </div>
-        {/if}
-        {#each windowed.shown as block, at (block.key)}
-          {@const entry = { key: block.key, last: at >= windowed.shown.length - 2 }}
-          <!-- @decision(DL-312) -->
-          {#if block.key === leftKey && left}
-            <div class="{row} my-6 flex scroll-mt-[calc(var(--stick-top)+1rem)] items-center gap-3 text-sm font-medium text-olive-b outline-none" tabindex="-1" data-testid="left-here">
-              <span class="h-px flex-1 bg-olive" aria-hidden="true"></span>
-              <span>You left here at {clock(new Date(left.at).toISOString())}</span>
-              <span class="h-px flex-1 bg-olive" aria-hidden="true"></span>
-            </div>
-          {/if}
-          <!-- A quiet time before the first entry and after a pause.
-               @decision(DL-058) -->
-          {#if dividers.has(block.key)}
-            <div class="{row} my-6 flex items-center gap-3 text-xs text-faint tabular-nums" data-testid="time-divider">
-              <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-              <span>{dividers.get(block.key)}</span>
-              <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-            </div>
-          {/if}
-          {#if block.kind === 'message' && block.entry.role === 'prompt'}
-            <!-- What the parent agent asked this subagent: in its view
-                 only. @decision(DL-111) @decision(DL-113) -->
-            <div class="{row} mb-5"><SubagentPrompt text={block.entry.text} /></div>
-          {:else if block.kind === 'message' && block.entry.role === 'synthetic' && (!jobSession || block.entry.injected)}
-            <!-- Context OpenCode or a plugin added, never spov's words.
-                 In a job's session only what the server names as
-                 injected is; spov's own stays tagged.
-                 @decision(DL-173) @decision(DL-180) -->
-            <InjectedMessage entry={block.entry} {markdown} class="{row} mb-5" />
-          {:else if block.kind === 'message'}
-            {@const synthetic = block.entry.role === 'synthetic'}
-            {@const mine = block.entry.role === 'user'}
-            <!-- Only a SYNTHETIC's text is read as the stop marker, or a
-                 human typing it or the agent quoting it would end a run
-                 that never ended. @decision(DL-058) @decision(DL-048) -->
-            {@const stopped = synthetic ? stopNote(block.entry.text) : null}
-            <!-- A person's files, and whether there are words to put in a
-                 bubble at all. @decision(DL-206) -->
-            {@const files = mine ? shown(block.entry.attachments, keptImages(block.entry.id ?? block.entry.imageKey)) : null}
-            {@const bare = mine && block.entry.text.trim() === '' && !block.entry.skills?.length}
-            <!-- Who spoke is the layout: yours on the right, the agent's
-                 plain, spov's tagged and quieter, never mistaken for the
-                 agent's. Who and when sit under it, shown on hover, focus
-                 or tap; a tap is a pointer's stand-in for hover, and the
-                 text stays in the document for a screen reader.
-                 @decision(DL-058) @decision(DL-057) -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              use:arriving={entry}
-              data-turn={mine ? block.key : undefined}
-              tabindex={mine ? -1 : undefined}
-              class="group {row} mb-5 flex outline-none scroll-mt-[calc(var(--stick-top)+1rem)] flex-col {mine ? 'items-end' : 'items-start'}"
-              data-testid="message"
-              onclick={() => toggleDetails(block.key)}
-            >
-              <!-- A message on its way is the same bubble, faded; it comes
-                   into full view as the transcript records it, keyed as
-                   one element. @decision(DL-059) -->
-              <div
-                use:landingAt={block.key}
-                style:view-transition-name={mine && morph === block.key ? 'turn' : undefined}
-                class="min-w-0 transition-opacity duration-500 ease-out motion-reduce:transition-none {mine
-                  ? bare
-                    ? 'max-w-[85%]'
-                    : 'max-w-[85%] rounded-ctl bg-raised px-3.5 py-2.5'
-                  : 'w-full'} {block
-                  .entry.pending
-                  ? 'opacity-55'
-                  : 'opacity-100'}"
-                title={block.entry.pending || undefined}
-              >
-                {#if synthetic}
-                  <span class="mb-0.5 block text-xs font-medium tracking-wide text-faint" data-testid="spov-tag">spov</span>
-                {/if}
-                {#if stopped}
-                  <!-- The marker's text must not be reworded to read better
-                       — the supervisor matches on it. An unparseable payload
-                       falls through to the raw line rather than being
-                       hidden. @decision(DL-058) @decision(DL-048) -->
-                  <p class="m-0 text-md text-soft">{sentence(stopped)}</p>
-                {:else if !bare}
-                  {@render markdown(block.entry.text, synthetic ? 'text-md text-soft' : 'text-read')}
-                {/if}
-                <!-- @decision(DL-212) -->
-                {#if mine && block.entry.skills?.length}
-                  <SkillChips {ref} message={block.entry.pending ? undefined : block.entry.id} skills={block.entry.skills} />
-                {/if}
-                {#if block.entry.pending && !(queuedStart && block.entry.key === messageKey(queuedStart.key))}
-                  <!-- An accepted message the recorder hasn't stored yet
-                       stays on screen rather than vanishing on answer — a
-                       recorder that attached late (DL-017) stores nothing.
-                       Said to a screen reader only; the fade says it to the
-                       eye. @decision(DL-059) -->
-                  <span class="sr-only" data-testid="echo-note">{block.entry.pending}</span>
-                {/if}
-                <!-- A message held in the browser while a starting sandbox
-                     boots, or a queued message waiting below the log until the
-                     agent reads it. @decision(DL-019) @decision(DL-048) @decision(DL-229) -->
-                {#if queuedStart && block.entry.key === messageKey(queuedStart.key)}
-                  <span class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-faint" data-testid="message-starting-wait">
-                    Waiting for sandbox
-                    <button
-                      type="button"
-                      class={textButton}
-                      data-testid="message-starting-cancel"
-                      onclick={(e) => {
-                        e.stopPropagation();
-                        cancelQueuedStart();
-                      }}>Cancel</button
-                    >
-                  </span>
-                {:else if block.entry.status === 'queued' && block.entry.id}
-                  {@const id = block.entry.id}
-                  <!-- Only once it has waited a moment: most are read at
-                       once, and a line that comes and goes moves the page.
-                       @decision(DL-301) -->
-                  <After ms={WaitingNoteDelay}>
-                  <span class="flex flex-wrap items-center gap-x-3 pt-1 text-sm text-faint" data-testid="message-queued" in:unroll|global>
-                    {#if cancelling.has(id)}
-                      Cancelling…
-                    {:else}
-                      {queuedNote(block.entry.delivery)}
-                      {#if composerShown(s.state, tailEnded)}
-                        <button type="button" class={textButton} data-testid="message-cancel" onclick={() => cancelQueued(id)}
-                          >Cancel</button
-                        >
-                      {/if}
-                    {/if}
-                  </span>
-                  </After>
-                {:else if block.entry.status === 'cancelled'}
-                  <span class="mt-1 block text-sm text-faint" data-testid="message-cancelled">Cancelled before the agent read it.</span>
-                {:else if block.entry.status === 'unprocessed'}
-                  <span class="mt-1 block text-sm text-gold-t" data-testid="message-unprocessed"
-                    >Not processed: the run ended before the agent read it.</span
-                  >
-                {/if}
-              </div>
-              {#if files}
-                <div class="max-w-[85%] transition-opacity duration-500 motion-reduce:transition-none {block.entry.pending ? 'opacity-55' : 'opacity-100'}">
-                  <Attachments images={files.images} chips={files.chips} end />
-                </div>
-              {/if}
-              <div class={details(block.key)} data-testid="message-details">
-                {speaker(block.entry.role)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}
-              </div>
-            </div>
-          {:else if block.kind === 'divider'}
-            {@const dividerAt = sessionDividerTimes.get(block.key)}
-            <!-- A normal turn in the session's life (a resume): a quiet
-                 rule with a short label, like a time divider; its whole
-                 sentence on hover, focus or a tap. @decision(DL-227) -->
-            <div class="group relative {row} my-6" data-testid="session-divider">
-              <button
-                type="button"
-                class="flex w-full cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-xs text-faint tabular-nums focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
-                aria-expanded={revealed.has(block.key)}
-                onclick={() => toggleDetails(block.key)}
-              >
-                <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-                <span
-                  >{dividerLabel(block.entry)}{#if dividerAt}{' · '}{dividerAt}{/if}</span
-                >
-                <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-              </button>
-              <!-- Over what follows rather than holding a line of its own,
-                   so the folded divider is one rule tall. -->
-              <p
-                class="{details(block.key)} pointer-events-none absolute inset-x-0 top-full z-10 m-0 bg-paper py-1 text-center"
-                data-testid="session-divider-text"
-              >
-                {sentence(seamText(block.entry))}.
-              </p>
-            </div>
-          {:else if block.kind === 'compaction'}
-            {#if block.entry.compaction.status === 'completed'}
-              <!-- Where the context was compacted: a quiet rule with a
-                   label, its summary as plain text behind a disclosure
-                   in the flow. @decision(DL-262) -->
-              <details class="group/compaction {row} my-6" data-testid="compaction">
-                <summary
-                  class="flex cursor-pointer list-none items-center gap-3 text-xs text-faint tabular-nums focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden"
-                >
-                  <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-                  <span
-                    >{compactionLabel(block.entry.compaction)}{#if block.entry.at}{' · '}{clock(new Date(block.entry.at).toISOString())}{/if}</span
-                  >
-                  <span class="h-px flex-1 bg-rule" aria-hidden="true"></span>
-                </summary>
-                {#if block.entry.text.trim()}
-                  <p class="m-0 mt-3 rounded-ctl bg-sunk px-3 py-2 text-sm whitespace-pre-wrap text-soft" data-testid="compaction-summary">{block.entry.text.trim()}</p>
-                {/if}
-              </details>
-            {:else}
-              <!-- A compaction that failed says so, as OpenCode's own line
-                   rather than spov's. @decision(DL-262) -->
-              <div class="{row} mb-5" data-testid="compaction-failed">
-                <p class="m-0 min-w-0 text-md text-gold-t">{compactionFailure(block.entry.compaction)}</p>
-              </div>
-            {/if}
-          {:else if block.kind === 'seam'}
-            <!-- Where the recorder was not listening. Drawn across the
-                 column rather than folded into a run, so an incomplete
-                 transcript is never mistaken for a quiet one. A broken
-                 rule for a broken record. @decision(DL-058) @decision(DL-057) -->
-            <div use:arriving={entry} class="{row} mt-1 mb-6">
-              <p class="m-0 min-w-0 border-y border-dashed border-rust py-1.5 text-md text-rust">
-                {#if block.entry.at}<span class="mr-2 tabular-nums">{clock(new Date(block.entry.at).toISOString())}</span>{/if}{seamText(
-                  block.entry,
-                )}
-              </p>
-            </div>
-          {:else if block.kind === 'ask'}
-            <!-- Where the agent asked, beside the call it holds up.
-                 @decision(DL-020) -->
-            <div class="{row} mb-5" data-testid="ask" data-ask-id={block.entry.ask.id}>
-              <AskCard
-                {ref}
-                ask={block.entry.ask}
-                from={block.entry.from}
-                askState={asks.get(block.entry.ask.id) ?? { status: 'pending' }}
-                open={composerShown(s.state, tailEnded)}
-              />
-            </div>
-          {:else if block.kind === 'note'}
-            <!-- What spov did with the job: one of spov's quiet lines, like
-                 the stop marker, not a rule across the column.
-                 @decision(DL-058) -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="group {row} mb-5" onclick={() => toggleDetails(block.key)}>
-              <span class="mb-0.5 block text-xs font-medium tracking-wide text-faint">spov</span>
-              <p class="m-0 min-w-0 text-md text-soft">{sentence(noteText(block.entry))}</p>
-              {#if block.entry.at}
-                <div class={details(block.key)}>spov · {clock(new Date(block.entry.at).toISOString())}</div>
-              {/if}
-            </div>
-          {:else if block.kind === 'subagent'}
-            <!-- A subagent: one card at the call that started it, its child
-                 opened inline. @decision(DL-112) -->
-            <div use:arriving={entry} class="{row} -mt-1.5 mb-5">
-              <SubagentCard
-                entry={block.entry}
-                kids={timelines.children}
-                {askingIn}
-                onjump={jumpToAsk}
-                {markdown}
-                href={(id) => viewHref(ref, id)}
-                onview={go}
-                oninplace={inPlace}
-              />
-            </div>
-          {:else}
-            {@const showAll = expanded.has(block.key)}
-            <!-- Machine output, so mono, one line each. A folded run is its
-                 summary alone; a tool call is one line however many events
-                 OpenCode sent about it. @decision(DL-057) @decision(DL-058) -->
-            <div use:arriving={entry} class="{row} -mt-1.5 mb-5">
-              <!-- @decision(DL-168) -->
-              <EventRun
-                events={block.events}
-                open={showAll}
-                live={!viewing && inFlight && block === windowed.shown[windowed.shown.length - 1]}
-                ontoggle={() => (showAll ? expanded.delete(block.key) : expanded.add(block.key))}
-                oninplace={inPlace}
-              />
-            </div>
-          {/if}
-        {/each}
+          <Transcript
+            {ref}
+            view={transcript}
+            blocks={windowed.shown}
+            hidden={windowed.hidden}
+            onearlier={showEarlier}
+            left={leftKey && left ? { key: leftKey, at: left.at } : undefined}
+            {now}
+            {arrivals}
+            {morph}
+            {jobSession}
+            live={!viewing && inFlight}
+            open={composerShown(s.state, tailEnded)}
+            {asks}
+            held={queuedStart ? { key: messageKey(queuedStart.key), cancel: cancelQueuedStart } : undefined}
+            {cancelling}
+            oncancel={cancelQueued}
+            images={keptImages}
+            kids={timelines.children}
+            {askingIn}
+            href={(id) => viewHref(ref, id)}
+            onview={go}
+            oninplace={inPlace}
+          />
         {/if}
 
         <!-- The warnings above already say when nothing was recorded and
