@@ -311,6 +311,27 @@ func (f *loginFixture) logout() {
 	}
 }
 
+// TestSigningOutTellsTheBrowserToForget holds the server and the browser to
+// one mark, or a sign-out would leave what the tab kept on show.
+//
+// @decision(DL-302)
+func TestSigningOutTellsTheBrowserToForget(t *testing.T) {
+	f := newLoginFixture(t, "alice@example.com\n")
+	f.doLogin("")
+	res := f.do(http.MethodPost, LogoutPath)
+	if got := res.Header.Get("Location"); got != SignedOutPath {
+		t.Errorf("signing out leads to %q, not %q", got, SignedOutPath)
+	}
+	kept, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "lib", "kept.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, mark, _ := strings.Cut(SignedOutPath, "/")
+	if want := `SignedOutHash = "` + mark + `"`; !strings.Contains(string(kept), want) {
+		t.Errorf("web/src/lib/kept.ts does not declare %s", want)
+	}
+}
+
 // TestLoginCreatesTheUserAndTheSession is the whole happy path: a first
 // login creates the user, sets a cookie, and that cookie authenticates
 // the API.

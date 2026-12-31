@@ -398,3 +398,98 @@ summary::-webkit-details-marker {
 .transcript :is(a, button, summary, input, textarea) {
   scroll-margin-block: calc(var(--stick-top) + 0.5rem) calc(var(--dock-h, 0px) + 0.5rem);
 }
+
+/* Moving between pages, by the browser. The header stays still, the old
+   page is gone quickly and the new one settles in. From `md` the opened
+   row's title moves into the session's bar and back; a phone's
+   whole screen slides, the session lying over the list.
+
+   @decision(DL-303) */
+@view-transition {
+  navigation: auto;
+}
+body > header {
+  view-transition-name: site-header;
+}
+.vt-title {
+  view-transition-name: session-title;
+}
+::view-transition {
+  background: var(--paper);
+}
+::view-transition-group(*) {
+  animation-duration: 220ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-group(site-header) {
+  z-index: 3;
+}
+::view-transition-group(session-title) {
+  z-index: 2;
+}
+/* Words keep their size; the box around them moves. */
+::view-transition-old(session-title),
+::view-transition-new(session-title) {
+  width: auto;
+  height: 100%;
+}
+::view-transition-old(root) {
+  animation: page-out 90ms ease-out both;
+}
+::view-transition-new(root) {
+  animation: page-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (width < 48rem) {
+  body > header,
+  .vt-title {
+    view-transition-name: none;
+  }
+  :root[data-way="in"]::view-transition-old(root) {
+    animation: screen-under 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  :root[data-way="in"]::view-transition-new(root) {
+    animation: screen-over 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  :root[data-way="out"]::view-transition-old(root) {
+    z-index: 1;
+    animation: screen-over 240ms cubic-bezier(0.2, 0.8, 0.2, 1) reverse both;
+  }
+  :root[data-way="out"]::view-transition-new(root) {
+    animation: screen-under 240ms cubic-bezier(0.2, 0.8, 0.2, 1) reverse both;
+  }
+}
+@keyframes screen-over {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes screen-under {
+  to {
+    opacity: 0.6;
+    transform: translateX(-24%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
