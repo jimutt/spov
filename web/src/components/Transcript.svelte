@@ -2,6 +2,7 @@
   // The drawn part of a conversation, block by block.
   //
   // @decision(DL-058) @decision(DL-070) @decision(DL-057)
+  import { tick, untrack } from 'svelte';
   import type { SvelteSet } from 'svelte/reactivity';
   import type { Arrivals } from '../lib/arrivals';
   import type { askStates } from '../lib/asks';
@@ -21,6 +22,7 @@
   } from '../lib/timeline';
   import { earlierLabel } from '../lib/transcriptwindow';
   import type { TranscriptView } from '../lib/transcriptview';
+  import { glide } from '../lib/motion';
   import { WorkingDelay, type showsWorking } from '../lib/steer';
   import After from './After.svelte';
   import AskCard from './AskCard.svelte';
@@ -94,6 +96,20 @@
   // @decision(DL-058) @decision(DL-070)
   const dividers = $derived(timeDividers(blocks, now));
   const sessionDividerTimes = $derived(dividerTimes(blocks, now));
+
+  // The dots glide to their new place when what is above them changed.
+  // @decision(DL-318)
+  let dots = $state<HTMLElement | null>(null);
+  let gliding: Animation | undefined;
+  $effect.pre(() => {
+    void blocks;
+    const top = untrack(() => dots?.getBoundingClientRect().top);
+    if (top === undefined) return;
+    void tick().then(() => {
+      gliding?.cancel();
+      gliding = dots ? glide(dots, top) : undefined;
+    });
+  });
 </script>
 
 <!-- Words an agent wrote, in the transcript and in a subagent's card:
@@ -288,9 +304,9 @@
 <!-- At once under a person's message or a tool call; after the agent's own words only if
      it goes on, so it never flashes as a turn ends. @decision(DL-317) -->
 {#if working === 'now'}
-  <div class="{row} mb-5 flex h-6 items-center"><Working /></div>
+  <div class="{row} mb-5 flex h-6 items-center" bind:this={dots}><Working /></div>
 {:else if working === 'soon'}
   {#key blocks[blocks.length - 1]?.key}
-    <After ms={WorkingDelay}><div class="{row} mb-5 flex h-6 items-center"><Working /></div></After>
+    <After ms={WorkingDelay}><div class="{row} mb-5 flex h-6 items-center" bind:this={dots}><Working /></div></After>
   {/key}
 {/if}

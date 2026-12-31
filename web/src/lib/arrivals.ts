@@ -1,4 +1,4 @@
-import { type Lift, arrive, land, liftFrom } from "./motion";
+import { type Lift, arrive, land, liftFrom, speak } from "./motion";
 
 /** How long after a view opens its blocks are taken as read with it, ms. */
 const StillFor = 400;
@@ -6,7 +6,7 @@ const StillFor = 400;
 /**
  * How what is new on the page comes into place. A sent message travels
  * from the composer to its bubble. Blocks that arrive at the end of an
- * open page rise. Those read with the page, drawn by "Show earlier", of
+ * open page rise, and the agent's words are uncovered. Those read with the page, drawn by "Show earlier", of
  * another view or drawn again are just there.
  *
  * `view` names what is shown, and `still` is whether the page is landing.
@@ -41,14 +41,15 @@ export class Arrivals {
     land(node, from);
   };
 
-  /** On a block: it rises if it is new at the end of an open page. */
-  arriving = (node: HTMLElement, { key, last }: { key: string; last: boolean }): void => {
+  /** On a block: it rises if it is new at the end of an open page, and
+   *  `words` are uncovered instead. @decision(DL-318) */
+  arriving = (node: HTMLElement, { key, last, words = false }: { key: string; last: boolean; words?: boolean }): void => {
     if (this.#view() !== this.#drawnView) {
       this.#drawnView = this.#view();
       this.#stillUntil = performance.now() + StillFor;
     }
     if (this.#drawn.has(key)) return;
     this.#drawn.add(key);
-    if (last && !this.#still() && performance.now() > this.#stillUntil && this.#flying !== key) arrive(node);
+    if (last && !this.#still() && performance.now() > this.#stillUntil && this.#flying !== key) (words ? speak : arrive)(node);
   };
 }

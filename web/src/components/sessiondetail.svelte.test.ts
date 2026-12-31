@@ -2459,7 +2459,7 @@ describe("what moves in an open conversation", () => {
   });
   const watch = () => {
     Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
-      if (JSON.stringify(frames[0] ?? {}).includes("translate")) animated.push(this);
+      if (/translate|maskSize/.test(JSON.stringify(frames[0] ?? {}))) animated.push(this);
       const run = { finished: Promise.resolve(), cancel() {}, currentTime: 0, playState: "finished" } as unknown as Animation;
       queueMicrotask(() => run.onfinish?.({} as never));
       return run;
@@ -2479,6 +2479,8 @@ describe("what moves in an open conversation", () => {
     await settle();
     expect(messages()).toHaveLength(1);
     expect(messages()[0].textContent).toContain("reply 1");
+    // @decision(DL-318)
+    expect((messages()[0] as HTMLElement).style.mask, "nothing is left on it").toBe("");
     page.done();
   });
 

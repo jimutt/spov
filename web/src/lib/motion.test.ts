@@ -81,3 +81,44 @@ describe("the app's motion", () => {
     expect(animate).toHaveBeenCalledOnce();
   });
 });
+
+// @decision(DL-318)
+describe("what arrives while the agent works", () => {
+  const frames = (animate: ReturnType<typeof withAnimations>) => JSON.stringify(animate.mock.calls.map((c) => (c as unknown[])[0]));
+  const block = (height: number, top = 0) => {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "offsetHeight", { value: height });
+    el.getBoundingClientRect = () => ({ top }) as DOMRect;
+    return el;
+  };
+
+  it("uncovers words in their place, and lets more than a window of them rise", () => {
+    const animate = withAnimations();
+    const el = block(200);
+    motion.speak(el);
+    expect(frames(animate)).toContain("maskSize");
+    expect(frames(animate)).not.toContain("translate");
+    (animate.mock.results[0].value as Animation).onfinish?.({} as never);
+    expect(el.style.mask).toBe("");
+    animate.mockClear();
+    motion.speak(block(window.innerHeight));
+    expect(frames(animate)).toContain("translate");
+  });
+
+  it("glides a few lines, and not when the page changed under it", () => {
+    const animate = withAnimations();
+    expect(motion.glide(block(24, 100), 60)).toBeDefined();
+    expect(frames(animate)).toContain("translateY(-40px)");
+    animate.mockClear();
+    motion.glide(block(24, 100), 100);
+    motion.glide(block(24, 900), 100);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("is all immediate where nothing should move", () => {
+    const el = block(200);
+    motion.speak(el);
+    expect(el.style.mask).toBe("");
+    expect(motion.glide(el, 40)).toBeUndefined();
+  });
+});

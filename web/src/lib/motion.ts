@@ -110,6 +110,38 @@ export function arrive(node: Element): void {
   node.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: Grow, easing: Settle });
 }
 
+/** How much of the window words may fill and still be uncovered: of more
+ *  than that the page scrolls past the first lines at once. */
+const Uncovered = 0.8;
+
+/**
+ * speak uncovers words that arrived whole, from their first line down
+ * behind a soft edge. Nothing changes place or size.
+ *
+ * @decision(DL-318)
+ */
+export function speak(node: HTMLElement): void {
+  if (ms(Travel) === 0) return;
+  const height = node.offsetHeight;
+  if (height > window.innerHeight * Uncovered) return arrive(node);
+  const edge = 48;
+  node.style.mask = `linear-gradient(#000 calc(100% - ${edge}px), transparent) top / 100% ${height + edge}px no-repeat`;
+  const run = node.animate([{ maskSize: `100% ${edge}px`, opacity: 0 }, { opacity: 1, offset: 0.4 }, { maskSize: `100% ${height + edge}px` }], {
+    duration: Travel,
+    easing: Settle,
+  });
+  run.onfinish = run.oncancel = () => (node.style.mask = "");
+}
+
+/** glide brings an element from where it stood in the window to where it
+ *  has just been put, by a transform alone. A longer way than a few lines
+ *  is the page changing under it, and is not travelled. */
+export function glide(node: HTMLElement, top: number): Animation | undefined {
+  const dy = top - node.getBoundingClientRect().top;
+  if (ms(Grow) === 0 || Math.abs(dy) < 1 || Math.abs(dy) > 200) return undefined;
+  return node.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: Grow, easing: Settle });
+}
+
 /** Where a sent message's words stood in the composer. */
 export interface Lift {
   key: string;

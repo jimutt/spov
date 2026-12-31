@@ -68,7 +68,7 @@
      @decision(DL-058) @decision(DL-057) -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
-  use:arrivals.arriving={{ key, last }}
+  use:arrivals.arriving={{ key, last, words: entry.role === 'assistant' }}
   data-turn={mine ? key : undefined}
   tabindex={mine ? -1 : undefined}
   class="group {row} mb-5 flex outline-none scroll-mt-[calc(var(--stick-top)+1rem)] flex-col {mine ? 'items-end' : 'items-start'}"

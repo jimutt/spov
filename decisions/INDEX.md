@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-318 | What the agent does comes in as smoothly as what the reader sends | accepted | web | session-page, motion |
 | DL-317 | The conversation shows that the agent works, from the moment a message is sent | accepted | web | session-page, motion |
 | DL-316 | The panel of other sessions shows five stopped ones until asked for more | accepted | web | session-page, attention |
 | DL-315 | The session page connects parts that each hold one concern | accepted | web | session-page, structure |
