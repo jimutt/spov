@@ -140,6 +140,7 @@
   import { isDetailsKey, slideFrom } from '../lib/details.svelte';
   import { Panels, isSessionsKey } from '../lib/sessionspanel.svelte';
   import OtherSessions from './OtherSessions.svelte';
+  import { Grow, Settle, Travel, type Lift, arrive, dim, land, liftFrom, ms, sheetFrom, unroll } from '../lib/motion';
   import After from './After.svelte';
   import { activated, dropSession, keepOpened, keepSession, keptSession, prerendering } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
@@ -207,9 +208,38 @@
   //
   // @decision(DL-059)
   let echoes = $state<Echo[]>([]);
+  // The message on its way out of the composer, for its bubble to pick up.
+  // @decision(DL-310)
+  let lift: Lift | undefined;
+  let flying: string | undefined;
+  function landingAt(node: HTMLElement, key: string): void {
+    if (lift?.key !== key) return;
+    const from = lift;
+    lift = undefined;
+    land(node, from);
+  }
+  // Blocks that arrive at the end of an open page rise into place. Those
+  // read with the page, drawn by "Show earlier", of another view or drawn
+  // again are just there.
+  // @decision(DL-309)
+  const drawnBefore = new Set<string>();
+  let drawnView: string | undefined;
+  let stillUntil = 0;
+  function arriving(node: HTMLElement, { key, last }: { key: string; last: boolean }): void {
+    if (viewing !== drawnView) {
+      drawnView = viewing;
+      stillUntil = performance.now() + 400;
+    }
+    if (drawnBefore.has(key)) return;
+    drawnBefore.add(key);
+    if (last && !landing && performance.now() > stillUntil && flying !== key) arrive(node);
+  }
   const track: EchoTrack = {
     open: (e: Echo) => {
       startSendFailure = undefined;
+      // One held until the sandbox is up stays where it is. @decision(DL-229)
+      lift = e.waiting ? undefined : liftFrom(messageKey(e.key));
+      flying = lift?.key;
       echoes = [...echoes, e];
       void followSend();
     },
@@ -1173,6 +1203,37 @@
   //
   // @decision(DL-106)
   let infoOpen = $state(false);
+  let infoLeaving = $state(false);
+  // It unfolds out of its button and folds back into it. The sheet is the
+  // same element as the wide page's panel, so this is no transition.
+  // @decision(DL-311)
+  function infoMotion(leaving: boolean): Animation | undefined {
+    const el = document.getElementById('session-details');
+    if (!el || !infoButton || wide || ms(Travel) === 0) return undefined;
+    const at = sheetFrom(el, infoButton.getBoundingClientRect());
+    const frames = [at(0), at(1)];
+    return el.animate(leaving ? frames.reverse() : frames, {
+      duration: leaving ? Grow : Travel,
+      easing: Settle,
+      fill: leaving ? 'forwards' : 'none',
+    });
+  }
+  async function openInfo(): Promise<void> {
+    infoOpen = true;
+    await tick();
+    infoMotion(false);
+  }
+  async function closeInfo(): Promise<void> {
+    if (!infoOpen || infoLeaving) return;
+    const run = infoMotion(true);
+    if (run) {
+      infoLeaving = true;
+      await run.finished.catch(() => {});
+    }
+    infoOpen = infoLeaving = false;
+    await tick();
+    run?.cancel();
+  }
   let infoButton = $state<HTMLElement | null>(null);
   let infoClose = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
@@ -1265,7 +1326,7 @@
   $effect(() => {
     if (!infoOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') infoOpen = false;
+      if (e.key === 'Escape') void closeInfo();
     };
     window.addEventListener('keydown', onKey);
     const release = lockScroll();
@@ -1386,7 +1447,7 @@
     {/snippet}
     <!-- One End session, in the bar from `lg` and in the details below it.
          @decision(DL-057) @decision(DL-203) @decision(DL-299) -->
-    {#snippet endControl(float: boolean)}
+    {#snippet endControl()}
       {#if s && endable(s.state, jobs.loaded, job?.state, job?.sync?.held)}
         <ConfirmAct
           label="End session"
@@ -1395,7 +1456,6 @@
           run={endSession}
           testid="end-session"
           onask={() => (endFailure = undefined)}
-          {float}
         />
       {/if}
     {/snippet}
@@ -1440,7 +1500,7 @@
         {/if}
         {#if wide}
           <div class="relative [&>button]:py-1">
-            {@render endControl(true)}
+            {@render endControl()}
             {#if endFailure}
               <div
                 class="absolute top-full right-0 mt-3 w-80 rounded-ctl border border-rule-2 bg-raised p-3 whitespace-normal shadow-sm"
@@ -1536,7 +1596,7 @@
               aria-expanded={infoOpen}
               aria-controls="session-details"
               data-testid="session-details-open"
-              onclick={() => (infoOpen = !infoOpen)}
+              onclick={() => (infoOpen ? closeInfo() : openInfo())}
             >
               <Icon name="info" class="size-5" />
             </button>
@@ -1588,7 +1648,8 @@
             </button>
           </div>
         {/if}
-        {#each windowed.shown as block (block.key)}
+        {#each windowed.shown as block, at (block.key)}
+          {@const entry = { key: block.key, last: at >= windowed.shown.length - 2 }}
           <!-- A quiet time before the first entry and after a pause.
                @decision(DL-058) -->
           {#if dividers.has(block.key)}
@@ -1627,6 +1688,7 @@
                  @decision(DL-058) @decision(DL-057) -->
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
+              use:arriving={entry}
               class="group {row} mb-5 flex flex-col {mine ? 'items-end' : 'items-start'}"
               data-testid="message"
               onclick={() => toggleDetails(block.key)}
@@ -1635,6 +1697,7 @@
                    into full view as the transcript records it, keyed as
                    one element. @decision(DL-059) -->
               <div
+                use:landingAt={block.key}
                 class="min-w-0 transition-opacity duration-500 ease-out motion-reduce:transition-none {mine
                   ? bare
                     ? 'max-w-[85%]'
@@ -1691,7 +1754,7 @@
                        once, and a line that comes and goes moves the page.
                        @decision(DL-301) -->
                   <After ms={WaitingNoteDelay}>
-                  <span class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-faint" data-testid="message-queued">
+                  <span class="flex flex-wrap items-center gap-x-3 pt-1 text-sm text-faint" data-testid="message-queued" in:unroll|global>
                     {#if cancelling.has(id)}
                       Cancelling…
                     {:else}
@@ -1779,7 +1842,7 @@
                  column rather than folded into a run, so an incomplete
                  transcript is never mistaken for a quiet one. A broken
                  rule for a broken record. @decision(DL-058) @decision(DL-057) -->
-            <div class="{row} mt-1 mb-6">
+            <div use:arriving={entry} class="{row} mt-1 mb-6">
               <p class="m-0 min-w-0 border-y border-dashed border-rust py-1.5 text-md text-rust">
                 {#if block.entry.at}<span class="mr-2 tabular-nums">{clock(new Date(block.entry.at).toISOString())}</span>{/if}{seamText(
                   block.entry,
@@ -1813,7 +1876,7 @@
           {:else if block.kind === 'subagent'}
             <!-- A subagent: one card at the call that started it, its child
                  opened inline. @decision(DL-112) -->
-            <div class="{row} -mt-1.5 mb-5">
+            <div use:arriving={entry} class="{row} -mt-1.5 mb-5">
               <SubagentCard
                 entry={block.entry}
                 kids={timelines.children}
@@ -1830,7 +1893,7 @@
             <!-- Machine output, so mono, one line each. A folded run is its
                  summary alone; a tool call is one line however many events
                  OpenCode sent about it. @decision(DL-057) @decision(DL-058) -->
-            <div class="{row} -mt-1.5 mb-5">
+            <div use:arriving={entry} class="{row} -mt-1.5 mb-5">
               <!-- @decision(DL-168) -->
               <EventRun
                 events={block.events}
@@ -1986,11 +2049,12 @@
          so the page holds a single copy of every control in it. Groups are
          set apart by space, not rules.
          @decision(DL-057) @decision(DL-106) @decision(DL-299) -->
+    {#if infoOpen && !infoLeaving}<div class="fixed inset-0 z-[29] bg-black/35 lg:hidden" aria-hidden="true" transition:dim></div>{/if}
     <aside
       id="session-details"
       class="{infoOpen
         ? 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:flex max-lg:overflow-y-auto max-lg:bg-paper max-lg:px-4 max-lg:pb-10'
-        : 'max-lg:hidden'} flex-col gap-7 text-md lg:fixed lg:top-[var(--stick-top)] lg:right-0 lg:bottom-0 lg:z-[11] lg:flex lg:w-[var(--side-w)] lg:overflow-y-auto lg:border-l lg:border-rule lg:bg-paper lg:p-4 lg:motion-safe:transition-[translate,visibility] lg:motion-safe:duration-[240ms] lg:motion-safe:ease-[cubic-bezier(0.2,0,0,1)] {detailsOpen
+        : 'max-lg:hidden'} flex-col gap-7 text-md lg:fixed lg:top-[var(--stick-top)] lg:right-0 lg:bottom-0 lg:z-[11] lg:flex lg:w-[var(--side-w)] lg:overflow-y-auto lg:border-l lg:border-rule lg:bg-paper lg:p-4 lg:motion-safe:transition-[translate,visibility] lg:motion-safe:duration-[var(--t-grow)] lg:motion-safe:ease-[var(--ease-settle)] {detailsOpen
         ? ''
         : 'lg:invisible lg:translate-x-full'}"
       aria-label="About this session"
@@ -1999,7 +2063,7 @@
         class="sticky top-0 z-10 -mx-4 -mb-3 flex items-center justify-between gap-3 border-b border-rule bg-raised px-4 py-2 lg:hidden"
       >
         <span class="text-base font-semibold">Session details</span>
-        <button type="button" bind:this={infoClose} class={secondary} onclick={() => (infoOpen = false)}>Close</button>
+        <button type="button" bind:this={infoClose} class={secondary} onclick={closeInfo}>Close</button>
       </div>
       {@render clockStrip()}
       <!-- The session by its name, which the bar has only when there is no
@@ -2010,7 +2074,7 @@
         </h2>
         <StateMark mark={sessionMark(s.state)} word={stateWord(s.state)} />
         {#if !wide}
-          <div class="mt-3 empty:hidden">{@render endControl(false)}</div>
+          <div class="mt-3 empty:hidden">{@render endControl()}</div>
           {#if endFailure}
             <div class="mt-3"><Problem error={endFailure} what="ending the session" /></div>
           {/if}

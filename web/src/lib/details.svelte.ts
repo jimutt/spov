@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from "svelte/motion";
+import { Grow, Settle, ms } from "./motion";
 
 /**
  * Whether the session page's details panel is open, from `lg` up. A
@@ -11,9 +11,6 @@ import { prefersReducedMotion } from "svelte/motion";
 export type DetailsKind = "chat" | "job";
 
 export const DetailsKey = "spov-details";
-/** How long the panel and the reading column slide, as the panel's own class says. */
-export const SlideMs = 240;
-const SlideEase = "cubic-bezier(0.2, 0, 0, 1)";
 
 function remembered(kind: DetailsKind): boolean | undefined {
   try {
@@ -59,6 +56,6 @@ export function isDetailsKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey
  */
 export function slideFrom(el: HTMLElement, left: number): void {
   const dx = left - el.getBoundingClientRect().left;
-  if (!dx || prefersReducedMotion.current) return;
-  el.animate?.([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: SlideMs, easing: SlideEase });
+  if (!dx || ms(Grow) === 0) return;
+  el.animate?.([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: Grow, easing: Settle });
 }

@@ -68,9 +68,9 @@
 >
   <span class="pt-0.5 text-md max-md:col-start-1 max-md:row-start-2 max-md:pt-0" role="cell">
     <StateMark mark={state.mark} word={state.word} />
-    {#if state.why}<span class="mt-0.5 ml-3.5 block text-sm text-soft max-md:mt-0 max-md:ml-0 max-md:inline max-md:before:content-['·_']">{state.why}</span>{/if}
+    {#if state.why}<span class="mt-0.5 ml-4.5 block text-sm text-soft max-md:mt-0 max-md:ml-0 max-md:inline max-md:before:content-['·_']">{state.why}</span>{/if}
     {#if expiring}<span
-        class="mt-0.5 ml-3.5 inline-flex items-center gap-1 text-sm font-medium text-gold-t max-md:mt-0 max-md:ml-2"
+        class="mt-0.5 ml-4.5 inline-flex items-center gap-1 text-sm font-medium text-gold-t max-md:mt-0 max-md:ml-2"
         title={expiring.title}
         data-testid="session-snapshot-expiring"
         ><Icon name="clock" class="size-3 shrink-0" /><span>{expiring.label}</span><span class="sr-only"> until snapshot is discarded</span></span

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DetailsKey, DetailsPanel, SlideMs, isDetailsKey, slideFrom } from "./details.svelte";
+import { DetailsKey, DetailsPanel, isDetailsKey, slideFrom } from "./details.svelte";
+import { Grow } from "./motion";
 
 beforeEach(() => localStorage.clear());
 
@@ -56,9 +57,14 @@ describe("the details panel's state", () => {
     const animate = vi.fn();
     el.animate = animate as unknown as typeof el.animate;
     el.getBoundingClientRect = () => ({ left: 150 }) as DOMRect;
+    // Nothing slides where there is no animation, as in jsdom.
     slideFrom(el, 290);
-    expect(animate).toHaveBeenCalledWith([{ transform: "translateX(140px)" }, { transform: "none" }], expect.objectContaining({ duration: SlideMs }));
+    expect(animate).not.toHaveBeenCalled();
+    Element.prototype.animate = animate as unknown as typeof el.animate;
+    slideFrom(el, 290);
+    expect(animate).toHaveBeenCalledWith([{ transform: "translateX(140px)" }, { transform: "none" }], expect.objectContaining({ duration: Grow }));
     slideFrom(el, 150);
     expect(animate).toHaveBeenCalledTimes(1);
+    delete (Element.prototype as unknown as Record<string, unknown>).animate;
   });
 });

@@ -12,7 +12,8 @@
   // @decision(DL-207) @decision(DL-208) @decision(DL-278)
   import { tick, untrack } from 'svelte';
   import { cubicOut } from 'svelte/easing';
-  import { Tween, prefersReducedMotion } from 'svelte/motion';
+  import { Tween } from 'svelte/motion';
+  import { Grow, moving, ms, unroll } from '../lib/motion';
   import { api, unwrap } from '../lib/api/client';
   import { type Command, type Option, type Picked, attached, labelled, listNote, options, pick, pickCommand, row, slashQuery } from '../lib/slash';
   import type { Skill } from '../lib/slash';
@@ -475,7 +476,7 @@
   //
   // @decision(DL-278)
   const panel = Tween.of(() => (optionsOpen ? 1 : 0), {
-    duration: () => (prefersReducedMotion.current ? 0 : 220),
+    duration: () => ms(Grow),
     easing: cubicOut,
   });
   let panelBody = $state<HTMLElement | null>(null);
@@ -772,6 +773,12 @@
   // Send steers: the agent reads it once its current step finishes.
   //
   // @decision(DL-059) @decision(DL-019) @decision(DL-229)
+  // How many messages have left, so the arrow leaves with each.
+  // @decision(DL-310)
+  let flown = $state(0);
+  function fly(_: Element, { out = false }: { out?: boolean } = {}) {
+    return moving(Grow, (_t, u) => `transform:translateY(${(out ? -26 : 26) * u}px)`);
+  }
   async function go(delivery: Delivery) {
     // The markup's `disabled` is not the guard: a form can be submitted
     // by Enter, by requestSubmit or by an extension. A job state that
@@ -824,6 +831,7 @@
     //
     // @decision(DL-155)
     text = '';
+    flown++;
     rewritten();
     try {
       // @decision(DL-210) @decision(DL-211)
@@ -990,7 +998,8 @@
        sending is refused on a `blocked` job, where Resume matters most.
        @decision(DL-059) @decision(DL-053) @decision(DL-054) -->
   {#if status}
-    <div class="mb-3 max-lg:mb-2 max-md:mb-1.5" bind:this={workersAnchor} data-testid="composer-status">
+    <!-- @decision(DL-310) -->
+    <div class="pb-3 max-lg:pb-2 max-md:pb-1.5" bind:this={workersAnchor} data-testid="composer-status" transition:unroll>
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-md">
         <div class="flex items-center gap-2">
           {#if canOpenWorkers}
@@ -1006,11 +1015,11 @@
               onmousedown={keepFocus}
               onclick={() => (workersOpen = !workersOpen)}
             >
-              <StateMark mark={status.mark} word={status.word} />
+              <StateMark mark={status.mark} word={status.word} class="breathe" />
               <Icon name="chevron" class="size-3 shrink-0 text-faint transition-transform {workersOpen ? '-rotate-90' : 'rotate-90'}" />
             </button>
           {:else}
-            <StateMark mark={status.mark} word={status.word} />
+            <StateMark mark={status.mark} word={status.word} class="breathe" />
           {/if}
         </div>
         <span class="flex flex-wrap items-center gap-2">
@@ -1236,7 +1245,9 @@
           class="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b transition-[scale] duration-[var(--t-press)] active:not-disabled:scale-90 bg-olive-b p-0 text-on-accent after:absolute after:-inset-[7px] after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
           disabled={sending || committed || queued || problem !== ''}
           onmousedown={keepFocus}
-          ><Icon name="send" class="size-4" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
+          ><span class="absolute inset-0 grid place-items-center overflow-clip rounded-full *:[grid-area:1/1]"
+            >{#key flown}<span in:fly out:fly={{ out: true }}><Icon name="send" class="size-4" /></span>{/key}</span
+          ><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button
         >
       </span>
 

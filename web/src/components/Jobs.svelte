@@ -31,6 +31,7 @@
   import StateMark from './StateMark.svelte';
   import { pageTitle, primary, secondary } from './ui';
   import { PageSize, appendPage, merged, olderLabel } from '../lib/paging';
+  import { join, travel } from '../lib/motion';
   import { about } from '../lib/warm';
 
   // Read at initialisation: there is no location while Astro renders
@@ -86,6 +87,7 @@
   // dropped even if the reader has switched back since.
   let generation = 0;
   const appended = $derived(older?.show === show ? older : undefined);
+  const isOlder = (id: string) => appended?.jobs.some((j) => j.id === id) ?? false;
   const olderCursor = $derived(appended ? appended.next : (first?.next ?? ''));
   const rows = $derived(first ? merged(first.jobs, appended?.jobs ?? []) : undefined);
   async function showOlder(): Promise<void> {
@@ -205,7 +207,10 @@
     <div role="rowgroup">
       {#each rows as job (job.id)}
         {@const outcome = outcomeOf(job)}
+        <!-- @decision(DL-309) -->
         <div
+          animate:travel
+          in:join={{ still: isOlder(job.id) }}
           class="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-rule px-2 pt-3.5 pb-4 max-md:py-3 hover:bg-sunk active:bg-sunk has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-olive md:grid-cols-[124px_minmax(0,1fr)_96px] md:gap-x-5 md:gap-y-0"
           role="row"
           data-testid="jobs-row"

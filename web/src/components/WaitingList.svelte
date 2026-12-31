@@ -4,6 +4,7 @@
   // anything in the list moved is not taken.
   //
   // @decision(DL-306)
+  import { join, travel } from '../lib/motion';
   import { Settling, answerable } from '../lib/attention';
   import type { Session } from '../lib/format';
   import { link } from './ui';
@@ -39,7 +40,10 @@
   </div>
   <ul bind:this={rows} class="m-0 list-none border-t border-rule p-0">
     {#each waiting as session (session.id)}
-      <WaitingRow {session} {now} opened={session.id === opened} {onopen} />
+      <!-- @decision(DL-309) -->
+      <li animate:travel in:join>
+        <WaitingRow {session} {now} opened={session.id === opened} {onopen} />
+      </li>
     {/each}
   </ul>
 </section>
