@@ -2,6 +2,10 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-308 | The sessions that wait can be gone through one at a time | proposed | web | know-who-needs-you, mobile |
+| DL-307 | The session page has the other sessions beside it, live only in the tab being looked at | proposed | web | know-who-needs-you, session-page |
+| DL-306 | The sessions page opens with the sessions that wait for the reader, answered there | proposed | web | know-who-needs-you, sessions-list |
+| DL-305 | The sessions listing says whether a running session works, asks, or waits for its owner | proposed | server | know-who-needs-you, sessions |
 | DL-304 | A page about to be opened is prepared by the browser | accepted | web | instant-switching, performance |
 | DL-303 | Moving between pages is animated by the browser, and the phone goes back through its history | accepted | web | instant-switching, motion |
 | DL-302 | A page is filled in its first frame from what the tab already read | accepted | web | instant-switching, performance |
