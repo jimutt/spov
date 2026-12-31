@@ -21,6 +21,7 @@
     type EventEntry,
   } from '../lib/timeline';
   import { touchFirst } from '../lib/steer';
+  import { Grow, Small, dim, unfold, unroll } from '../lib/motion';
   import { lockScroll } from '../lib/scrolllock';
   import Icon from './Icon.svelte';
   import { secondary, textButton } from './ui';
@@ -137,8 +138,12 @@
     }
     const stuck = head.getBoundingClientRect().top;
     const above = root.getBoundingClientRect().top < stuck - 1;
+    // What is off the screen never moves, and the correction below needs
+    // the lines gone. @decision(DL-311)
+    quiet = above;
     ontoggle();
     await tick();
+    quiet = false;
     if (above) {
       const by = root.getBoundingClientRect().top - stuck;
       const smooth = touchFirst();
@@ -146,8 +151,13 @@
       // Where the page stands is known only once the scroll is over; its
       // own scroll events say so.
       if (smooth) return;
+      oninplace?.(false);
     }
-    oninplace?.(false);
+  }
+  let quiet = $state(false);
+  // Rolled up: the page has the height it will have.
+  function folded(): void {
+    if (!quiet && !open) oninplace?.(false);
   }
 
   // The calls the reader opened, by entry key. A second press each, so
@@ -200,11 +210,12 @@
           </li>
         {/if}
       {:else if entry.name === Thought && entry.text.trim()}
-        <!-- Whole and in the body's own colour, set apart by a rule:
+        <!-- Whole and in the body's own colour, set apart by a rule
+             where the run has no stem of its own:
              a model that says little to the reader often says more
              here. @decision(DL-158) -->
         <li
-          class="my-1.5 border-l-2 border-rule-2 pl-3 font-sans text-md leading-relaxed whitespace-pre-wrap break-words text-soft"
+          class="my-1.5 {spaced ? '' : 'border-l-2 border-rule-2 pl-3'} font-sans text-md leading-relaxed whitespace-pre-wrap break-words text-soft"
           data-testid="thought"
         >
           {entry.text.trim()}
@@ -243,14 +254,30 @@
       {/if}
     </div>
   {/if}
-  {#if visible.length}
-    {@render lines(visible, foldable)}
+  {#if !foldable}
+    {#if visible.length}{@render lines(visible, false)}{/if}
+  {:else if open && !sheet}
+    <!-- The lines hang from the chevron that opened them.
+         @decision(DL-311) -->
+    <div class="relative flow-root pl-[18px]" in:unroll out:unroll={{ duration: quiet ? 0 : Small }} onoutroend={folded} data-testid="run-lines">
+      <span class="absolute top-1.5 bottom-1 left-[5.5px] w-px bg-rule-2" aria-hidden="true"></span>
+      {@render lines(visible, true)}
+    </div>
   {/if}
 </div>
 
 {#if sheet}
   <!-- Over the whole page, as the details sheet is. @decision(DL-167) @decision(DL-106) -->
-  <div class="fixed inset-0 z-30 flex flex-col bg-paper" role="dialog" aria-modal="true" aria-label={summary} data-testid="run-sheet">
+  <div class="fixed inset-0 z-30 bg-black/35" aria-hidden="true" transition:dim></div>
+  <div
+    class="fixed inset-0 z-30 flex flex-col bg-paper"
+    role="dialog"
+    aria-modal="true"
+    aria-label={summary}
+    data-testid="run-sheet"
+    in:unfold={{ from: () => toggleButton?.getBoundingClientRect() }}
+    out:unfold={{ from: () => toggleButton?.getBoundingClientRect(), duration: Grow }}
+  >
     <div class="flex items-center justify-between gap-3 border-b border-rule bg-raised px-4 py-2">
       <span class="min-w-0 truncate text-base font-semibold">{summary}</span>
       <button type="button" bind:this={closeButton} class={secondary} onclick={close}>Close</button>

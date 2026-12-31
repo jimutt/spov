@@ -9,6 +9,7 @@
   import type { Session } from '../lib/format';
   import { activated, keepList, keptList } from '../lib/kept';
   import { PanelRows, othersWaiting, refreshed } from '../lib/othersessions';
+  import { Grow, dim, fromBelow } from '../lib/motion';
   import { lockScroll } from '../lib/scrolllock';
   import SessionNav from './SessionNav.svelte';
   import { secondarySmall } from './ui';
@@ -91,7 +92,7 @@
 {#if wide}
   <nav
     id="other-sessions"
-    class="other-sessions fixed top-[var(--stick-top)] bottom-0 left-0 z-[11] w-[var(--side-w)] overflow-y-auto border-r border-rule bg-paper p-3 motion-safe:transition-[translate,visibility] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.2,0,0,1)] {open
+    class="other-sessions fixed top-[var(--stick-top)] bottom-0 left-0 z-[11] w-[var(--side-w)] overflow-y-auto border-r border-rule bg-paper p-3 motion-safe:transition-[translate,visibility] motion-safe:duration-[var(--t-grow)] motion-safe:ease-[var(--ease-settle)] {open
       ? ''
       : 'invisible -translate-x-full'}"
     aria-label="Other sessions"
@@ -99,8 +100,10 @@
     <SessionNav {sessions} {here} {now} {behind} />
   </nav>
 {:else if sheet}
-  <button type="button" class="fixed inset-0 z-30 cursor-default border-0 bg-ink/30 p-0" tabindex="-1" aria-label="Close" onclick={onclose}></button>
+  <button type="button" class="fixed inset-0 z-30 cursor-default border-0 bg-black/35 p-0" tabindex="-1" aria-label="Close" onclick={onclose} transition:dim></button>
   <div
+    in:fromBelow
+    out:fromBelow={{ duration: Grow }}
     bind:this={box}
     class="fixed inset-x-0 bottom-0 z-30 max-h-[82dvh] overflow-y-auto overscroll-contain rounded-t-[14px] border-t border-rule-2 bg-paper px-4 pb-6"
     role="dialog"

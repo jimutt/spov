@@ -2425,3 +2425,51 @@ describe("a session's page from what the tab kept", () => {
     page.done();
   });
 });
+
+// @decision(DL-309) @decision(DL-310)
+describe("what moves in an open conversation", () => {
+  const animated: Element[] = [];
+  beforeEach(() => {
+    animated.length = 0;
+    return () => delete (Element.prototype as unknown as Record<string, unknown>).animate;
+  });
+  const watch = () => {
+    Element.prototype.animate = function (this: Element, frames: Keyframe[]) {
+      if (JSON.stringify(frames[0] ?? {}).includes("translate")) animated.push(this);
+      const run = { finished: Promise.resolve(), cancel() {}, currentTime: 0, playState: "finished" } as unknown as Animation;
+      queueMicrotask(() => run.onfinish?.({} as never));
+      return run;
+    } as never;
+  };
+  const reply = (pos: number) =>
+    stub.say({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: `reply ${pos}`, at: "2026-09-16T10:01:00Z", pos });
+  const messages = () => animated.filter((el) => el.getAttribute("data-testid") === "message");
+
+  it("is a block that arrives, once, and none that was read with the page", async () => {
+    stub.withConversations([{ id: "ses_1", messages: [{ id: "m1", role: "assistant", text: "earlier words", at: "2026-09-16T10:00:00Z" }] }]);
+    const page = await open();
+    watch();
+    await landed();
+    await new Promise((r) => setTimeout(r, 420));
+    reply(1);
+    await settle();
+    expect(messages()).toHaveLength(1);
+    expect(messages()[0].textContent).toContain("reply 1");
+    page.done();
+  });
+
+  it("is no message that waits for the sandbox", async () => {
+    stub.sessionState("starting");
+    const page = await open();
+    watch();
+    const box = page.target.querySelector("#composer-text") as HTMLTextAreaElement;
+    box.value = "first task";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    flushSync();
+    (page.target.querySelector('[data-testid="composer-send"]') as HTMLElement).click();
+    await settle();
+    expect(page.target.textContent).toContain("first task");
+    expect(animated.filter((el) => el.parentElement?.dataset.testid === "message")).toHaveLength(0);
+    page.done();
+  });
+});

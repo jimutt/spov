@@ -23,7 +23,7 @@
   }
 </script>
 
-<li
+<div
   class="grid gap-x-5 gap-y-1.5 border-b border-rule bg-raised px-3 py-4 md:grid-cols-[140px_minmax(0,1fr)_132px]"
   data-testid="waiting-row"
   data-session={session.id}
@@ -53,4 +53,4 @@
         >Sandbox stops at {clock(stops)}</span
       >{/if}
   </div>
-</li>
+</div>

@@ -14,6 +14,7 @@
   import type { Session } from '../lib/format';
   import { byLiveThenRecent } from '../lib/format';
   import { limitUse } from '../lib/joblist';
+  import { join, travel } from '../lib/motion';
   import { PageSize, appendPage, merged, olderLabel, sessionsCursor } from '../lib/paging';
   import LimitMeter from './LimitMeter.svelte';
   import ListShape from './ListShape.svelte';
@@ -202,6 +203,7 @@
     drawnWaiting = rows.map((s) => s.id);
     return rows;
   });
+  const isOlder = (id: string) => older.some((s) => s.id === id);
   const ordered = $derived(shown.filter((s) => !waits(s)).sort(byLiveThenRecent));
   $effect(() => {
     if (seen) void badge(waiting.length, 'Sessions — spov');
@@ -311,7 +313,10 @@
       </div>
       <div role="rowgroup">
         {#each ordered as session (session.id)}
-          <SessionEntry {session} {now} opened={session.id === opened} onopen={(id) => (opened = id)} />
+          <!-- @decision(DL-309) -->
+          <div role="presentation" animate:travel in:join={{ still: isOlder(session.id) }}>
+            <SessionEntry {session} {now} opened={session.id === opened} onopen={(id) => (opened = id)} />
+          </div>
         {/each}
       </div>
     </div>

@@ -2,9 +2,9 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
-| DL-311 | Tool calls, sheets and questions grow out of what was pressed | proposed | web | motion |
-| DL-310 | A sent message travels from the composer to its place | proposed | web | motion, composer |
-| DL-309 | The web app moves by one small set of lengths, one curve and six rules | proposed | web | motion |
+| DL-311 | Tool calls, sheets and questions grow out of what was pressed | accepted | web | motion |
+| DL-310 | A sent message travels from the composer to its place | accepted | web | motion, composer |
+| DL-309 | The web app moves by one small set of lengths, one curve and six rules | accepted | web | motion |
 | DL-308 | The sessions that wait can be gone through one at a time | accepted | web | know-who-needs-you, mobile |
 | DL-307 | The session page has the other sessions beside it, live only in the tab being looked at | accepted | web | know-who-needs-you, session-page |
 | DL-306 | The sessions page opens with the sessions that wait for the reader, answered there | accepted | web | know-who-needs-you, sessions-list |

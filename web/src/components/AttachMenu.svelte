@@ -5,13 +5,14 @@
   //
   // @decision(DL-207) @decision(DL-278)
   import { cubicOut } from 'svelte/easing';
-  import { Tween, prefersReducedMotion } from 'svelte/motion';
+  import { Tween } from 'svelte/motion';
+  import { Grow, ms } from '../lib/motion';
   import Icon from './Icon.svelte';
 
   let { open = $bindable(false), onimage }: { open?: boolean; onimage: () => void } = $props();
 
   // How far open it is, from the circle (0) to the bubble (1).
-  const t = Tween.of(() => (open ? 1 : 0), { duration: () => (prefersReducedMotion.current ? 0 : 220), easing: cubicOut });
+  const t = Tween.of(() => (open ? 1 : 0), { duration: () => ms(Grow), easing: cubicOut });
 
   const Plus = 32; // the circle, and the toolbar row's height
   // How far the open stem passes the circle: as much on the left as on the
