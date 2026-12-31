@@ -247,6 +247,7 @@ const stub = vi.hoisted(() => {
 });
 
 import SessionDetail from "./SessionDetail.svelte";
+import { WaitingNoteDelay } from "../lib/steer";
 import { Child, foregroundConversations, foregroundLog, subagentConversations, subagentLog } from "../lib/subagent.fixture";
 import { callFrames, childEnd, childStart } from "../lib/subagent.frames";
 import { injectedConversations, injectedLog } from "../lib/injected.fixture";
@@ -2082,12 +2083,241 @@ describe("images on the session page", () => {
   });
 });
 
-// @decision(DL-106) @decision(DL-231)
-describe("the mobile dock stacking", () => {
+// @decision(DL-106) @decision(DL-231) @decision(DL-298)
+describe("the dock's stacking", () => {
   it("sits above Jump to latest so composer popovers paint over it", async () => {
     const page = await open();
     const dock = page.target.querySelector('[data-testid="dock"]') as HTMLElement;
-    expect(dock.className).toContain("max-lg:z-[15]");
+    expect(dock.className.split(" ")).toContain("z-[15]");
+    expect(dock.className.split(" ")).toContain("sticky");
+    page.done();
+  });
+});
+
+// jsdom has no `matchMedia`, so a test that needs the wide page brings one.
+// @decision(DL-299)
+describe("the session page from lg", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(min-width: 64rem)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    return () => {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    };
+  });
+  const toggled = (page: Awaited<ReturnType<typeof open>>) => page.control("details-toggle")!.getAttribute("aria-expanded");
+  const panel = (page: Awaited<ReturnType<typeof open>>) => page.target.querySelector("#session-details") as HTMLElement;
+
+  it("holds the one End session in the bar, and says there when it is refused", async () => {
+    stub.refuseDelete(502, { status: 502, title: "Bad Gateway", detail: "Modal did not answer" });
+    const page = await open();
+    const bar = page.control("session-bar-wide")!;
+    expect(page.target.querySelectorAll('[data-testid="end-session"]')).toHaveLength(1);
+    expect(bar.querySelector('[data-testid="end-session"]')).not.toBeNull();
+    page.control("end-session")!.click();
+    await settle();
+    page.control("end-session-yes")!.click();
+    await settle();
+    expect(toggled(page), "the details are closed").toBe("false");
+    expect(page.control("end-failure")?.textContent).toContain("Modal did not answer");
+    page.control("end-failure")!.querySelector("button")!.click();
+    await settle();
+    expect(page.control("end-failure")).toBeNull();
+    page.done();
+  });
+
+  it("opens the details for a job and not for a conversation, by button and by key", async () => {
+    let page = await open();
+    expect(toggled(page)).toBe("false");
+    expect(panel(page).className).toContain("lg:invisible");
+    page.control("details-toggle")!.click();
+    await settle();
+    expect(panel(page).className).not.toContain("lg:invisible");
+    const key = new KeyboardEvent("keydown", { key: ".", ctrlKey: true, cancelable: true });
+    window.dispatchEvent(key);
+    await settle();
+    expect(key.defaultPrevented).toBe(true);
+    expect(toggled(page)).toBe("false");
+    page.done();
+
+    stub.setSession({ job: { id: "j1", kind: "report", state: "running" } });
+    page = await open();
+    expect(toggled(page)).toBe("true");
+    page.done();
+  });
+
+  it("gives focus to its button when the details close around it", async () => {
+    stub.setSession({ job: { id: "j1", kind: "report", state: "running" } });
+    const page = await open();
+    (panel(page).querySelector("summary") as HTMLElement).focus();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: ".", metaKey: true }));
+    await settle();
+    expect(document.activeElement).toBe(page.control("details-toggle"));
+    page.done();
+  });
+
+  // @decision(DL-301)
+  it("stays where it is when a run is opened, and follows again once it is folded at the end", async () => {
+    const page = await open();
+    ["read", "edit"].forEach((tool, i) => {
+      const call = `call_${i}`;
+      stub.say({ name: "session.tool.input.started", source: "opencode", session: "ses_1", call, tool, at: "2026-09-16T10:01:00Z", pos: 3 * i + 1 });
+      stub.say({ name: "session.tool.input.ended", source: "opencode", session: "ses_1", call, text: '{"path":"a.ts"}', at: "2026-09-16T10:01:01Z", pos: 3 * i + 2 });
+      stub.say({ name: "session.tool.success", source: "opencode", session: "ses_1", call, at: "2026-09-16T10:01:02Z", pos: 3 * i + 3 });
+    });
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    const run = page.target.querySelector('[data-testid="run-head"] button') as HTMLButtonElement;
+    expect(run, "the run has no summary to press").not.toBeNull();
+    let pos = 7;
+    const scrollsOnAReply = async () => {
+      const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+      stub.say({ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: `reply ${pos}`, at: "2026-09-16T10:02:00Z", pos: pos++ });
+      await settle();
+      await new Promise((r) => setTimeout(r, 40));
+      const n = scrolled.mock.calls.length;
+      scrolled.mockRestore();
+      return n > 0;
+    };
+    run.click();
+    await settle();
+    expect(await scrollsOnAReply(), "the page followed past an opened run").toBe(false);
+    run.click();
+    await settle();
+    expect(await scrollsOnAReply(), "the page no longer follows its end").toBe(true);
+    page.done();
+  });
+});
+
+// @decision(DL-301)
+describe("a message that waits", () => {
+  const sent = { name: "session.inbox.enqueued", source: "opencode", session: "ses_1", role: "user", message: "msg_w", delivery: "steer", text: "wait for it", at: "2026-09-16T10:01:00Z", pos: 1 };
+
+  it("says so only once it has waited a moment", async () => {
+    const page = await open();
+    stub.say(sent);
+    await settle();
+    expect(page.said()).toContain("wait for it");
+    expect(page.control("message-queued")).toBeNull();
+    await new Promise((r) => setTimeout(r, WaitingNoteDelay + 50));
+    await settle();
+    expect(page.control("message-queued")?.textContent).toContain("Waiting");
+    expect(page.control("message-cancel")).not.toBeNull();
+    page.done();
+  });
+
+  it("never says so for one that is read at once", async () => {
+    const page = await open();
+    stub.say(sent);
+    await settle();
+    stub.say({ name: "session.inbox.delivered", source: "opencode", session: "ses_1", message: "msg_w", at: "2026-09-16T10:01:01Z", pos: 2 });
+    await new Promise((r) => setTimeout(r, WaitingNoteDelay + 50));
+    await settle();
+    expect(page.control("message-queued")).toBeNull();
+    page.done();
+  });
+});
+
+// @decision(DL-298)
+describe("a draft that grows", () => {
+  it("holds the composer's height while the field is measured", async () => {
+    const page = await open();
+    const box = page.box()!;
+    const whole = box.closest("section") as HTMLElement;
+    Object.defineProperty(whole, "offsetHeight", { configurable: true, get: () => 180 });
+    const heldAt: string[] = [];
+    Object.defineProperty(box, "scrollHeight", {
+      configurable: true,
+      get: () => {
+        heldAt.push(whole.style.minHeight);
+        return 90;
+      },
+    });
+    box.value = "one\ntwo";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+    expect(heldAt.length).toBeGreaterThan(0);
+    expect(new Set(heldAt)).toEqual(new Set(["180px"]));
+    expect(whole.style.minHeight).toBe("");
+    expect(box.style.height).toBe("90px");
+    page.done();
+  });
+});
+
+// @decision(DL-301) @decision(DL-167)
+describe("what opens in place", () => {
+  const el = document.documentElement;
+  const size = { height: 1800, top: 710 };
+  beforeEach(() => {
+    size.height = 1800;
+    size.top = 710;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, get: () => size.height });
+    Object.defineProperty(el, "clientHeight", { configurable: true, get: () => 1090 });
+    Object.defineProperty(el, "scrollTop", { configurable: true, get: () => size.top });
+    return () => {
+      for (const key of ["scrollHeight", "clientHeight", "scrollTop"]) delete (el as unknown as Record<string, unknown>)[key];
+      vi.restoreAllMocks();
+    };
+  });
+  const followed = async (pos: number, session = "ses_1") => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+    stub.say({ name: "session.text.ended", source: "opencode", session, role: "assistant", text: `reply ${pos}`, at: "2026-12-16T10:02:00Z", pos });
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    const n = scrolled.mock.calls.length;
+    scrolled.mockRestore();
+    return n > 0;
+  };
+
+  it("does not take the end a fold passes through for the reader's place", async () => {
+    const page = await open();
+    ["read", "edit"].forEach((tool, i) => {
+      const call = `call_${i}`;
+      stub.say({ name: "session.tool.input.started", source: "opencode", session: "ses_1", call, tool, at: "2026-09-16T10:01:00Z", pos: 2 * i + 1 });
+      stub.say({ name: "session.tool.success", source: "opencode", session: "ses_1", call, at: "2026-09-16T10:01:02Z", pos: 2 * i + 2 });
+    });
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    const head = page.target.querySelector('[data-testid="run-head"]') as HTMLElement;
+    const run = head.querySelector("button")!;
+    run.click();
+    await settle();
+    // Deep in the run: its top is above the stuck summary.
+    head.getBoundingClientRect = () => ({ top: 101 }) as DOMRect;
+    head.parentElement!.getBoundingClientRect = () => ({ top: -200 }) as DOMRect;
+    // Folding clamps the page to its new end, and the correction then
+    // moves it back up to where the summary was.
+    size.height = 1420;
+    size.top = 330;
+    const by = vi.fn(() => (size.top = 198));
+    window.scrollBy = by as unknown as typeof window.scrollBy;
+    run.click();
+    await settle();
+    expect(by).toHaveBeenCalled();
+    expect(await followed(9), "the page went on to its end").toBe(false);
+    page.done();
+  });
+
+  it("stays put when a subagent's card is opened", async () => {
+    stub.withConversations(subagentConversations as unknown[]);
+    const page = await open();
+    subagentLog.forEach((ev) => stub.say(ev));
+    await settle();
+    await new Promise((r) => setTimeout(r, 40));
+    const card = page.target.querySelector('[data-testid="subagent"] button[aria-expanded]') as HTMLButtonElement;
+    expect(card, "no card is drawn").not.toBeNull();
+    const root = subagentConversations[0].id!;
+    expect(await followed(900, root), "a page at its end follows").toBe(true);
+    card.click();
+    await settle();
+    expect(card.getAttribute("aria-expanded")).toBe("true");
+    expect(await followed(901, root)).toBe(false);
+    card.click();
+    await settle();
+    expect(await followed(902, root), "folded at the end, it follows again").toBe(true);
     page.done();
   });
 });

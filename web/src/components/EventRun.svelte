@@ -30,11 +30,15 @@
     /** Whether the reader opened the run. */
     open: boolean;
     ontoggle: () => void;
+    /** Told before the run opens in place, and once it has been folded
+     *  and the page has settled. Never for a sheet, which moves nothing.
+     *  @decision(DL-301) */
+    oninplace?: (opening: boolean) => void;
     /** Whether this is the newest run of a turn still in flight. */
     live?: boolean;
   }
 
-  const { events, open, ontoggle, live = false }: Props = $props();
+  const { events, open, ontoggle, oninplace, live = false }: Props = $props();
   const foldable = $derived(events.length >= CollapseFrom);
   const summary = $derived(runSummary(events));
   // @decision(DL-168)
@@ -126,19 +130,24 @@
       return;
     }
     if (!open) asSheet = foldable && !wide;
-    if (!open || sheet || !root || !head) {
+    if (!open || !root || !head) {
+      if (!open && !asSheet) oninplace?.(true);
       ontoggle();
       return;
     }
     const stuck = head.getBoundingClientRect().top;
-    if (root.getBoundingClientRect().top >= stuck - 1) {
-      ontoggle();
-      return;
-    }
+    const above = root.getBoundingClientRect().top < stuck - 1;
     ontoggle();
     await tick();
-    const by = root.getBoundingClientRect().top - stuck;
-    window.scrollBy?.({ top: by, behavior: touchFirst() ? 'smooth' : 'instant' });
+    if (above) {
+      const by = root.getBoundingClientRect().top - stuck;
+      const smooth = touchFirst();
+      window.scrollBy?.({ top: by, behavior: smooth ? 'smooth' : 'instant' });
+      // Where the page stands is known only once the scroll is over; its
+      // own scroll events say so.
+      if (smooth) return;
+    }
+    oninplace?.(false);
   }
 
   // The calls the reader opened, by entry key. A second press each, so
@@ -212,10 +221,10 @@
 <div class="min-w-0" bind:this={root}>
   {#if foldable}
     <!-- Sticky only while open in place, so it can be folded from
-         anywhere in a long run. @decision(DL-167) -->
+         anywhere in a long run. @decision(DL-167) @decision(DL-299) -->
     <div
       bind:this={head}
-      class="flex min-w-0 items-baseline gap-1.5 {open && !sheet ? 'sticky top-[var(--header-h,0px)] z-10 -mx-1 bg-paper px-1 py-0.5' : ''}"
+      class="flex min-w-0 items-baseline gap-1.5 {open && !sheet ? 'sticky top-[var(--stick-top,0px)] z-10 -mx-1 bg-paper px-1 shadow-[0_2px_0_var(--paper),0_-2px_0_var(--paper)]' : ''}"
       data-testid="run-head"
     >
       <button

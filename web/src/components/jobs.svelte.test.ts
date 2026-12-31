@@ -16,6 +16,8 @@ const stub = vi.hoisted(() => {
   const befores: string[] = [];
   // While set, every listing but the count never answers.
   let hold = false;
+  // While set, /me never answers.
+  let holdMe = false;
   const row = (
     id: string,
     state: string,
@@ -50,6 +52,7 @@ const stub = vi.hoisted(() => {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const req = input instanceof Request ? input : new Request(String(input));
     const url = new URL(req.url);
+    if (url.pathname === "/api/v1/me" && holdMe) return new Promise<Response>(() => {});
     if (url.pathname === "/api/v1/me")
       return json({ id: "u", quota: { max_concurrent_sessions: 3, max_concurrent_jobs: 2 } });
     if (url.pathname !== "/api/v1/jobs")
@@ -83,8 +86,10 @@ const stub = vi.hoisted(() => {
       asked.splice(0, asked.length);
       befores.splice(0, befores.length);
       hold = false;
+      holdMe = false;
     },
     hold: () => (hold = true),
+    holdMe: () => (holdMe = true),
   };
 });
 
@@ -119,6 +124,16 @@ async function open(url = "/jobs/") {
 }
 
 describe("the jobs page", () => {
+  // @decision(DL-300)
+  it("draws the rows' shape while they are on their way, and no count without its limit", async () => {
+    stub.hold();
+    stub.holdMe();
+    const page = await open();
+    expect(page.q("jobs-shape")?.querySelector('[role="status"]')?.textContent).toBe("Loading your jobs");
+    expect(page.q("limit-jobs")).toBeNull();
+    page.done();
+  });
+
   // @decision(DL-060)
   it("shows every job by default, with the count of those waiting on you", async () => {
     const page = await open();

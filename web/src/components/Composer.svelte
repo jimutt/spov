@@ -497,12 +497,19 @@
   // The field grows with its text at every width; the stylesheet's
   // max-height (40dvh) is what stops it and makes it scroll.
   //
-  // @decision(DL-106) @decision(DL-117) @decision(DL-208)
+  // Measured with the composer's height held: a page that is shorter for
+  // the measuring clamps the scroll, which the tail latch reads as the
+  // reader leaving the end.
+  //
+  // @decision(DL-106) @decision(DL-117) @decision(DL-208) @decision(DL-298)
+  let whole = $state<HTMLElement | null>(null);
   $effect(() => {
     void text;
     if (!box) return;
+    if (whole) whole.style.minHeight = `${whole.offsetHeight}px`;
     box.style.height = 'auto';
     box.style.height = `${box.scrollHeight}px`;
+    if (whole) whole.style.minHeight = '';
   });
   // Whether focus is somewhere in the form. It folds the phone toolbar
   // and nothing else, so it needs no care on a wider screen.
@@ -962,14 +969,10 @@
   }
 </script>
 
-<!-- Anchored at the foot of the transcript's column rather than fixed
-     to the viewport — the "Jump to latest" control already occupies
-     that spot. Does not disturb the tail latch: the page scrolls
-     `document.scrollingElement`, and the growth effect re-measures for
-     the taller document. Indented by the transcript's gutter, so it
-     sits under the words. @decision(DL-059) @decision(DL-057) -->
+<!-- As wide as the dock it stands in, which is the reading column's
+     width. @decision(DL-059) @decision(DL-298) -->
 <section
-  class="mt-8 max-w-[var(--log-w)] max-lg:mt-0 max-lg:max-w-none"
+  bind:this={whole}
   aria-label="Talk to this session"
 >
   {#if failure}
@@ -1181,7 +1184,7 @@
         enterkeyhint={touch ? 'enter' : 'send'}
         aria-busy={sending}
         style="grid-row: {fieldRow}"
-        class="block max-h-[40dvh] min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-3 py-2.5 text-read text-ink outline-none placeholder:text-faint disabled:opacity-60 md:min-h-[4.5rem] {toolbar
+        class="block max-h-[40dvh] min-h-11 w-full resize-none rounded-xl border-0 bg-transparent px-3 py-2.5 text-read text-ink outline-none placeholder:text-faint disabled:opacity-60 {toolbar
           ? 'col-span-2'
           : 'col-start-1'}"
         placeholder={resume ? 'Resume session' : 'Message this session'}
@@ -1206,7 +1209,7 @@
         {/if}
         <button
           type="button"
-          class="relative inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-rule-2 bg-transparent px-2.5 py-0 text-sm text-soft after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
+          class="relative inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-rule-2 bg-transparent px-2.5 py-0 text-sm text-soft transition-[scale] duration-[var(--t-press)] active:scale-[0.97] after:absolute after:-inset-y-1.5 after:inset-x-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
           aria-expanded={optionsOpen}
           aria-controls="composer-options"
           data-testid="composer-options-toggle"
@@ -1230,7 +1233,7 @@
         <button
           type="submit"
           data-testid="composer-send"
-          class="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b bg-olive-b p-0 text-on-accent after:absolute after:-inset-[7px] after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
+          class="relative grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-olive-b transition-[scale] duration-[var(--t-press)] active:not-disabled:scale-90 bg-olive-b p-0 text-on-accent after:absolute after:-inset-[7px] after:content-[''] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2 disabled:cursor-default disabled:opacity-50"
           disabled={sending || committed || queued || problem !== ''}
           onmousedown={keepFocus}
           ><Icon name="send" class="size-4" /><span class="sr-only">{sending ? 'Sending…' : 'Send'}</span></button

@@ -21,9 +21,11 @@ interface Props {
    * on screen, for a page that brings its own bar (the session page).
    */
   stickyFromLg?: boolean;
+  /** From `lg` the page lays itself out edge to edge. @decision(DL-299) */
+  edgeFromLg?: boolean;
 }
 
-const { title, stickyFromLg = false } = Astro.props;
+const { title, stickyFromLg = false, edgeFromLg = false } = Astro.props;
 
 // The nav's active item is known at build time: these are static pages.
 const here = Astro.url.pathname.replace(/\/+$/, '') || '/';
@@ -144,7 +146,7 @@ const current = nav.find((item) => item.match.some((m) => here === m || here.sta
          inside can stick at exactly the offset it already sits at — the
          sticky offset and the natural position are one number, written
          once. @decision(DL-057) -->
-    <main class="mx-auto max-w-[var(--page-w)] px-[var(--page-pad-x)] py-[var(--main-pad-y)]">
+    <main class:list={['mx-auto max-w-[var(--page-w)] px-[var(--page-pad-x)] py-[var(--main-pad-y)]', edgeFromLg && 'lg:max-w-none lg:p-0']}>
       <slot />
     </main>
     <!-- The menu button of the one-bar header. Closed by Escape, by a

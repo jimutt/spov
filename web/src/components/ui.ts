@@ -9,6 +9,8 @@ const focus = 'focus-visible:outline-2 focus-visible:outline-olive focus-visible
 const shape =
   'inline-flex items-center justify-center gap-1.5 cursor-pointer rounded-ctl border ' +
   'leading-tight font-medium no-underline whitespace-nowrap ' +
+  // @decision(DL-300)
+  'transition-[scale] duration-[var(--t-press)] active:not-disabled:not-aria-disabled:scale-[0.97] ' +
   'disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 ' +
   focus;
 const base = `${shape} px-3 py-1.5 text-md`;

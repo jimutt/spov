@@ -98,7 +98,7 @@
   <button
     type="button"
     bind:this={plus}
-    class="relative z-20 grid size-8 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-soft after:absolute after:-inset-x-1.5 after:-bottom-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive {open
+    class="relative z-20 grid size-8 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-soft transition-[scale] duration-[var(--t-press)] active:scale-[0.97] after:absolute after:-inset-x-1.5 after:-bottom-1.5 after:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-olive {open
       ? 'after:top-0'
       : 'after:-top-1.5'}"
     aria-label="Attach"
