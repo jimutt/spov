@@ -76,27 +76,42 @@
   --log-w: var(--read-w);
   /* The page shell's measurements, published because more than one
      thing has to line up with them: `main` sets its own width and
-     padding from these, and the session page's floating control centres
-     itself over the reading column by subtracting the sidebar from
-     them. Written once, for the same reason --main-pad-y is.
+     padding from these, and the session page, which runs edge to edge
+     from `lg`, puts them back where it has no session to draw. --side-w
+     is its details panel. Written once, as --main-pad-y is.
 
-     @decision(DL-057) @decision(DL-056) */
+     @decision(DL-057) @decision(DL-056) @decision(DL-299) */
   --page-w: 1180px;
   --page-pad-x: 1.5rem;
-  --side-w: 280px;
-  --col-gap: 2.5rem;
+  --side-w: 272px;
+  /* The session page's own bar, from `lg`, and the foot of all that is
+     sticky above its transcript. @decision(DL-299) */
+  --bar-h: 45px;
+  --stick-top: var(--header-h);
+  /* How long a control takes to answer a press. @decision(DL-300) */
+  --t-press: 90ms;
 }
 
 /* Below `lg` the page is one column on a screen that is not much wider
-   than the text, so its margins give back some of it. The sticky sidebar
-   that reads --main-pad-y exists only from `lg` up, so this cannot move
-   it.
+   than the text, so its margins give back some of it. What sticks at
+   --main-pad-y (the settings' navigation) does so only from `lg` up, so
+   this cannot move it.
 
    @decision(DL-106) */
 @media (width < 64rem) {
   :root {
     --main-pad-y: 1rem;
     --page-pad-x: 1rem;
+  }
+}
+@media (width >= 64rem) {
+  :root {
+    --stick-top: calc(var(--header-h) + var(--bar-h));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-press: 0ms;
   }
 }
 
@@ -374,4 +389,12 @@ summary::-webkit-details-marker {
 .md-message h6 {
   font-size: 1rem;
   margin: 0.8em 0 0.3em;
+}
+
+/* What takes focus in the transcript is scrolled clear of the bars above
+   it and the dock below, or a keyboard's focus ends up behind them.
+
+   @decision(DL-298) */
+.transcript :is(a, button, summary, input, textarea) {
+  scroll-margin-block: calc(var(--stick-top) + 0.5rem) calc(var(--dock-h, 0px) + 0.5rem);
 }

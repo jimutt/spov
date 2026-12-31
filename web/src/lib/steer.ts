@@ -758,6 +758,15 @@ export function inboxClosed(sessionState: string | undefined, tailEnded: boolean
 }
 
 /**
+ * WaitingNoteDelay is how long a message has waited, in ms, before its
+ * bubble says so. Most are read sooner, and a line that comes and goes
+ * moves the page twice.
+ *
+ * @decision(DL-301)
+ */
+export const WaitingNoteDelay = 700;
+
+/**
  * queuedNote is the one quiet word under a person's message still
  * waiting to be read: "Queued" for one read when the turn ends,
  * "Waiting" for one read at the next step. When it is read is said once,

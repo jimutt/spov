@@ -14,6 +14,9 @@
   // `disabled` keeps the control from being opened or confirmed while
   // its caller is busy, and `name` is the buttons' accessible name when
   // the label alone is ambiguous. @decision(DL-142)
+  // `float` hangs the question under the button as a card, for a bar that
+  // must not grow; the caller's element is what it hangs from.
+  // @decision(DL-299)
   let {
     label,
     question,
@@ -24,6 +27,8 @@
     no = 'Keep it',
     disabled = false,
     name = undefined,
+    float = false,
+    onask = undefined,
   }: {
     label: string;
     question: string;
@@ -34,6 +39,9 @@
     no?: string;
     disabled?: boolean;
     name?: string;
+    float?: boolean;
+    /** Called as the question opens. */
+    onask?: () => void;
   } = $props();
 
   let asking = $state(false);
@@ -44,6 +52,7 @@
   async function ask() {
     if (disabled) return;
     asking = true;
+    onask?.();
     await tick();
     keep?.focus();
   }
@@ -80,8 +89,17 @@
   }
 </script>
 
+{#if asking && float}
+  <!-- Holds the button's place behind the card's corner. -->
+  <span class="{tone === 'safe' ? secondary : danger} invisible" aria-hidden="true">{label}</span>
+{/if}
 {#if asking}
-  <div role="group" aria-label={label} data-testid={`${testid}-ask`}>
+  <div
+    class={float ? 'absolute top-0 right-0 z-10 w-72 rounded-ctl border border-rule-2 bg-raised p-3 whitespace-normal shadow-sm' : undefined}
+    role="group"
+    aria-label={label}
+    data-testid={`${testid}-ask`}
+  >
     <p class="m-0 mb-2 text-sm text-soft">{question}</p>
     <div class="flex flex-wrap gap-2">
       <button

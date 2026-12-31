@@ -85,6 +85,7 @@
     type Deliverable,
   } from '../lib/deliverables';
   import {
+    WaitingNoteDelay,
     type Echo,
     type EchoTrack,
     Failed,
@@ -135,6 +136,8 @@
     viewHref,
     workingSubagents,
   } from '../lib/subagentview';
+  import { DetailsPanel, isDetailsKey, slideFrom } from '../lib/details.svelte';
+  import After from './After.svelte';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
   import { lockScroll } from '../lib/scrolllock';
@@ -449,6 +452,24 @@
   // only from what the page already holds: no request, and nothing that
   // touches a sandbox.
   const expanded = new SvelteSet<string>();
+  // Opening a run or a subagent's card in place stops the page following
+  // its end, or the page would carry the pressed line away as the new
+  // lines open below it. Folding it takes the follow up again if that
+  // leaves the page at its end.
+  //
+  // @decision(DL-301) @decision(DL-070)
+  function inPlace(opening: boolean): void {
+    const el = scroller();
+    if (opening) {
+      tail.release();
+      start = held(blocks, start);
+    } else if (el && atBottom(el)) {
+      tail.following = true;
+      start = undefined;
+    }
+    anchoring();
+    measure();
+  }
 
   /**
    * markdownFor renders one message's text, or null when it has no
@@ -552,6 +573,10 @@
   //
   // @decision(DL-058) @decision(DL-057)
   const row = 'max-w-[var(--log-w)]';
+  // The page runs edge to edge from `lg`, so what is drawn without a
+  // session brings the page's own margins. @decision(DL-299)
+  const margins =
+    'lg:mx-auto lg:max-w-[var(--page-w)] lg:px-[var(--page-pad-x)] lg:py-[var(--main-pad-y)]';
   const revealed = new SvelteSet<string>();
   function toggleDetails(key: string) {
     // A tap that ends a text selection is not a request for details.
@@ -1059,18 +1084,67 @@
   let infoOpen = $state(false);
   let infoButton = $state<HTMLElement | null>(null);
   let infoClose = $state<HTMLElement | null>(null);
-  // The height of the docked composer, for the control that floats above it.
-  let dockH = $state(0);
   let dock = $state<HTMLElement | null>(null);
+  // The dock's height, which the transcript's controls keep clear of when
+  // focus scrolls to them. @decision(DL-298)
+  let dockH = $state(0);
   $effect(() => {
-    if (!dock) return;
+    if (!dock || typeof ResizeObserver === 'undefined') return;
     const el = dock;
-    const read = () => (dockH = Math.round(el.getBoundingClientRect().height));
-    read();
-    if (typeof ResizeObserver === 'undefined') return;
-    const watch = new ResizeObserver(read);
+    const watch = new ResizeObserver(() => (dockH = el.offsetHeight));
     watch.observe(el);
     return () => watch.disconnect();
+  });
+  // From `lg` the page has a bar of its own and the details are a panel
+  // that opens and closes. Whether it is that wide decides which of the
+  // two places holds End session; the rest is CSS. No `matchMedia`
+  // (jsdom) is the narrow page.
+  //
+  // @decision(DL-299)
+  const Wide = '(min-width: 64rem)';
+  let wide = $state(typeof window !== 'undefined' && window.matchMedia?.(Wide).matches === true);
+  $effect(() => {
+    const mq = window.matchMedia?.(Wide);
+    if (!mq) return;
+    // The sheet is a panel there, and its page scrolls.
+    const on = () => {
+      wide = mq.matches;
+      if (wide) infoOpen = false;
+    };
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  });
+  async function dismissEndFailure(): Promise<void> {
+    endFailure = undefined;
+    await tick();
+    document.querySelector<HTMLElement>('[data-testid="end-session"]')?.focus();
+  }
+  const panel = new DetailsPanel();
+  const detailsKind = $derived(s?.job ? 'job' : 'chat');
+  const detailsOpen = $derived(panel.open(detailsKind));
+  let column = $state<HTMLElement | null>(null);
+  let panelButton = $state<HTMLElement | null>(null);
+  // The layout changes once, and the column slides from where it was; the
+  // panel's own slide is a CSS transition. Focus never stays in a panel
+  // that has closed.
+  async function toggleDetailsPanel(): Promise<void> {
+    const left = column?.getBoundingClientRect().left;
+    const held = document.getElementById('session-details')?.contains(document.activeElement) ?? false;
+    panel.toggle(detailsKind);
+    await tick();
+    if (column && left !== undefined) slideFrom(column, left);
+    if (held && !detailsOpen) panelButton?.focus();
+  }
+  $effect(() => {
+    if (!wide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isDetailsKey(e) || previewOpen || !s) return;
+      e.preventDefault();
+      if (!e.repeat) void toggleDetailsPanel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   });
   $effect(() => {
     if (!infoOpen) return;
@@ -1134,19 +1208,17 @@
 </script>
 
 {#if !resolved}
-  <p class="text-soft">Loading…</p>
+  <p class="m-0 text-soft {margins}">Loading…</p>
 {:else if !ref}
-  <p class="text-soft">No session was named. <a class="underline" href="/">Back to the list</a>.</p>
+  <p class="m-0 text-soft {margins}">No session was named. <a class="underline" href="/">Back to the list</a>.</p>
 {:else if session.error}
-  <Problem error={session.error} what="this session" />
+  <div class={margins}><Problem error={session.error} what="this session" /></div>
 {:else if s}
   <!-- Below `lg` the docked composer is the last thing on the page, so
-       the main column's own bottom padding is taken back.
-       @decision(DL-106) -->
-  <div
-    class="grid grid-cols-1 gap-[var(--col-gap)] max-lg:-mb-[var(--main-pad-y)] lg:grid-cols-[minmax(0,1fr)_var(--side-w)]"
-    style:--dock-h="{dockH}px"
-  >
+       the main column's own bottom padding is taken back. From `lg` the
+       page is edge to edge: the bar, then the reading column in what the
+       details panel leaves. @decision(DL-106) @decision(DL-299) -->
+  <div class="max-lg:-mb-[var(--main-pad-y)]">
     <!-- Words an agent wrote, in the transcript and in a subagent's card:
          the one place either is drawn. Blank lines at either end of plain
          text are dropped, since pre-wrap would draw them as an empty band.
@@ -1163,11 +1235,10 @@
       {/if}
     {/snippet}
 
-    <!-- The clock bar, in the page's head from `lg` and in the details
-         sheet below it. @decision(DL-057) @decision(DL-106) -->
-    {#snippet clockStrip(klass: string)}
+    <!-- The clock bar, at the top of the details. @decision(DL-057) @decision(DL-299) -->
+    {#snippet clockStrip()}
       {#if bar}
-        <div class={klass} role="img" aria-label={bar.label}>
+        <div role="img" aria-label={bar.label}>
           <div class="relative h-1 bg-sunk">
             <span
               class="absolute inset-y-0 left-0 {bar.warn || !bar.now ? 'bg-gold' : 'bg-olive'}"
@@ -1197,16 +1268,88 @@
         </div>
       {/if}
     {/snippet}
-    <!-- Ordered rather than laid out in source order: below `lg` the
-         grid is one column and the sidebar is a sheet over the
-         transcript, so it is ordered first.
-         @decision(DL-057) @decision(DL-106) -->
-    <div class="order-2 min-w-0 lg:order-1 max-lg:flex max-lg:min-h-[calc(100dvh-var(--header-h)-var(--main-pad-y))] max-lg:flex-col">
+    <!-- One End session, in the bar from `lg` and in the details below it.
+         @decision(DL-057) @decision(DL-203) @decision(DL-299) -->
+    {#snippet endControl(float: boolean)}
+      {#if s && endable(s.state, jobs.loaded, job?.state, job?.sync?.held)}
+        <ConfirmAct
+          label="End session"
+          question={endQuestion(s.ending)}
+          yes="Yes, end it"
+          run={endSession}
+          testid="end-session"
+          onask={() => (endFailure = undefined)}
+          {float}
+        />
+      {/if}
+    {/snippet}
+
+    <!-- From `lg`: the title, the state, End session and the details'
+         button, in one bar that stays. @decision(DL-299) @decision(DL-151) -->
+    {#if true}
+      {@const st = listState(s)}
+      {@const pr = jobPRs.find((d) => d.status === 'verified' && d.url)}
+      <div
+        class="sticky top-[var(--header-h)] z-[12] flex h-[var(--bar-h)] items-center gap-4 border-b border-rule bg-paper pr-2 pl-[var(--page-pad-x)] text-md whitespace-nowrap text-soft max-lg:hidden"
+        data-testid="session-bar-wide"
+      >
+        <h1 class="m-0 min-w-0 truncate text-base font-semibold text-ink" title={s.title?.trim() || undefined}>
+          {s.title?.trim() || s.name || s.id}
+        </h1>
+        <StateMark mark={st.mark} word={st.word} />
+        {#if st.why}<span class="truncate">{st.why}</span>{/if}
+        <span class="tabular-nums">{duration(age(s, now))}</span>
+        {#if bar?.warn}<span class="font-semibold text-gold-t tabular-nums">{bar.endLabel} {bar.endValue}</span>{/if}
+        {#if repoLine(s)}<span class="min-w-0 shrink-[1000] truncate font-mono max-xl:hidden">{repoLine(s)}</span>{/if}
+        <span class="flex-1"></span>
+        {#if pr && !detailsOpen}
+          <a class="{link} font-medium text-ink" href={pr.url} target="_blank" rel="noreferrer noopener" data-testid="session-bar-pr"
+            >{pullRequestName(pr)} <Icon name="external" class="inline size-3.5" /></a
+          >
+        {/if}
+        {#if wide}
+          <div class="relative [&>button]:py-1">
+            {@render endControl(true)}
+            {#if endFailure}
+              <div
+                class="absolute top-full right-0 mt-3 w-80 rounded-ctl border border-rule-2 bg-raised p-3 whitespace-normal shadow-sm"
+                data-testid="end-failure"
+              >
+                <Problem error={endFailure} what="ending the session" />
+                <button type="button" class="{textButton} mt-2" onclick={dismissEndFailure}>Dismiss</button>
+              </div>
+            {/if}
+          </div>
+        {/if}
+        <button
+          type="button"
+          bind:this={panelButton}
+          class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
+          aria-label="Session details"
+          title="{detailsOpen ? 'Hide' : 'Show'} the details (Ctrl or ⌘ and .)"
+          aria-expanded={detailsOpen}
+          aria-controls="session-details"
+          data-testid="details-toggle"
+          onclick={toggleDetailsPanel}
+        >
+          <Icon name="panel-right" class="size-[18px]" />
+        </button>
+      </div>
+    {/if}
+
+    <!-- The reading column: as tall as the window below what is sticky
+         above it, so the dock stands at its foot however little it holds,
+         and one width whatever the details do. Its rows fill it.
+         @decision(DL-154) @decision(DL-298) @decision(DL-299) -->
+    <div class={detailsOpen ? 'lg:pr-[var(--side-w)]' : undefined}>
+    <div
+      bind:this={column}
+      class="flex min-h-[calc(100dvh-var(--header-h)-var(--main-pad-y))] min-w-0 flex-col lg:mx-auto lg:min-h-[calc(100dvh-var(--stick-top))] lg:max-w-[calc(var(--read-w)+2rem)] lg:px-4 lg:pt-[var(--main-pad-y)] lg:[--log-w:100%]"
+    >
       <!-- One block, so the transcript's margins collapse as they always
-           have, while below `lg` the column around it is a flex column as
-           tall as the screen, so the dock sits at its foot even when there
-           is little above it. @decision(DL-154) -->
-      <div>
+           have, while the column around it is a flex column.
+           @decision(DL-154) -->
+      <div class="transcript" style:--dock-h="{dockH}px">
         <!-- Below `lg`: one slim bar that stays on screen, with the way back,
              the title, the state and the button for everything else. The
              page's own header has scrolled away by then.
@@ -1259,33 +1402,6 @@
             </button>
           </div>
         {/if}
-
-        <!-- The title, one facts line, and the clock bar. The heading is
-             the session's title when there is one, and the name then joins
-             the facts line. @decision(DL-057) @decision(DL-151) -->
-        <div class="mb-7 max-lg:hidden">
-          <h1 class="m-0 mb-1.5 text-xl font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
-            {s.title?.trim() || s.name || s.id}
-          </h1>
-          <div class="flex flex-wrap items-center gap-x-[18px] gap-y-1 text-md text-soft">
-            <StateMark
-              mark={sessionMark(s.state)}
-              word={s.state === 'running'
-                ? `Running for ${duration(age(s, now))}`
-                : s.state === 'starting'
-                  ? 'Starting'
-                  : `${stateWord(s.state)} after ${duration(age(s, now))}`}
-            />
-            {#each repoNames(s) as repo (repo)}
-              <span class="font-mono text-ink">{repo}</span>
-            {/each}
-            {#if s.title?.trim()}<span class="text-ink">{s.name || s.id}</span>{/if}
-            {#if s.sandbox_id}
-              <span>Sandbox <span class="font-mono text-ink">{s.sandbox_id}</span></span>
-            {/if}
-          </div>
-          {@render clockStrip('mt-4 max-w-[72ch]')}
-        </div>
 
         <!-- A subagent's view: the way back, its heading and its siblings.
              An id this session does not have is a quiet note over the main
@@ -1431,6 +1547,10 @@
                   </span>
                 {:else if block.entry.status === 'queued' && block.entry.id}
                   {@const id = block.entry.id}
+                  <!-- Only once it has waited a moment: most are read at
+                       once, and a line that comes and goes moves the page.
+                       @decision(DL-301) -->
+                  <After ms={WaitingNoteDelay}>
                   <span class="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-faint" data-testid="message-queued">
                     {#if cancelling.has(id)}
                       Cancelling…
@@ -1443,6 +1563,7 @@
                       {/if}
                     {/if}
                   </span>
+                  </After>
                 {:else if block.entry.status === 'cancelled'}
                   <span class="mt-1 block text-sm text-faint" data-testid="message-cancelled">Cancelled before the agent read it.</span>
                 {:else if block.entry.status === 'unprocessed'}
@@ -1561,6 +1682,7 @@
                 {markdown}
                 href={(id) => viewHref(ref, id)}
                 onview={go}
+                oninplace={inPlace}
               />
             </div>
           {:else}
@@ -1575,6 +1697,7 @@
                 open={showAll}
                 live={!viewing && inFlight && block === windowed.shown[windowed.shown.length - 1]}
                 ontoggle={() => (showAll ? expanded.delete(block.key) : expanded.add(block.key))}
+                oninplace={inPlace}
               />
             </div>
           {/if}
@@ -1601,11 +1724,6 @@
           <div class="mt-4 max-w-[var(--log-w)]"><Problem error={tailError} what="the activity tail" /></div>
         {/if}
 
-        <!-- At the foot of the transcript rather than fixed to the
-             viewport: the "Jump to latest" control below is already
-             viewport-anchored there. Whether it is drawn is
-             `composerShown`'s, which reads both the row and the stream —
-             see lib/steer.ts. @decision(DL-059) -->
         {#if messageCancelFailure}
           <div class="mt-4"><Problem error={messageCancelFailure} what="cancelling that message" /></div>
         {/if}
@@ -1618,8 +1736,8 @@
       <!-- A live session with nothing in it yet asks what to work on,
            in the space above the dock. @decision(DL-154) -->
       {#if ask}
-        <div class="{row} flex flex-col justify-center py-10 max-lg:flex-1 max-lg:text-center" data-testid="opening-ask" role="status">
-          <p class="m-0 inline-flex items-center gap-2.5 self-center text-lg font-medium text-ink lg:self-start">
+        <div class="{row} flex flex-col justify-center flex-1 py-10 text-center" data-testid="opening-ask" role="status">
+          <p class="m-0 inline-flex items-center gap-2.5 self-center text-lg font-medium text-ink">
             {#if ask.busy}
               <span
                 class="size-4 shrink-0 animate-spin rounded-full border-2 border-rule-2 border-t-olive motion-reduce:animate-none"
@@ -1632,24 +1750,46 @@
         </div>
       {/if}
 
-      <!-- Below `lg` the composer is docked to the foot of the screen, as in
-           any chat, and rides above the keyboard. Its height is published
-           as --dock-h for "Jump to latest", and its z-index sits above
-           "Jump to latest" (z-10) so upward-opening popovers (model picker,
-           attach menu) paint over it while staying below the header menu
-           (z-20) and full-screen sheets (z-30). @decision(DL-106) @decision(DL-229) @decision(DL-231) -->
+      <!-- The composer is docked to the foot of the window, as in any chat,
+           and rides above a phone's keyboard. A rule above it says that
+           there is text beneath: always on a phone, and from `lg` while
+           the page is not at its end. Its z-index sits over the bar's and
+           below the header menu (z-20) and the full-screen sheets (z-30),
+           so popovers that open upward from it are whole.
+           @decision(DL-106) @decision(DL-229) @decision(DL-231) @decision(DL-298) -->
       <div
-        class={!viewing && (interactiveComposer || resumeComposer)
-          ? 'max-lg:mt-auto max-lg:sticky max-lg:bottom-0 max-lg:z-[15] max-lg:-mx-[var(--page-pad-x)] max-lg:border-t max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pt-2 max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
-          : ''}
+        class="sticky bottom-0 z-[15] mt-auto {viewing || interactiveComposer || resumeComposer
+          ? `border-t pt-2 max-lg:-mx-[var(--page-pad-x)] max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:-mx-2 lg:bg-paper lg:px-2 lg:pb-4 ${atEnd ? 'lg:border-transparent' : 'lg:border-rule'}`
+          : ''}"
         bind:this={dock}
         data-testid="dock"
       >
+      <!-- Shown whenever the reader is not AT the end, measured fresh, not
+           whenever the latch is released, since content growth moves the
+           end without a scroll event, and never while the page follows,
+           which is already on its way there (DL-163). It rides on the dock,
+           before the composer, whose popovers paint over it. A press takes
+           no focus from the composer, so a phone's keyboard stays up while
+           the page jumps.
+           @decision(DL-057) @decision(DL-155) @decision(DL-298) -->
+      {#if !atEnd}
+        <div class="pointer-events-none absolute inset-x-0 bottom-full pb-3 text-center">
+          <button
+            type="button"
+            onmousedown={(e) => e.preventDefault()}
+            onclick={toEnd}
+            class="{secondarySmall} pointer-events-auto shadow-sm"
+          >
+            <Icon name="down" class="size-3.5" />
+            Jump to latest
+          </button>
+        </div>
+      {/if}
       {#if viewing}
         <!-- No composer, no Interrupt and no Resume: a message goes to the
              main conversation (DL-109), and a send that appeared here
              would read as one to the subagent. @decision(DL-113) -->
-        <p class="{row} mt-6 mb-0 text-md text-soft" data-testid="subagent-readonly">
+        <p class="{row} m-0 py-1 text-md text-soft" data-testid="subagent-readonly">
           You are reading a subagent. Messages go to
           <a class="underline" href={viewHref(ref)} onclick={(ev) => go(ev, '')}>the main conversation</a>.
         </p>
@@ -1687,53 +1827,21 @@
       </div>
     </div>
 
-    <!-- Shown whenever the reader is not AT the end, measured fresh —
-         not whenever the latch is released, since content growth moves
-         the end without a scroll event — and never while the page
-         follows, which is already on its way there (DL-163). Stays for a finished session
-         too: the end no longer moves, but a reader scrolled up still
-         has a long way back. @decision(DL-057) -->
-    <!-- `sticky bottom-6` inside a zero-height, `top-full` wrapper puts
-         it at the foot of the visible transcript column and keeps it
-         there as the page scrolls, without pushing the transcript
-         around. -->
-    {#if !atEnd}
-      <div
-        class="pointer-events-none fixed bottom-[calc(var(--dock-h,0px)+0.75rem)] left-1/2 z-10 lg:bottom-6 flex w-full max-w-[var(--page-w)] -translate-x-1/2 px-[var(--page-pad-x)] lg:pr-[calc(var(--side-w)+var(--col-gap)+var(--page-pad-x))]"
-      >
-        <!-- Capped at --log-w and centred inside that, matching the
-             transcript's own rows — centring on the grid column
-             instead would leave the control right of the text.
-             @decision(DL-057) -->
-        <div class="w-full max-w-[var(--log-w)] text-center">
-          <!-- A press takes no focus from the composer, so a phone's
-               keyboard stays up while the page jumps. @decision(DL-155) -->
-          <button
-            type="button"
-            onmousedown={(e) => e.preventDefault()}
-            onclick={toEnd}
-            class="{secondarySmall} pointer-events-auto shadow-sm"
-          >
-            <Icon name="down" class="size-3.5" />
-            Jump to latest
-          </button>
-        </div>
-      </div>
-    {/if}
+    </div>
 
-    <!-- `self-start` is required: a stretched grid item is as tall as
-         the transcript, and a sticky element never moves within its own
-         box — so without it, sticky would do nothing. Groups are set
-         apart by space, not rules. @decision(DL-057) -->
     <!-- Below `lg` it is the sheet the title bar opens, full screen over
-         the page; from `lg` it is the sticky sidebar. One element, so the
-         page holds a single copy of every control in it.
-         @decision(DL-106) -->
+         the page; from `lg` it is a panel at the window's edge, which
+         slides out of it by a transform and scrolls by itself. One element,
+         so the page holds a single copy of every control in it. Groups are
+         set apart by space, not rules.
+         @decision(DL-057) @decision(DL-106) @decision(DL-299) -->
     <aside
       id="session-details"
       class="{infoOpen
         ? 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:flex max-lg:overflow-y-auto max-lg:bg-paper max-lg:px-4 max-lg:pb-10'
-        : 'hidden'} order-1 flex-col gap-7 text-md lg:order-2 lg:flex lg:sticky lg:top-[calc(var(--header-h)+var(--main-pad-y))] lg:max-h-[calc(100vh-var(--header-h)-var(--main-pad-y)-1rem)] lg:self-start lg:overflow-y-auto"
+        : 'max-lg:hidden'} flex-col gap-7 text-md lg:fixed lg:top-[var(--stick-top)] lg:right-0 lg:bottom-0 lg:z-[11] lg:flex lg:w-[var(--side-w)] lg:overflow-y-auto lg:border-l lg:border-rule lg:bg-paper lg:p-4 lg:motion-safe:transition-[translate,visibility] lg:motion-safe:duration-[240ms] lg:motion-safe:ease-[cubic-bezier(0.2,0,0,1)] {detailsOpen
+        ? ''
+        : 'lg:invisible lg:translate-x-full'}"
       aria-label="About this session"
     >
       <div
@@ -1742,31 +1850,19 @@
         <span class="text-base font-semibold">Session details</span>
         <button type="button" bind:this={infoClose} class={secondary} onclick={() => (infoOpen = false)}>Close</button>
       </div>
-      {#if bar}
-        <div class="lg:hidden">{@render clockStrip('')}</div>
-      {/if}
-      <!-- Repeats the heading: on a long transcript it is far up the
-           page, and a scrolled reader loses track of which session
-           this is. -->
+      {@render clockStrip()}
+      <!-- The session by its name, which the bar has only when there is no
+           title. @decision(DL-151) -->
       <section>
         <h2 class="m-0 mb-1 text-base font-semibold [overflow-wrap:anywhere]">
           {s.name || s.id}
         </h2>
         <StateMark mark={sessionMark(s.state)} word={stateWord(s.state)} />
-        <!-- @decision(DL-057) @decision(DL-203) -->
-        {#if endable(s.state, jobs.loaded, job?.state, job?.sync?.held)}
-          <div class="mt-3">
-            <ConfirmAct
-              label="End session"
-              question={endQuestion(s.ending)}
-              yes="Yes, end it"
-              run={endSession}
-              testid="end-session"
-            />
-          </div>
-        {/if}
-        {#if endFailure}
-          <div class="mt-3"><Problem error={endFailure} what="ending the session" /></div>
+        {#if !wide}
+          <div class="mt-3 empty:hidden">{@render endControl(false)}</div>
+          {#if endFailure}
+            <div class="mt-3"><Problem error={endFailure} what="ending the session" /></div>
+          {/if}
         {/if}
         <!-- @decision(DL-090) -->
         {#if s.resume && resumeOffered(s.state, s.resume)}
@@ -2078,6 +2174,10 @@
             <dd class="m-0 text-right tabular-nums {life.warn ? 'font-semibold text-gold-t' : ''}">
               {life.note.replace(/^of /, '')}
             </dd>
+          {/if}
+          {#if s.sandbox_id}
+            <dt class="text-soft">Name</dt>
+            <dd class="m-0 text-right font-mono [overflow-wrap:anywhere]" data-testid="sandbox-id">{s.sandbox_id}</dd>
           {/if}
           {#if s.sandbox?.cpu}
             <dt class="text-soft">CPU</dt>

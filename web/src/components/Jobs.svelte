@@ -26,6 +26,7 @@
   } from '../lib/joblist';
   import Icon from './Icon.svelte';
   import LimitMeter from './LimitMeter.svelte';
+  import ListShape from './ListShape.svelte';
   import Problem from './Problem.svelte';
   import StateMark from './StateMark.svelte';
   import { pageTitle, primary, secondary } from './ui';
@@ -145,9 +146,10 @@
   </div>
 
   <!-- The job limit, as the sessions page's summary line draws it.
-       @decision(DL-060) -->
-  <div class="mb-5 text-md text-soft max-md:order-1 max-md:mb-0 max-md:text-sm">
-    {#if inProgress.data}
+       Drawn once the limit is known too, or could not be read.
+       @decision(DL-060) @decision(DL-300) -->
+  <div class="mb-5 min-h-[1lh] text-md text-soft max-md:order-1 max-md:mb-0 max-md:text-sm">
+    {#if inProgress.data && (me.data || me.error)}
       <LimitMeter used={inProgress.data.total} limit={jobLimit} noun="jobs in progress" testid="limit-jobs" />
     {/if}
   </div>
@@ -182,7 +184,7 @@
 {/if}
 
 {#if rows === undefined}
-  {#if !list.error}<p class="text-soft">Loading…</p>{/if}
+  {#if !list.error}<ListShape label="Loading your jobs" testid="jobs-shape" />{/if}
 {:else if rows.length === 0}
   <p class="max-w-[62ch] text-soft" data-testid="jobs-empty">{empty[show]}</p>
 {:else}
@@ -203,7 +205,7 @@
       {#each rows as job (job.id)}
         {@const outcome = outcomeOf(job)}
         <div
-          class="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-rule px-2 pt-3.5 pb-4 max-md:py-3 hover:bg-sunk has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-olive md:grid-cols-[124px_minmax(0,1fr)_96px] md:gap-x-5 md:gap-y-0"
+          class="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-rule px-2 pt-3.5 pb-4 max-md:py-3 hover:bg-sunk active:bg-sunk has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-olive md:grid-cols-[124px_minmax(0,1fr)_96px] md:gap-x-5 md:gap-y-0"
           role="row"
           data-testid="jobs-row"
         >

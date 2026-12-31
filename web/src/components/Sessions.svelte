@@ -4,6 +4,7 @@
   // /me through `probe` for exactly that reason.
   //
   // @decision(DL-055) @decision(DL-018) @decision(DL-060) @decision(DL-106)
+  import { onMount } from 'svelte';
   import { ApiError, api, probe, loginURL, unwrap } from '../lib/api/client';
   // Aliased: `Problem` is also the error component imported below.
   import type { Problem as ProblemBody } from '../lib/api/client';
@@ -14,6 +15,7 @@
   import { limitUse } from '../lib/joblist';
   import { PageSize, appendPage, merged, olderLabel, sessionsCursor } from '../lib/paging';
   import LimitMeter from './LimitMeter.svelte';
+  import ListShape from './ListShape.svelte';
   import SessionEntry from './SessionEntry.svelte';
   import Problem from './Problem.svelte';
   import Logo from './Logo.svelte';
@@ -34,6 +36,27 @@
   let streamError = $state<unknown>(undefined);
   let connected = $state(true);
   let seen = $state(false);
+  // Whether this browser was signed in last time, so that the page's shape
+  // can be drawn before `/me` answers. A hint for the first paint only.
+  //
+  // @decision(DL-300)
+  const SignedInKey = 'spov-signed-in';
+  let expected = $state(false);
+  function expectNextTime(signedIn: boolean): void {
+    try {
+      if (signedIn) localStorage.setItem(SignedInKey, '1');
+      else localStorage.removeItem(SignedInKey);
+    } catch {
+      /* storage unavailable: the next visit waits for the answer */
+    }
+  }
+  onMount(() => {
+    try {
+      expected = localStorage.getItem(SignedInKey) === '1';
+    } catch {
+      /* storage unavailable: wait for the answer */
+    }
+  });
 
   // Ages advance on their own. This is a clock, not a request: nothing
   // here touches a sandbox.
@@ -51,8 +74,10 @@
         if (ctl.signal.aborted) return;
         if (response.status === 401) {
           signedOut = true;
+          expectNextTime(false);
         } else if (response.ok) {
           me = data as Me;
+          expectNextTime(true);
         } else {
           probeError = new ApiError(response.status, error as ProblemBody | undefined);
         }
@@ -161,7 +186,7 @@
   </div>
 {:else if probeError}
   <Problem error={probeError} what="your account" />
-{:else if checked}
+{:else if checked || expected}
   <div class="mb-2.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 max-md:mb-3">
     <!-- The header's menu button already says where a phone is, so the
          heading is for a screen reader there. @decision(DL-106) -->
@@ -179,9 +204,13 @@
        counts as its job, not as a session. Cost lives on the usage page
        and beside the sandbox, never as a total here.
        @decision(DL-060) @decision(DL-116) -->
-  <div class="mb-7 flex flex-wrap items-center gap-x-7 gap-y-1.5 text-md text-soft max-md:mb-4 max-md:gap-x-5 max-md:text-sm">
-    <LimitMeter used={use.sessions} limit={sessionLimit} noun="sessions" testid="limit-sessions" />
-    <LimitMeter used={use.jobs} limit={jobLimit} noun="jobs" testid="limit-jobs" />
+  <div class="mb-7 flex min-h-[1lh] flex-wrap items-center gap-x-7 gap-y-1.5 text-md text-soft max-md:mb-4 max-md:gap-x-5 max-md:text-sm">
+    <!-- Not before the list has come: until then nothing is counted.
+         @decision(DL-300) -->
+    {#if seen}
+      <LimitMeter used={use.sessions} limit={sessionLimit} noun="sessions" testid="limit-sessions" />
+      <LimitMeter used={use.jobs} limit={jobLimit} noun="jobs" testid="limit-jobs" />
+    {/if}
     {#if usage.data}
       <span class="max-md:hidden"
         >{since ? `${since}: ` : ''}<b class="font-semibold text-ink tabular-nums">{usage.data.sessions}</b>
@@ -198,7 +227,7 @@
   {/if}
 
   {#if !seen}
-    <p class="text-soft">Loading your sessions.</p>
+    {#if !streamError}<ListShape label="Loading your sessions" testid="sessions-shape" />{/if}
   {:else if sessions.length === 0}
     <p class="max-w-[62ch] text-soft">
       No sessions yet. <a class="{link} text-ink" href="/sessions/new/">Start a session</a> or

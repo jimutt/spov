@@ -9,7 +9,7 @@
   //
   // @decision(DL-112) @decision(DL-111) @decision(DL-113)
   import { SvelteSet } from 'svelte/reactivity';
-  import type { Snippet } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import { stateMark, stateWord } from '../lib/subagent';
   import { blocksOf, compactionFailure, compactionLabel, condense, subagentText, type Entry, type SubagentEntry } from '../lib/timeline';
   import { earlier, earlierLabel, windowOf, type Start } from '../lib/transcriptwindow';
@@ -35,11 +35,21 @@
     href: (agent: string) => string;
     /** A click on a link to a view, which the page may take over. */
     onview: (ev: MouseEvent, agent: string) => void;
+    /** Told before the card or a run in it opens in place, and once either
+     *  has been folded, as EventRun says it. @decision(DL-301) */
+    oninplace?: (opening: boolean) => void;
   }
 
-  const { entry, kids, askingIn, onjump, markdown, href, onview }: Props = $props();
+  const { entry, kids, askingIn, onjump, markdown, href, onview, oninplace }: Props = $props();
 
   let open = $state(false);
+  async function toggleCard(): Promise<void> {
+    if (!open) oninplace?.(true);
+    open = !open;
+    if (open) return;
+    await tick();
+    oninplace?.(false);
+  }
   // Runs the reader opened inside the card, by the run's stable key.
   const runs = new SvelteSet<string>();
   // The window over the child's blocks: sliding until the reader asks for
@@ -64,7 +74,7 @@
 <div class="min-w-0 border-l-2 pl-3.5 {ruleOf}" data-testid="subagent" data-state={entry.state}>
   <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
     {#if entry.id}
-      <button type="button" class={toggle} aria-expanded={open} title={subagentText(entry)} onclick={() => (open = !open)}>
+      <button type="button" class={toggle} aria-expanded={open} title={subagentText(entry)} onclick={toggleCard}>
         <Icon name="chevron" class="chevron size-3 shrink-0 text-faint" />
         <span class="min-w-0 break-words">{label}</span>
       </button>
@@ -118,7 +128,7 @@
         {:else if block.kind === 'message'}
           <div class="min-w-0" data-testid="subagent-message">{@render markdown(block.entry.text, 'text-read')}</div>
         {:else if block.kind === 'subagent'}
-          <Self entry={block.entry} {kids} {askingIn} {onjump} {markdown} {href} {onview} />
+          <Self entry={block.entry} {kids} {askingIn} {onjump} {markdown} {href} {onview} {oninplace} />
         {:else if block.kind === 'compaction'}
           <!-- A child's compaction, as one quiet line. @decision(DL-262) -->
           <p class="m-0 text-sm text-faint" data-testid="subagent-compaction">
@@ -126,7 +136,7 @@
           </p>
         {:else if block.kind === 'events'}
           {@const showAll = runs.has(block.key)}
-          <EventRun events={block.events} open={showAll} ontoggle={() => (showAll ? runs.delete(block.key) : runs.add(block.key))} />
+          <EventRun events={block.events} open={showAll} {oninplace} ontoggle={() => (showAll ? runs.delete(block.key) : runs.add(block.key))} />
         {/if}
       {/each}
       {#if windowed.shown.length === 0}
