@@ -6,7 +6,6 @@
   import { tick, untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { ApiError, api, unwrap } from '../lib/api/client';
-  import { logStream, steadyConnection, type LogEvent } from '../lib/api/live';
   import { resource } from '../lib/resource.svelte';
   import {
     clock,
@@ -25,13 +24,11 @@
     messageKey,
     pendingAskIds,
     childIds,
-    renamesMain,
     shownWarnings,
     openingAsk,
     withLoggedChildren,
     recordingStopped,
   } from '../lib/timeline';
-  import type { Conversation } from '../lib/timeline';
   import { Tail, atBottom } from '../lib/tail';
   import { earlier, held, windowOf, type Start } from '../lib/transcriptwindow';
   import { render } from '../lib/markdown';
@@ -64,7 +61,6 @@
     watchesForAResume,
   } from '../lib/resume';
   import { currentModel } from '../lib/modelpick';
-  import { VariantsRetries, VariantsRetryMs, type ModelVariants } from '../lib/reasoning';
   import { subagentsWord, subagentsWorking } from '../lib/subagent';
   import {
     agentOf,
@@ -85,6 +81,9 @@
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
+  import { Media } from '../lib/media.svelte';
+  import { SessionLog } from '../lib/sessionlog.svelte';
+  import { SessionVariants } from '../lib/sessionvariants.svelte';
   import SessionBar from './SessionBar.svelte';
   import SessionBarPhone from './SessionBarPhone.svelte';
   import { Arrivals } from '../lib/arrivals';
@@ -138,25 +137,6 @@
   //
   // @decision(DL-113)
   let agent = $state(search === null ? '' : agentOf(search));
-
-  // Raw, not proxied: both are only ever replaced whole, and a deep
-  // proxy over a long conversation makes every read of it a trap.
-  //
-  // @decision(DL-070)
-  let read = $state.raw<Conversation[]>(kept?.read ?? []);
-  let warnings = $state<string[]>([]);
-  let transcriptError = $state<unknown>(undefined);
-  let readTranscript = $state(kept?.read !== undefined);
-  // @decision(DL-058) @decision(DL-070)
-  let activity = $state.raw<LogEvent[]>(kept?.activity ?? []);
-  // The conversations read, and any subagent the log has named since.
-  //
-  // @decision(DL-144)
-  const conversations = $derived(withLoggedChildren(read, activity));
-  let connected = $state(true);
-  // @decision(DL-018)
-  let tailEnded = $state(false);
-  let tailError = $state<unknown>(undefined);
 
   // Messages this browser has sent and the session has not said back.
   // Held here, not in the composer: an echo sorts, keys and renders as
@@ -230,101 +210,12 @@
   // @decision(DL-017) @decision(DL-057)
   const stillStarting = $derived(sessionSettling(session.data?.state, session.error !== undefined));
 
-  // Reads can overlap — mount, a break, and the end of the stream all
-  // trigger one — and they finish in whatever order the network gives
-  // them. Only the newest may write, or a slow earlier answer overwrites
-  // a newer one.
-  let reading = 0;
-
-  /** loadTranscript reads the conversation. Called on mount, after a
-   *  break, and once when the stream ends — never on a timer. */
-  async function loadTranscript(signal: AbortSignal): Promise<void> {
-    const mine = ++reading;
-    try {
-      const body = await unwrap(
-        await api.GET('/api/v1/sessions/{ref}/messages', { params: { path: { ref } }, signal }),
-      );
-      if (signal.aborted || mine !== reading) return;
-      read = (body?.conversations ?? []) as Conversation[];
-      warnings = body?.warnings ?? [];
-      transcriptError = undefined;
-      readTranscript = true;
-    } catch (err) {
-      if (!signal.aborted && mine === reading) transcriptError = err;
-    }
-  }
-
-  $effect(() => {
-    if (!ref) return;
-    const ctl = new AbortController();
-    void loadTranscript(ctl.signal);
-    return () => ctl.abort();
-  });
-
-  // Batches a burst of replayed frames into one update on the following
-  // macrotask, rather than re-sorting and re-grouping per frame.
+  const log = new SessionLog(ref, kept, () => void session.refresh());
+  // The conversations read, and any subagent the log has named since.
   //
-  // @decision(DL-058)
-  let pending: LogEvent[] = [];
-  let flush = 0;
-  function absorb(ev: LogEvent): void {
-    pending.push(ev);
-    if (flush) return;
-    flush = setTimeout(() => {
-      flush = 0;
-      // A rename of the main conversation re-reads the session once per
-      // batch, for its title. @decision(DL-151)
-      const renamed = renamesMain(pending);
-      activity = [...activity, ...pending];
-      pending = [];
-      if (renamed) void session.refresh();
-    }, 0) as unknown as number;
-  }
-
-  // Bumped when a resumed session's log is reopened; the stream starts
-  // again after the last position the page holds. @decision(DL-090)
-  let streamEpoch = $state(0);
-  $effect(() => {
-    if (!ref) return;
-    void streamEpoch;
-    const after = untrack(() => activity.at(-1)?.pos);
-    const ctl = new AbortController();
-    void (async () => {
-      // A page nobody sees yet holds no stream. @decision(DL-304)
-      await activated();
-      if (ctl.signal.aborted) return;
-      for await (const ev of logStream(ref, {
-        signal: ctl.signal,
-        after,
-        onConnected: steadyConnection((c) => (connected = c), ctl.signal),
-        onGap: () => {
-          // @decision(DL-058)
-          void loadTranscript(ctl.signal);
-        },
-        onEnded: () => {
-          // @decision(DL-018)
-          tailEnded = true;
-          void loadTranscript(ctl.signal);
-          // The row is polled only while it is starting, so without
-          // this the header keeps saying `running` after the sandbox
-          // has gone. @decision(DL-017)
-          void session.refresh();
-        },
-      })) {
-        absorb(ev);
-      }
-    })().catch((err) => {
-      // The page keeps whatever it already read, but a tail that broke
-      // for good must say so: silence there reads as "still live".
-      if (!ctl.signal.aborted) tailError = err;
-    });
-    return () => {
-      ctl.abort();
-      clearTimeout(flush);
-      flush = 0;
-      pending = [];
-    };
-  });
+  // @decision(DL-144)
+  const conversations = $derived(withLoggedChildren(log.read, log.activity));
+  const activity = $derived(log.activity);
 
   // Nothing kept for one user is shown to the next. The log is opened again
   // from its start, not from where the kept one ended. @decision(DL-302)
@@ -332,12 +223,9 @@
     onOtherUser(() => {
       session.data = undefined;
       jobs.data = undefined;
-      read = [];
-      activity = [];
-      streamEpoch++;
+      log.startOver();
       void session.refresh();
       void jobs.refresh();
-      void loadTranscript(new AbortController().signal);
     }),
   );
 
@@ -361,7 +249,7 @@
   // The sidebar's list: the live ones, the open view and its ancestors,
   // and the finished ones apart. @decision(DL-113)
   const sidebarSubagents = $derived(sidebarList(tree, viewing, askingSessions(timelines.entries, asks)));
-  const unknownAgent =$derived(agent !== '' && readTranscript && viewing === '');
+  const unknownAgent =$derived(agent !== '' && log.hasRead && viewing === '');
   const blocks = $derived(blocksOf(condense(viewing ? (timelines.children.get(viewing) ?? []) : timelines.entries)));
 
   // Only a window of the newest blocks is drawn. It slides while the
@@ -375,7 +263,7 @@
   // its job's run is over: it is then drawn as not processed.
   //
   // @decision(DL-048) @decision(DL-019)
-  const inboxEnded = $derived(inboxClosed(s?.state, tailEnded, job?.state));
+  const inboxEnded = $derived(inboxClosed(s?.state, log.ended, job?.state));
 
   // Every ask's status, from the log; a pending one on a session that has
   // ended reads as not answered.
@@ -481,42 +369,7 @@
     document.title = pageTitle;
   });
 
-  // The reasoning modes the running session's sandbox lists: read once
-  // per sandbox, at the page's level so a composer drawn again asks for
-  // nothing, and while none are read again now and then, a bounded
-  // number of times. A store read.
-  //
-  // @decision(DL-161) @decision(DL-018)
-  const variantsSandbox = $derived(s?.state === 'running' ? (s.sandbox_id ?? '') : '');
-  let variants = $state<ModelVariants | undefined>(undefined);
-  // Reads are numbered, so an older answer never replaces a newer one.
-  let variantReads = 0;
-  async function readVariants() {
-    const n = ++variantReads;
-    try {
-      const body = await unwrap(await api.GET('/api/v1/sessions/{ref}/model-variants', { params: { path: { ref } } }));
-      if (n === variantReads && body) variants = body;
-    } catch {
-      // No list, no reasoning choice.
-    }
-  }
-  $effect(() => {
-    if (!variantsSandbox) return;
-    variants = undefined;
-    void readVariants();
-    // Only a read made counts: a hidden tab's ticks ask for nothing.
-    let tries = 0;
-    const timer = setInterval(() => {
-      if (untrack(() => variants?.read) || tries >= VariantsRetries) {
-        clearInterval(timer);
-        return;
-      }
-      if (document.visibilityState !== 'visible') return;
-      tries++;
-      void readVariants();
-    }, VariantsRetryMs);
-    return () => clearInterval(timer);
-  });
+  const variants = new SessionVariants(ref, () => (s?.state === 'running' ? (s.sandbox_id ?? '') : ''));
 
   // The job this session is running, if it is running one. A store
   // read, so polling it does not reset the idle clock.
@@ -573,7 +426,7 @@
   });
   $effect(() => {
     const leave = () => {
-      if (session.data && !session.error) keepSession(session.data.id, { session: session.data, read, activity, jobs: jobs.data });
+      if (session.data && !session.error) keepSession(session.data.id, { session: session.data, read: log.read, activity, jobs: jobs.data });
     };
     window.addEventListener('pagehide', leave);
     return () => window.removeEventListener('pagehide', leave);
@@ -585,7 +438,7 @@
   // Treat the stream as already reopening on the render pass where a stopped
   // session moves to starting/running so `<Composer>` does not unmount across
   // `stopped` -> `starting`. @decision(DL-229)
-  const tailClosed = $derived(tailEnded && !followsAResume(tailEnded, sawStopped, s?.state));
+  const tailClosed = $derived(log.ended && !followsAResume(log.ended, sawStopped, s?.state));
 
   // One message held in browser memory while an interactive session's
   // sandbox is starting, dispatched automatically once it runs.
@@ -717,10 +570,10 @@
   const hasHistory = $derived(
     conversations.some((c) => (c.messages?.length ?? 0) > 0) || activity.length > 0,
   );
-  const openWarnings = $derived(shownWarnings(warnings, blocks.length, phase !== 'other'));
+  const openWarnings = $derived(shownWarnings(log.warnings, blocks.length, phase !== 'other'));
   // Starting needs no transcript read: there is nothing to say yet either way.
   const ask = $derived(
-    phase === 'starting' || readTranscript ? openingAsk(blocks.length, phase, s?.job != null, hasHistory) : null,
+    phase === 'starting' || log.hasRead ? openingAsk(blocks.length, phase, s?.job != null, hasHistory) : null,
   );
 
   // Whether asking again could learn anything. `jobs.loaded` covers the
@@ -771,15 +624,9 @@
     if (s?.state === 'stopped' || s?.state === 'failed') sawStopped = true;
   });
   $effect(() => {
-    if (!followsAResume(tailEnded, sawStopped, s?.state)) return;
-    tailEnded = false;
+    if (!followsAResume(log.ended, sawStopped, s?.state)) return;
     sawStopped = false;
-    tailError = undefined;
-    untrack(() => {
-      streamEpoch++;
-      const ctl = new AbortController();
-      void loadTranscript(ctl.signal);
-    });
+    log.reopen();
   });
   async function endSession(): Promise<void> {
     endFailure = undefined;
@@ -1230,41 +1077,22 @@
   });
   // From `lg` the page has a bar of its own and the details are a panel
   // that opens and closes. Whether it is that wide decides which of the
-  // two places holds End session; the rest is CSS. No `matchMedia`
-  // (jsdom) is the narrow page.
+  // two places holds End session; the rest is CSS.
   //
   // @decision(DL-299)
-  const Wide = '(min-width: 64rem)';
-  let wide = $state(typeof window !== 'undefined' && window.matchMedia?.(Wide).matches === true);
-  $effect(() => {
-    const mq = window.matchMedia?.(Wide);
-    if (!mq) return;
+  const wideWindow = new Media('(min-width: 64rem)', (matches) => {
     // The sheet is a panel there, and its page scrolls.
-    const on = () => {
-      wide = mq.matches;
-      if (wide) infoOpen = sessionsSheet = false;
-    };
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    if (matches) infoOpen = sessionsSheet = false;
   });
+  const wide = $derived(wideWindow.matches);
   async function dismissEndFailure(): Promise<void> {
     endFailure = undefined;
     await tick();
     document.querySelector<HTMLElement>('[data-testid="end-session"]')?.focus();
   }
   // Whether both panels fit beside the reading column. @decision(DL-307)
-  const Roomy = '(min-width: 80rem)';
-  let roomy = $state(typeof window !== 'undefined' && window.matchMedia?.(Roomy).matches === true);
-  $effect(() => {
-    const mq = window.matchMedia?.(Roomy);
-    if (!mq) return;
-    const on = () => (roomy = mq.matches);
-    on();
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  });
-  const panels = new Panels(() => roomy);
+  const roomy = new Media('(min-width: 80rem)');
+  const panels = new Panels(() => roomy.matches);
   const detailsKind = $derived(s?.job ? 'job' : 'chat');
   const detailsOpen = $derived(panels.details(detailsKind));
   const sessionsOpen = $derived(panels.sessions(detailsKind));
@@ -1432,8 +1260,8 @@
           <div class="mb-6"><Problem error={new Error(s.error)} what="this session" /></div>
         {/if}
 
-        {#if transcriptError}
-          <div class="mb-6"><Problem error={transcriptError} what="the conversation" /></div>
+        {#if log.readError}
+          <div class="mb-6"><Problem error={log.readError} what="the conversation" /></div>
         {/if}
 
         <!-- Dropped as soon as anything is on screen: a warning here
@@ -1463,7 +1291,7 @@
             {morph}
             {jobSession}
             live={!viewing && inFlight}
-            open={composerShown(s.state, tailEnded)}
+            open={composerShown(s.state, log.ended)}
             {asks}
             held={queuedStart ? { key: messageKey(queuedStart.key), cancel: cancelQueuedStart } : undefined}
             {cancelling}
@@ -1480,7 +1308,7 @@
         <!-- The warnings above already say when nothing was recorded and
              why, so this is only for a session that was recorded and had
              nothing to say. -->
-        {#if readTranscript && blocks.length === 0 && openWarnings.length === 0 && !ask}
+        {#if log.hasRead && blocks.length === 0 && openWarnings.length === 0 && !ask}
           <div class={row}>
             <p class="m-0 text-soft">
               {viewing ? 'Nothing has been recorded from this subagent yet.' : 'Nothing has been said in this session yet.'}
@@ -1499,14 +1327,14 @@
           />
         {/if}
 
-        {#if !connected}
+        {#if !log.connected}
           <div class="{row} mt-4">
-            <StateMark class="text-md" mark={tailEnded ? 'stop' : 'wait'} word={tailEnded ? 'Recording ended' : 'Not live, reconnecting'} />
+            <StateMark class="text-md" mark={log.ended ? 'stop' : 'wait'} word={log.ended ? 'Recording ended' : 'Not live, reconnecting'} />
           </div>
         {/if}
 
-        {#if tailError}
-          <div class="mt-4 max-w-[var(--log-w)]"><Problem error={tailError} what="the activity tail" /></div>
+        {#if log.tailError}
+          <div class="mt-4 max-w-[var(--log-w)]"><Problem error={log.tailError} what="the activity tail" /></div>
         {/if}
 
         {#if messageCancelFailure}
@@ -1603,8 +1431,8 @@
           turnsEnded={interactiveComposer ? turnsSeenEnded : 0}
           asking={interactiveComposer ? asking : false}
           model={interactiveComposer ? model : undefined}
-          variants={interactiveComposer ? variants : undefined}
-          onVariantsStale={interactiveComposer ? readVariants : undefined}
+          variants={interactiveComposer ? variants.list : undefined}
+          onVariantsStale={interactiveComposer ? variants.read : undefined}
           jobKnown={jobs.loaded}
           jobState={interactiveComposer ? job?.state : undefined}
           jobId={interactiveComposer ? job?.id : undefined}
