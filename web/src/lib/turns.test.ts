@@ -7,7 +7,8 @@ const ev = (min: number, name: string, over: object = {}): LogEvent =>
   ({ name, source: "opencode", session: "root", pos: ++pos, at: new Date(Date.UTC(2026, 11, 31, 10, min)).toISOString(), ...over }) as LogEvent;
 const queued = (min: number, id: string, text: string, over = {}) => ev(min, "session.inbox.enqueued", { role: "user", message: id, text, ...over });
 const read = (min: number, id: string, over = {}) => ev(min, "session.inbox.delivered", { message: id, ...over });
-const says = (min: number, id: string, text: string, over = {}) => [queued(min, id, text, over), read(min, id, over)];
+// As OpenCode records it: the execution starts, then the message is read.
+const says = (min: number, id: string, text: string, over = {}) => [queued(min, id, text, over), ev(min, "session.execution.started", over), read(min, id, over)];
 const call = (min: number, id: string, tool: string, input: object | string, how = "success") => [
   ev(min, "session.tool.input.started", { call: id, tool }),
   ev(min, "session.tool.input.ended", { call: id, text: typeof input === "string" ? input : JSON.stringify(input) }),
@@ -20,16 +21,29 @@ const end = (min: number, how = "succeeded", over = {}) => ev(min, `session.exec
 describe("a conversation as its turns", () => {
   it("is cut at what a person wrote, with what came of each", () => {
     const log = [
-      ...says(0, "m1", "add retries"), ev(0, "session.execution.started"), words(1, "Looking."),
+      ...says(0, "m1", "add retries"), words(1, "Looking."),
       ...call(2, "a", "edit", { filePath: "src/a.ts" }), ...call(3, "b", "write", { path: "src/b.ts" }), ...call(3, "c", "edit", { path: "src/a.ts" }), ...call(4, "d", "shell", { command: "npm test" }),
       words(5, "Done. It passes. More."), end(6),
-      ...says(20, "m2", "now the docs"), ev(20, "session.execution.started"),
+      ...says(20, "m2", "now the docs"),
     ];
     const [one, two] = turnsOf(log, new Set(), true);
     expect(one).toMatchObject({ key: "msg:m1", ask: "add retries", answer: "Done. It passes. More.", calls: 4, files: ["src/a.ts", "src/b.ts"], failed: false });
     expect(one.to! - one.from).toBe(6 * 60_000);
     expect(two).toMatchObject({ key: "msg:m2", to: undefined, calls: 0 });
     expect(asked(log, new Set())).toBe(2);
+  });
+
+  it("counts no pause: the next message's start is not the turn before it going on", () => {
+    const log = [...says(0, "m1", "a"), words(1, "did a"), end(2), ...says(62, "m2", "b"), words(63, "did b"), end(64)];
+    expect(turnsOf(log, new Set(), false).map((t) => t.to! - t.from)).toEqual([120_000, 120_000]);
+  });
+
+  it("goes on when the agent does by itself, and not for a start that did nothing", () => {
+    const first = [...says(0, "m1", "a"), words(1, "waiting for the tests"), end(2)];
+    const on = [...first, ev(5, "session.execution.started"), words(6, "they pass"), end(7)];
+    expect(turnsOf(on, new Set(), false)).toMatchObject([{ answer: "they pass", to: first[0] && Date.UTC(2026, 11, 31, 10, 7) }]);
+    const idle = [...first, ev(5, "session.execution.started"), end(6, "failed")];
+    expect(turnsOf(idle, new Set(), false)).toMatchObject([{ to: Date.UTC(2026, 11, 31, 10, 2), failed: false }]);
   });
 
   it("ends a turn where a message was read into it, and says when one failed", () => {

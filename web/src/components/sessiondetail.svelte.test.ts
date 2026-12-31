@@ -48,6 +48,7 @@ const stub = vi.hoisted(() => {
   let resume: Record<string, unknown> | undefined;
   let session: Record<string, unknown> = {};
   let logOpens = 0;
+  let logFrom: string | null = null;
   let conversations: unknown[] = [];
   let warnings: string[] = [];
 
@@ -103,6 +104,7 @@ const stub = vi.hoisted(() => {
     }
     if (url.pathname.endsWith("/log")) {
       logOpens++;
+      logFrom = url.searchParams.get("after");
       // Never closes, so the page stays live for the whole test and the
       // test decides what it is told.
       return new Response(
@@ -195,6 +197,7 @@ const stub = vi.hoisted(() => {
     },
     withResume: (r: Record<string, unknown>) => (resume = r),
     logOpens: () => logOpens,
+    logFrom: () => logFrom,
     requests: () => fetched.mock.calls.length,
     withConversations: (c: unknown[]) => (conversations = c),
     withWarnings: (w: string[]) => (warnings = w),
@@ -2358,6 +2361,26 @@ describe("a session's page from what the tab kept", () => {
     expect(target.textContent).toContain("fresh words");
     expect(target.textContent).not.toContain("kept words");
     expect(stub.jobReads()).toBeGreaterThan(0);
+    unmount(app);
+    target.remove();
+  });
+
+  it("shows nothing of one user to the next, and reads the log again from its start", async () => {
+    keepList([session as never]);
+    keepSession("ses_1", { read: read as never, activity: [{ name: "session.text.ended", source: "opencode", session: "ses_1", role: "assistant", text: "kept log", at: "2026-09-16T10:00:00Z", pos: 7 }] as never });
+    history.replaceState({}, "", "/session/?id=ses_1");
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(SessionDetail, { target });
+    await settle();
+    expect(stub.logFrom(), "the log goes on from what was kept").toBe("7");
+    const before = stub.logOpens();
+    keepMe({ user_id: "other" });
+    flushSync();
+    for (const words of ["kept words", "kept log", "Kept title"]) expect(target.textContent).not.toContain(words);
+    await settle();
+    expect(stub.logOpens()).toBe(before + 1);
+    expect(stub.logFrom()).toBeNull();
     unmount(app);
     target.remove();
   });

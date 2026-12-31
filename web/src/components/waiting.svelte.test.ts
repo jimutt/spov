@@ -44,6 +44,7 @@ import OtherSessions from "./OtherSessions.svelte";
 import Sessions from "./Sessions.svelte";
 import Waiting from "./Waiting.svelte";
 import { SettleMs } from "../lib/attention";
+import { keepList, keepMe } from "../lib/kept";
 
 const base = (id: string, attention?: object) => ({
   id, name: id, title: `Title ${id}`, org_id: "o", owner_id: "u", state: "running", created_at: "2026-12-31T09:00:00Z", updated_at: "2026-12-31T09:00:00Z",
@@ -125,10 +126,12 @@ describe("the sessions page's waiting list", () => {
 
   it("takes no press just after a row grew, whatever is below it", async () => {
     let grew = () => {};
-    vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { grew = f; } observe() {} disconnect() {} });
+    const watched: Element[] = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(f: () => void) { grew = f; } observe(el: Element) { watched.push(el); } disconnect() {} });
     const page = await open(Sessions as never);
     stub.list([asks("a")]);
     await settle();
+    expect(watched.some((el) => el.contains(page.all("waiting")[0])), "what comes above the list moves it too").toBe(true);
     later();
     grew();
     press(page.all("ask-allow")[0]);
@@ -279,6 +282,36 @@ describe("going through them", () => {
     press(page.all("ask-allow")[0]);
     await settle();
     expect(stub.posts()).toEqual([]);
+    page.done();
+  });
+
+  // @decision(DL-302)
+  it("shows nothing of one user to the next, whether the header or the list says so first", async () => {
+    for (const first of ["header", "list"]) {
+      stub.reset();
+      sessionStorage.clear();
+      keepMe({ user_id: "u" });
+      keepList([asks("secret") as never]);
+      const page = await open(Waiting as never);
+      expect(page.target.textContent).toContain("Title secret");
+      if (first === "header") keepMe({ user_id: "other" });
+      else stub.list([turn("mine")]);
+      await settle();
+      expect(page.target.textContent, first).not.toContain("secret");
+      page.done();
+    }
+  });
+});
+
+describe("the panel's kept rows", () => {
+  it("go when somebody else is signed in", async () => {
+    keepMe({ user_id: "u" });
+    keepList([turn("secret") as never]);
+    const page = await open(OtherSessions as never, { here: "a", now: new Date(), wide: true, open: true, sheet: false, onclose: () => {} });
+    expect(page.target.textContent).toContain("Title secret");
+    keepMe({ user_id: "other" });
+    await settle();
+    expect(page.target.textContent).not.toContain("secret");
     page.done();
   });
 });

@@ -216,6 +216,14 @@ describe("the start box", () => {
     return { ...page, write, key, repo: () => (page.q("start-repo") as HTMLSelectElement).value };
   }
 
+  it("leaves the way to the job form in sight where the two buttons are not drawn", async () => {
+    const page = await ready();
+    const way = page.q("start-job-phone") as HTMLAnchorElement;
+    expect(way.getAttribute("href")).toBe("/jobs/new/");
+    expect(way.closest(".max-md\\:hidden, [hidden]")).toBeNull();
+    page.done();
+  });
+
   it("asks no forge before it is used", async () => {
     const page = await ready();
     expect(stub.asked).not.toContain("/api/v1/repos");

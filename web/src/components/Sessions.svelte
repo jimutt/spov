@@ -276,6 +276,9 @@
         <b class="font-semibold text-ink tabular-nums">{usage.data.running_hours}</b> sandbox hours</span
       >
     {/if}
+    <!-- The way to the job form where the two buttons are not drawn.
+         @decision(DL-314) -->
+    <a class="{link} ml-auto text-ink md:hidden" href="/jobs/new/" data-testid="start-job-phone">Start a job</a>
   </div>
 
   <!-- @decision(DL-314) -->

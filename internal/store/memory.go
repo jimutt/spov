@@ -44,8 +44,11 @@ type Memory struct {
 	//
 	// @decision(DL-071)
 	eventsBySession map[string][]string // event IDs in Pos order
-	eventSeqs       map[convSeq]bool    // the OpenCode sequences stored
-	messageKeys     map[convMessage]string
+	// notedBySession is the ones the sessions listing reads (noted), so
+	// that it never goes through a whole log. @decision(DL-305)
+	notedBySession map[string][]string
+	eventSeqs      map[convSeq]bool // the OpenCode sequences stored
+	messageKeys    map[convMessage]string
 	// messagesBySession is each session's message IDs.
 	//
 	// @decision(DL-131)
@@ -129,6 +132,7 @@ func NewMemory() *Memory {
 		messages:        map[string]Message{},
 		events:          map[string]Event{},
 		eventsBySession: map[string][]string{},
+		notedBySession:  map[string][]string{},
 		eventSeqs:       map[convSeq]bool{},
 		messageKeys:     map[convMessage]string{},
 		jobs:            map[string]Job{},
@@ -264,7 +268,7 @@ func (m *Memory) Tx(_ context.Context, fn func(Store) error) (err error) {
 		credentials: m.credentials, allowlist: m.allowlist,
 		orgCredentials: m.orgCredentials, adminEvents: m.adminEvents,
 		conversations: m.conversations, messages: m.messages, events: m.events,
-		eventsBySession: m.eventsBySession, eventSeqs: m.eventSeqs, messageKeys: m.messageKeys,
+		eventsBySession: m.eventsBySession, notedBySession: m.notedBySession, eventSeqs: m.eventSeqs, messageKeys: m.messageKeys,
 		messagesBySession: m.messagesBySession,
 		jobs:              m.jobs, runs: m.runs, eventPos: m.eventPos, undo: &undo, inTx: true, pending: &pending,
 		jobSeeds: m.jobSeeds, modelVariants: m.modelVariants, seenModes: m.seenModes, schedules: m.schedules, scheduleFires: m.scheduleFires, proxyCAs: m.proxyCAs,
@@ -328,6 +332,9 @@ func (m *Memory) journal(undo func()) {
 // Pos order, so appending keeps each session's list sorted.
 func (m *Memory) indexEvent(e Event) {
 	m.eventsBySession[e.SessionID] = append(m.eventsBySession[e.SessionID], e.ID)
+	if noted(e.Name) {
+		m.notedBySession[e.SessionID] = append(m.notedBySession[e.SessionID], e.ID)
+	}
 	if e.Source == SourceOpenCode {
 		m.eventSeqs[convSeq{e.ConversationID, e.Seq}] = true
 	}
@@ -335,6 +342,10 @@ func (m *Memory) indexEvent(e Event) {
 		delete(m.events, e.ID)
 		ids := m.eventsBySession[e.SessionID]
 		m.eventsBySession[e.SessionID] = ids[:len(ids)-1]
+		if noted(e.Name) {
+			ids := m.notedBySession[e.SessionID]
+			m.notedBySession[e.SessionID] = ids[:len(ids)-1]
+		}
 		if e.Source == SourceOpenCode {
 			delete(m.eventSeqs, convSeq{e.ConversationID, e.Seq})
 		}
@@ -1756,10 +1767,19 @@ func (s memConversations) LastMessages(_ context.Context, orgID string, sessionI
 	return out, nil
 }
 
-// AttentionEvents implements ConversationStore.
+// noted reports whether an event is one the sessions listing reads.
 //
 // @decision(DL-305)
-func (s memConversations) AttentionEvents(_ context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]AttentionEvent, error) {
+func noted(name string) bool {
+	return slices.Contains(AttentionNames, name) || slices.Contains(WordNames, name)
+}
+
+// AttentionEvents implements ConversationStore. From the newest event
+// back, so whether an ask's conversation has ended a turn since is known
+// when the ask is reached.
+//
+// @decision(DL-305)
+func (s memConversations) AttentionEvents(_ context.Context, orgID string, sessionIDs []string, perKind int) (map[string][]AttentionEvent, error) {
 	defer s.m.lock()()
 	out := map[string][]AttentionEvent{}
 	for _, id := range sessionIDs {
@@ -1767,18 +1787,37 @@ func (s memConversations) AttentionEvents(_ context.Context, orgID string, sessi
 			continue
 		}
 		var found []AttentionEvent
-		ids := s.sessionEvents(id)
-		for i := len(ids) - 1; i >= 0 && len(found) < perSession; i-- {
+		turns, asks := 0, 0
+		ended := map[string]bool{}
+		ids := s.m.notedBySession[id]
+		for i := len(ids) - 1; i >= 0 && (turns < perKind || asks < perKind); i-- {
 			e := s.m.events[ids[i]]
 			conv, ok := s.m.conversations[e.ConversationID]
-			if !ok || e.OrgID != orgID || !slices.Contains(AttentionNames, e.Name) {
+			if !ok || e.OrgID != orgID {
 				continue
 			}
-			e = copyEvent(e)
-			if e.Source != SourceEphemeral {
-				e.Raw = nil
+			a := AttentionEvent{Root: conv.IsRoot()}
+			switch {
+			case slices.Contains(TurnNames, e.Name):
+				if e.Name != TurnStarted {
+					ended[e.ConversationID] = true
+				}
+				if turns++; turns > perKind {
+					continue
+				}
+			case slices.Contains(AskNames, e.Name) && e.Source == SourceEphemeral:
+				if asks++; asks > perKind {
+					continue
+				}
+				a.Ended = AskOpened(e.Name) && ended[e.ConversationID]
+			default:
+				continue
 			}
-			found = append(found, AttentionEvent{Event: e, Root: conv.IsRoot()})
+			a.Event = copyEvent(e)
+			if e.Source != SourceEphemeral {
+				a.Event.Raw = nil
+			}
+			found = append(found, a)
 		}
 		if len(found) > 0 {
 			slices.Reverse(found)
@@ -1799,7 +1838,7 @@ func (s memConversations) TurnWords(_ context.Context, orgID string, sessionIDs 
 			continue
 		}
 		var found []Event
-		ids := s.sessionEvents(id)
+		ids := s.m.notedBySession[id]
 		for i := len(ids) - 1; i >= 0 && len(found) < perSession; i-- {
 			e := s.m.events[ids[i]]
 			conv, ok := s.m.conversations[e.ConversationID]

@@ -79,17 +79,27 @@ func (q *Queries) AppendAdminEvent(ctx context.Context, arg AppendAdminEventPara
 const attentionEvents = `-- name: AttentionEvents :many
 select e.id, e.session_id, e.conversation_id, e.source, e.pos, e.name, e.at, e.created_at,
        (case when e.source = 'ephemeral' then e.raw end)::bytea as raw,
-       (c.parent_opencode_id is null)::boolean as root
+       (c.parent_opencode_id is null)::boolean as root,
+       (e.name in ('permission.asked', 'form.created') and exists (
+           select 1 from events t
+           where t.session_id = e.session_id and t.conversation_id = e.conversation_id and t.pos > e.pos
+             and t.name in ('session.execution.succeeded', 'session.execution.failed',
+                            'session.execution.interrupted')))::boolean as ended
 from unnest($2::text[]) as s(id)
 cross join lateral (
-    select id, org_id, session_id, conversation_id, source, seq, pos, name, text, at, raw, created_at from events
-    where events.session_id = s.id and events.org_id = $1
-      and events.name in ('session.execution.started', 'session.execution.succeeded',
-                          'session.execution.failed', 'session.execution.interrupted',
-                          'permission.asked', 'permission.replied',
-                          'form.created', 'form.replied', 'form.cancelled')
-    order by events.pos desc
-    limit $3
+    (select id, org_id, session_id, conversation_id, source, seq, pos, name, text, at, raw, created_at from events
+     where events.session_id = s.id and events.org_id = $1
+       and events.name in ('session.execution.started', 'session.execution.succeeded',
+                           'session.execution.failed', 'session.execution.interrupted')
+     order by events.pos desc
+     limit $3)
+    union all
+    (select id, org_id, session_id, conversation_id, source, seq, pos, name, text, at, raw, created_at from events
+     where events.session_id = s.id and events.org_id = $1 and events.source = 'ephemeral'
+       and events.name in ('permission.asked', 'permission.replied',
+                           'form.created', 'form.replied', 'form.cancelled')
+     order by events.pos desc
+     limit $3)
 ) e
 join conversations c on c.id = e.conversation_id
 order by e.session_id, e.pos
@@ -98,7 +108,7 @@ order by e.session_id, e.pos
 type AttentionEventsParams struct {
 	OrgID      string
 	SessionIds []string
-	PerSession int32
+	PerKind    int32
 }
 
 type AttentionEventsRow struct {
@@ -112,13 +122,15 @@ type AttentionEventsRow struct {
 	CreatedAt      pgtype.Timestamptz
 	Raw            []byte
 	Root           bool
+	Ended          bool
 }
 
-// Each session's newest turn and ask frames, oldest first. The names are
-// literals so that events_attention serves it. A turn frame's raw is left
-// out: only an ask's is read. @decision(DL-305)
+// Each session's newest turn frames and its newest ask frames, oldest
+// first: apart, so that neither kind pushes the other out. The names are
+// literals so that events_attention and events_ephemeral serve them. A
+// turn frame's raw is left out: only an ask's is read. @decision(DL-305)
 func (q *Queries) AttentionEvents(ctx context.Context, arg AttentionEventsParams) ([]AttentionEventsRow, error) {
-	rows, err := q.db.Query(ctx, attentionEvents, arg.OrgID, arg.SessionIds, arg.PerSession)
+	rows, err := q.db.Query(ctx, attentionEvents, arg.OrgID, arg.SessionIds, arg.PerKind)
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +149,7 @@ func (q *Queries) AttentionEvents(ctx context.Context, arg AttentionEventsParams
 			&i.CreatedAt,
 			&i.Raw,
 			&i.Root,
+			&i.Ended,
 		); err != nil {
 			return nil, err
 		}

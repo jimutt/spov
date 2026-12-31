@@ -19,12 +19,15 @@
     if (drawn !== undefined && next !== drawn) settling.moved();
     drawn = next;
   });
-  // A row that grew moved the ones below it.
+  // A row that grew moved the ones below it, and so does anything that
+  // comes or goes above the list, which changes the height of the page's
+  // own column.
   let rows = $state<HTMLElement | null>(null);
   $effect(() => {
     if (!rows || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(() => settling.moved());
     watch.observe(rows);
+    watch.observe(rows.closest('main') ?? document.body);
     return () => watch.disconnect();
   });
 </script>

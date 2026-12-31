@@ -1,6 +1,6 @@
 import { probe } from "./api/client";
 import type { Session } from "./format";
-import { keepSession, keptSession } from "./kept";
+import { clearKept, keepSession, keptSession } from "./kept";
 import type { Conversation } from "./timeline";
 
 /** How long the pointer rests on a row, in ms, before it is read ahead. */
@@ -13,7 +13,8 @@ const warmed = new Map<string, number>();
 /**
  * warm reads a session's conversation because the reader is about to open
  * it, and its row when this tab holds none. Store reads only, through
- * `probe`: a failure here is nobody's concern yet, a 401 included.
+ * `probe`: a failure here is nobody's concern yet, a 401 included, but that what
+ * the tab keeps goes with it.
  *
  * @decision(DL-302)
  */
@@ -27,6 +28,7 @@ export async function warm(ref: string): Promise<void> {
       probe.GET("/api/v1/sessions/{ref}/messages", { params }),
       keptSession(ref)?.session ? undefined : probe.GET("/api/v1/sessions/{ref}", { params }),
     ]);
+    if ([messages, session].some((r) => r?.response.status === 401)) clearKept();
     if (!messages.response.ok) return;
     keepSession(ref, {
       read: (messages.data?.conversations ?? []) as Conversation[],
@@ -42,6 +44,7 @@ export async function warm(ref: string): Promise<void> {
 export async function readConversations(ref: string): Promise<Conversation[] | undefined> {
   try {
     const { data, response } = await probe.GET("/api/v1/sessions/{ref}/messages", { params: { path: { ref } } });
+    if (response.status === 401) clearKept();
     return response.ok ? ((data?.conversations ?? []) as Conversation[]) : undefined;
   } catch {
     return undefined;

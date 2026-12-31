@@ -14,7 +14,7 @@ const stub = vi.hoisted(() => {
 
 import { nav } from "./api/client";
 import { keepList, keepMe, keptSession } from "./kept";
-import { RestMs, about, forgetWarmed, warm } from "./warm";
+import { RestMs, about, forgetWarmed, readConversations, warm } from "./warm";
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -41,8 +41,13 @@ describe("reading a session ahead", () => {
   it("keeps nothing of a refusal and sends nobody to sign in", async () => {
     const go = vi.spyOn(nav, "go").mockImplementation(() => {});
     stub.answer(401);
+    keepList([{ id: "b" } as never]);
     await warm("a");
     expect(keptSession("a")).toBeUndefined();
+    expect(Object.keys(sessionStorage), "what the tab kept goes with it").toEqual([]);
+    keepMe({ user_id: "u" });
+    await readConversations("a");
+    expect(Object.keys(sessionStorage)).toEqual([]);
     expect(go).not.toHaveBeenCalled();
     go.mockRestore();
   });

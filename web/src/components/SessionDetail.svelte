@@ -146,7 +146,7 @@
   import Outline from './Outline.svelte';
   import { Grow, Settle, Travel, type Lift, arrive, dim, land, liftFrom, ms, sheetFrom, unroll } from '../lib/motion';
   import After from './After.svelte';
-  import { FirstFor, activated, dropFirst, dropSession, keepOpened, keepSession, keptBy, keptFirst, keptSession, prerendering } from '../lib/kept';
+  import { FirstFor, activated, dropFirst, dropSession, keepOpened, keepSession, keptBy, keptFirst, keptSession, onOtherUser, prerendering } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
@@ -396,6 +396,21 @@
       pending = [];
     };
   });
+
+  // Nothing kept for one user is shown to the next. The log is opened again
+  // from its start, not from where the kept one ended. @decision(DL-302)
+  $effect(() =>
+    onOtherUser(() => {
+      session.data = undefined;
+      jobs.data = undefined;
+      read = [];
+      activity = [];
+      streamEpoch++;
+      void session.refresh();
+      void jobs.refresh();
+      void loadTranscript(new AbortController().signal);
+    }),
+  );
 
   /**
    * The conversation and the live stream laid on one timeline, with

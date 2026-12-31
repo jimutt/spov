@@ -150,7 +150,8 @@ export const keptMe = (): KeptMe | undefined => get<KeptMe>(MeKey);
 export function keepMe(me: KeptMe): void {
   if (prerendering()) return;
   // A new tab holds nobody's, which says nothing of the browser's own.
-  if (parse<KeptMe>(MeKey)?.user_id !== me.user_id) clearTab();
+  const before = parse<KeptMe>(MeKey)?.user_id;
+  if (before !== me.user_id) clearTab();
   onlyFor(me.user_id);
   mine = me.user_id;
   try {
@@ -158,6 +159,21 @@ export function keepMe(me: KeptMe): void {
   } catch {
     /* full or unavailable: nothing is kept */
   }
+  if (before !== undefined && before !== me.user_id) window.dispatchEvent(new Event(OtherUser));
+}
+
+const OtherUser = "spov:other-user";
+
+/**
+ * onOtherUser calls back when `/me` names another user than the one this
+ * tab's entries were for, whichever part of the page asked. What was drawn
+ * from them has to go. It returns the way to stop listening.
+ *
+ * @decision(DL-302)
+ */
+export function onOtherUser(drop: () => void): () => void {
+  window.addEventListener(OtherUser, drop);
+  return () => window.removeEventListener(OtherUser, drop);
 }
 
 export const keptList = (): Session[] | undefined => get<{ sessions: Session[] }>(ListKey)?.sessions;

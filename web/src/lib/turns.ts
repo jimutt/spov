@@ -87,12 +87,17 @@ export function tally(events: readonly LogEvent[]): Tally {
  * turn runs starts its own, and ends the one before. One still waiting or
  * cancelled has none. `live` is whether a turn is running now: one with no
  * end otherwise was cut off by the session's.
+ *
+ * An execution starts before the message it reads is delivered, so a start
+ * alone does not reopen the turn before; work without a message does.
  */
 export function turnsOf(log: readonly LogEvent[], children: ReadonlySet<string>, live: boolean): Turn[] {
   const out: Turn[] = [];
   const written = new Map<string, string>();
   let since: LogEvent[] = [];
   let latest = 0;
+  // A start whose message or work is still to come.
+  let started = false;
   const close = () => {
     const turn = out.at(-1);
     if (!turn) return;
@@ -112,16 +117,30 @@ export function turnsOf(log: readonly LogEvent[], children: ReadonlySet<string>,
       out.push({ key: messageKey(e.message), ask: written.get(e.message)!, answer: "", from: at, to: undefined, calls: 0, files: [], failed: false, cut: false });
       written.delete(e.message);
       since = [];
+      started = false;
       continue;
     }
     const turn = out.at(-1);
     if (!turn) continue;
     since.push(e);
+    if (e.name === "session.execution.started") {
+      started = true;
+      continue;
+    }
+    const works = e.name === "session.tool.input.started" || (e.name === "session.text.ended" && !!e.text?.trim());
+    if (works && started) {
+      turn.to = undefined;
+      started = false;
+    }
     if (e.name === "session.text.ended" && e.text?.trim()) turn.answer = e.text.trim();
     else if (e.source === "opencode" && TurnEnders.includes(e.name)) {
-      turn.to = at;
-      turn.failed = e.name.endsWith(".failed");
-    } else if (e.name === "session.execution.started") turn.to = undefined;
+      // One that ended with nothing done leaves the turn before as it was.
+      if (!started || turn.to === undefined) {
+        turn.to = at;
+        turn.failed = e.name.endsWith(".failed");
+      }
+      started = false;
+    }
   }
   close();
   const last = out.at(-1);

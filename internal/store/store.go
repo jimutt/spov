@@ -1199,17 +1199,25 @@ type Event struct {
 	CreatedAt time.Time
 }
 
-// AttentionNames are the events that say whether a session works, asks
-// or waits: a turn's frames and an ask's. The events_attention index and
-// its query name the same ones.
+// TurnStarted is the frame a turn begins with; the others in TurnNames
+// end one.
+const TurnStarted = "session.execution.started"
+
+// TurnNames and AskNames are the events that say whether a session works,
+// asks or waits, and AttentionNames both. The events_attention index
+// names them all, and the AttentionEvents query each kind.
 //
 // @decision(DL-305)
-var AttentionNames = []string{
-	"session.execution.started", "session.execution.succeeded",
-	"session.execution.failed", "session.execution.interrupted",
-	"permission.asked", "permission.replied",
-	"form.created", "form.replied", "form.cancelled",
-}
+var (
+	TurnNames = []string{
+		TurnStarted, "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted",
+	}
+	AskNames       = []string{"permission.asked", "permission.replied", "form.created", "form.replied", "form.cancelled"}
+	AttentionNames = slices.Concat(TurnNames, AskNames)
+)
+
+// AskOpened reports the ask events that open one; the others settle it.
+func AskOpened(name string) bool { return name == "permission.asked" || name == "form.created" }
 
 // WordNames are the events that hold what was said: the agent's finished
 // text, and a message put in its inbox. The events_words index and its
@@ -1225,6 +1233,9 @@ var WordNames = []string{"session.text.ended", "session.inbox.enqueued"}
 type AttentionEvent struct {
 	Event Event
 	Root  bool
+	// Ended marks an ask whose conversation has ended a turn since, which
+	// drops it. That end can be older than the turn frames read with it.
+	Ended bool
 }
 
 // ConversationStore holds conversations, their messages and their
@@ -1284,12 +1295,12 @@ type ConversationStore interface {
 	// @decision(DL-148)
 	LastMessages(ctx context.Context, orgID string, sessionIDs []string) (map[string]Message, error)
 	// AttentionEvents answers the list page in one query: each session's
-	// newest events named in AttentionNames that belong to a
-	// conversation, at most perSession of them, oldest first, keyed by
-	// session ID. Raw is set on an ephemeral one only.
+	// newest events named in TurnNames and its newest in AskNames that
+	// belong to a conversation, at most perKind of either, oldest first,
+	// keyed by session ID. Raw is set on an ephemeral one only.
 	//
 	// @decision(DL-305)
-	AttentionEvents(ctx context.Context, orgID string, sessionIDs []string, perSession int) (map[string][]AttentionEvent, error)
+	AttentionEvents(ctx context.Context, orgID string, sessionIDs []string, perKind int) (map[string][]AttentionEvent, error)
 	// TurnWords answers the list page in one query: each session's
 	// newest events named in WordNames in a root conversation, at most
 	// perSession of them, oldest first, keyed by session ID.

@@ -29,6 +29,12 @@ func attn(minute int, conv, name, id string) store.AttentionEvent {
 	return store.AttentionEvent{Event: ev, Root: conv == "root"}
 }
 
+// dropped is an ask whose conversation has ended a turn since.
+func dropped(a store.AttentionEvent) store.AttentionEvent {
+	a.Ended = true
+	return a
+}
+
 // TestAttentionIsReadFromTheTurnAndItsAsks decides a session's attention
 // by the rules the page reads its own log with.
 //
@@ -45,19 +51,21 @@ func TestAttentionIsReadFromTheTurnAndItsAsks(t *testing.T) {
 		sub    bool
 	}{
 		"nothing yet waits for the first message": {nil, AttentionTurn, 0, "", 0, false},
-		"a turn runs":                 {[]store.AttentionEvent{attn(1, "root", started, "")}, AttentionWorking, 1, "", 0, false},
-		"a turn is over":              {[]store.AttentionEvent{attn(1, "root", started, ""), attn(4, "root", done, "")}, AttentionTurn, 4, "", 0, false},
-		"a permission is asked":       {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1")}, AttentionAsking, 2, "per_1", 1, false},
-		"it was answered":             {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventPermissionReplied, "per_1")}, AttentionWorking, 1, "", 0, false},
-		"the oldest of two":           {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventFormCreated, "frm_1")}, AttentionAsking, 2, "per_1", 2, false},
-		"the second is left":          {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventFormCreated, "frm_1"), attn(4, "root", eventPermissionReplied, "per_1")}, AttentionAsking, 3, "frm_1", 1, false},
-		"an interrupt drops it":       {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", interrupted, "")}, AttentionTurn, 3, "", 0, false},
-		"a subagent asks":             {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "kid", eventPermissionAsked, "per_1")}, AttentionAsking, 3, "per_1", 1, true},
-		"a subagent's own end":        {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "kid", done, "")}, AttentionWorking, 1, "", 0, false},
-		"a subagent works on":         {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "root", done, "")}, AttentionWorking, 2, "", 0, false},
-		"an interrupt ends both":      {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "root", interrupted, "")}, AttentionTurn, 3, "", 0, false},
-		"an earlier run's turn":       {[]store.AttentionEvent{attn(-9, "root", started, ""), attn(-8, "root", eventPermissionAsked, "per_1")}, AttentionTurn, 0, "", 0, false},
-		"a turn longer than was read": {slices.Repeat([]store.AttentionEvent{attn(3, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventPermissionReplied, "per_1")}, attentionFrames/2), AttentionWorking, 3, "", 0, false},
+		"a turn runs":                      {[]store.AttentionEvent{attn(1, "root", started, "")}, AttentionWorking, 1, "", 0, false},
+		"a turn is over":                   {[]store.AttentionEvent{attn(1, "root", started, ""), attn(4, "root", done, "")}, AttentionTurn, 4, "", 0, false},
+		"a permission is asked":            {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1")}, AttentionAsking, 2, "per_1", 1, false},
+		"it was answered":                  {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventPermissionReplied, "per_1")}, AttentionWorking, 1, "", 0, false},
+		"the oldest of two":                {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventFormCreated, "frm_1")}, AttentionAsking, 2, "per_1", 2, false},
+		"the second is left":               {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", eventFormCreated, "frm_1"), attn(4, "root", eventPermissionReplied, "per_1")}, AttentionAsking, 3, "frm_1", 1, false},
+		"an interrupt drops it":            {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "root", eventPermissionAsked, "per_1"), attn(3, "root", interrupted, "")}, AttentionTurn, 3, "", 0, false},
+		"a subagent asks":                  {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "kid", eventPermissionAsked, "per_1")}, AttentionAsking, 3, "per_1", 1, true},
+		"a subagent's own end":             {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "kid", done, "")}, AttentionWorking, 1, "", 0, false},
+		"a subagent works on":              {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "root", done, "")}, AttentionWorking, 2, "", 0, false},
+		"an interrupt ends both":           {[]store.AttentionEvent{attn(1, "root", started, ""), attn(2, "kid", started, ""), attn(3, "root", interrupted, "")}, AttentionTurn, 3, "", 0, false},
+		"an earlier run's turn":            {[]store.AttentionEvent{attn(-9, "root", started, ""), attn(-8, "root", eventPermissionAsked, "per_1")}, AttentionTurn, 0, "", 0, false},
+		"a turn longer than was read":      {slices.Repeat([]store.AttentionEvent{attn(3, "kid", started, ""), attn(3, "kid", done, "")}, attentionFrames/2), AttentionWorking, 3, "", 0, false},
+		"an ask before a long log's turns": {append([]store.AttentionEvent{attn(2, "root", eventPermissionAsked, "per_1")}, slices.Repeat([]store.AttentionEvent{attn(3, "kid", started, ""), attn(3, "kid", done, "")}, attentionFrames/2)...), AttentionAsking, 2, "per_1", 1, false},
+		"an ask its turn's end dropped":    {[]store.AttentionEvent{dropped(attn(2, "root", eventPermissionAsked, "per_1")), attn(4, "root", done, "")}, AttentionTurn, 4, "", 0, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := attentionOf(tc.frames, run)
@@ -197,15 +205,16 @@ func TestTheListingSaysWhoWaitsForItsOwner(t *testing.T) {
 // @decision(DL-305)
 func TestTheAttentionIndexNamesTheEventsItIsReadBy(t *testing.T) {
 	dir := filepath.Join("..", "store", "postgres")
-	for _, path := range []string{
-		filepath.Join(dir, "migrations", "00048_events_attention.sql"), filepath.Join(dir, "queries", "queries.sql"),
+	for path, lists := range map[string][][]string{
+		filepath.Join(dir, "migrations", "00048_events_attention.sql"): {store.AttentionNames, store.WordNames},
+		filepath.Join(dir, "queries", "queries.sql"):                   {store.TurnNames, store.AskNames, store.WordNames, store.TurnNames[1:]},
 	} {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(raw)), " ")
-		for _, names := range [][]string{store.AttentionNames, store.WordNames} {
+		for _, names := range lists {
 			if want := "name in ('" + strings.Join(names, "', '") + "')"; !strings.Contains(text, want) {
 				t.Errorf("%s does not say\n%s", path, want)
 			}
