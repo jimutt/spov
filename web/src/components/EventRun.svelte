@@ -21,7 +21,7 @@
     type EventEntry,
   } from '../lib/timeline';
   import { touchFirst } from '../lib/steer';
-  import { Grow, Small, dim, unfold, unroll } from '../lib/motion';
+  import { Grow, Small, dim, moving, roll, unfold, unroll } from '../lib/motion';
   import { lockScroll } from '../lib/scrolllock';
   import Icon from './Icon.svelte';
   import { secondary, textButton } from './ui';
@@ -44,6 +44,10 @@
   const summary = $derived(runSummary(events));
   // @decision(DL-168)
   const latest = $derived(live && !open ? latestAction(events) : '');
+  const latestKey = $derived(events.at(-1)?.key);
+
+  // A line that joins the newest run comes up; those drawn with it do not.
+  const next = (_: Element) => moving(live ? Grow : 0, (t, u) => `opacity:${t};transform:translateY(${6 * u}px)`);
 
   // Whether the page is wide enough to open a run in place. Without
   // matchMedia (jsdom) it is.
@@ -184,7 +188,7 @@
         {@const detail = toolDetail(entry.calls.input)}
         {@const failed = entry.calls.state === 'failed'}
         {@const isOpen = opened.has(entry.key)}
-        <li class="min-w-0" data-testid="tool-call">
+        <li class="min-w-0" in:next data-testid="tool-call">
           <button
             type="button"
             class="flex w-full min-w-0 cursor-pointer items-baseline border-0 bg-transparent p-0 text-left font-mono text-sm leading-[1.7] text-soft hover:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-1"
@@ -250,7 +254,13 @@
       </button>
       {#if latest}
         <!-- @decision(DL-168) -->
-        <span class="min-w-0 truncate font-mono text-sm text-faint" data-testid="run-latest">· {latest}</span>
+        <!-- One action rolls into the next; the same one only says more.
+             @decision(DL-318) -->
+        <span class="grid min-w-0 font-mono text-sm text-faint *:[grid-area:1/1]" data-testid="run-latest">
+          {#key latestKey}
+            <span class="min-w-0 truncate" in:roll out:roll={{ out: true }}>· {latest}</span>
+          {/key}
+        </span>
       {/if}
     </div>
   {/if}
