@@ -3,8 +3,7 @@
   // Reads from the store, not the sandbox.
   //
   // @decision(DL-058) @decision(DL-018) @decision(DL-057) @decision(DL-106) @decision(DL-113)
-  import { tick, untrack } from 'svelte';
-  import { SvelteSet } from 'svelte/reactivity';
+  import { tick } from 'svelte';
   import { ApiError, api, unwrap } from '../lib/api/client';
   import { resource } from '../lib/resource.svelte';
   import {
@@ -29,23 +28,16 @@
     withLoggedChildren,
     recordingStopped,
   } from '../lib/timeline';
-  import { held } from '../lib/transcriptwindow';
   import { render } from '../lib/markdown';
   import { pullRequests } from '../lib/deliverables';
   import {
-    type Echo,
-    type EchoTrack,
-    Failed,
     cancel,
     composerInteractive,
     composerShown,
-    dragDismisses,
     inboxClosed,
-    echoNote,
     send,
     turnInFlight,
     turnsEnded,
-    unseen,
     compacting,
   } from '../lib/steer';
   import { endQuestion, endable, ended } from '../lib/jobcontrols';
@@ -79,6 +71,9 @@
   import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
   import Outline from './Outline.svelte';
+  import { Cancelling, Echoes, HeldMessage } from '../lib/sending.svelte';
+  import { DetailsSheet } from '../lib/detailssheet.svelte';
+  import { Dock } from '../lib/dock.svelte';
   import { OutlineView } from '../lib/outlineview.svelte';
   import { ReadingPlace } from '../lib/readingplace.svelte';
   import { SinceLeft } from '../lib/sinceleft.svelte';
@@ -95,20 +90,16 @@
   import ReportPreview from './ReportPreview.svelte';
   import SessionFacts from './SessionFacts.svelte';
   import SubagentList from './SubagentList.svelte';
-  import { Grow, Settle, Travel, dim, ms, sheetFrom } from '../lib/motion';
+  import { dim } from '../lib/motion';
   import {
-    FirstFor,
     activated,
-    dropFirst,
     dropSession,
     keepOpened,
     keepSession,
-    keptFirst,
     keptSession,
     onOtherUser,
     prerendering,
   } from '../lib/kept';
-  import { lockScroll } from '../lib/scrolllock';
   import SubagentBar from './SubagentBar.svelte';
   import Composer from './Composer.svelte';
   import ConfirmAct from './ConfirmAct.svelte';
@@ -138,54 +129,20 @@
   // @decision(DL-113)
   let agent = $state(search === null ? '' : agentOf(search));
 
-  // Messages this browser has sent and the session has not said back.
-  // Held here, not in the composer: an echo sorts, keys and renders as
-  // the message it is about to become, on this transcript.
-  //
-  // @decision(DL-059)
-  let echoes = $state<Echo[]>([]);
   const arrivals = new Arrivals(
     () => viewing,
     () => place.landing,
   );
-  const track: EchoTrack = {
-    open: (e: Echo) => {
-      startSendFailure = undefined;
-      outline.open = false;
-      since.caughtUp = true;
-      // One held until the sandbox is up stays where it is. @decision(DL-229)
-      arrivals.leaves(e.waiting ? undefined : messageKey(e.key));
-      echoes = [...echoes, e];
-      void place.backToEnd();
-    },
-    sent: (key: string, id: string) =>
-      (echoes = echoes.map((e) => (e.key === key ? { ...e, id, sending: false } : e))),
-    failed: (key: string) => (echoes = echoes.filter((e) => e.key !== key)),
-  };
-  // Reconciled by filtering on every render, never removed on arrival:
-  // pruning it in an effect would re-dirty its own dependency.
-  //
-  // @decision(DL-059)
   // The images this page sent, by message id, for the page's life.
   // @decision(DL-206)
   const sent = new SentImages();
   let sentVersion = $state(0);
   $effect(() => sent.subscribe(() => sentVersion++));
-  const keptImages = (id: string | undefined) => (sentVersion, sent.get(id));
+  const keptImages = (id: string | undefined) => {
+    void sentVersion;
+    return sent.get(id);
+  };
 
-  const echoing = $derived(
-    unseen(echoes, conversations, activity).map((e) => ({
-      key: e.key,
-      id: e.id,
-      at: e.at,
-      text: e.text,
-      note: echoNote(e),
-      // @decision(DL-212)
-      ...(e.skills?.length ? { skills: e.skills } : {}),
-      // @decision(DL-206)
-      ...(e.images ? { images: e.images } : {}),
-    })),
-  );
 
   let now = $state(new Date());
   $effect(() => {
@@ -217,6 +174,16 @@
   const conversations = $derived(withLoggedChildren(log.read, log.activity));
   const activity = $derived(log.activity);
 
+  const echoes = new Echoes(() => conversations, () => activity, () => s?.state, (e) => {
+    held.failure = undefined;
+    outline.open = false;
+    since.caughtUp = true;
+    // One held until the sandbox is up stays where it is. @decision(DL-229)
+    arrivals.leaves(e.waiting ? undefined : messageKey(e.key));
+    void place.backToEnd();
+  });
+  const cancelling = new Cancelling(ref);
+
   // Nothing kept for one user is shown to the next. The log is opened again
   // from its start, not from where the kept one ended. @decision(DL-302)
   $effect(() =>
@@ -236,7 +203,7 @@
    *
    * @decision(DL-058)
    */
-  const timelines = $derived(buildTimelines(conversations, activity, echoing, inboxEnded));
+  const timelines = $derived(buildTimelines(conversations, activity, echoes.drawn, inboxEnded));
   // The subagents the page holds, and the view the address names: a
   // subagent's own list when it is one of them, else the main
   // conversation. An id that is none of them is a note, never an error,
@@ -276,26 +243,6 @@
   // The model the session is on: the log's newest selection, else its
   // launch's. @decision(DL-014)
   const model = $derived(currentModel(activity, s?.model, children));
-
-  // Cancelling a queued message. Whether it was still waiting is read from
-  // the log, so the row says "Cancelling…" until the log says either way.
-  //
-  // @decision(DL-019)
-  const cancelling = new SvelteSet<string>();
-  let messageCancelFailure = $state<unknown>(undefined);
-  async function cancelQueued(id: string) {
-    if (cancelling.has(id)) return;
-    cancelling.add(id);
-    messageCancelFailure = undefined;
-    try {
-      await cancel(id, (msg) =>
-        api.DELETE('/api/v1/sessions/{ref}/messages/{id}', { params: { path: { ref, id: msg } } }),
-      );
-    } catch (err) {
-      cancelling.delete(id);
-      messageCancelFailure = err;
-    }
-  }
 
   // Whether a turn is running, read out of the log already held rather
   // than asked of anything. Decides whether Interrupt is drawn.
@@ -414,121 +361,6 @@
   // `stopped` -> `starting`. @decision(DL-229)
   const tailClosed = $derived(log.ended && !followsAResume(log.ended, sawStopped, s?.state));
 
-  // One message held in browser memory while an interactive session's
-  // sandbox is starting, dispatched automatically once it runs.
-  //
-  // @decision(DL-229)
-  let queuedStart = $state<{ key: string; text: string } | null>(null);
-  let restored = $state<{ seq: number; text: string; key?: string } | null>(null);
-  let restoreSeq = 0;
-  let startSendFailure = $state<unknown>(undefined);
-
-  function queueStart(words: string, key: string): void {
-    startSendFailure = undefined;
-    queuedStart = { key, text: words };
-    track.open({ key, id: key, text: words.trim(), at: Date.now(), sending: false, waiting: true });
-  }
-
-  // What the page that started this session was told to say first. Kept
-  // until the sandbox has it, so a reload tries again under one id. It is
-  // sent by itself only into the run it was written for: a session that
-  // ended meanwhile, or one found long after, gives it back as a draft.
-  //
-  // @decision(DL-314)
-  const first = ref ? keptFirst(ref) : undefined;
-  let handedOver = false;
-  let neverSent = $state('');
-  $effect(() => {
-    const state = s?.state;
-    // What the server says now, not what the tab kept.
-    if (!first || handedOver || !session.loaded || !state || s?.job) return;
-    handedOver = true;
-    if ((state === 'starting' || state === 'running') && Date.now() - first.at < FirstFor) {
-      void activated().then(() => queuedStart ?? queueStart(first.text, first.key));
-      return;
-    }
-    dropFirst(ref);
-    untrack(() => giveBack(first.text));
-  });
-  /** Into the box, or onto the page where there is none. */
-  function giveBack(text: string): void {
-    if (interactiveComposer || resumeComposer) restored = { seq: ++restoreSeq, text };
-    else neverSent = text;
-  }
-
-  function cancelQueuedStart(): void {
-    dropFirst(ref);
-    if (!queuedStart) return;
-    const { key, text } = queuedStart;
-    queuedStart = null;
-    track.failed(key);
-    restored = { seq: ++restoreSeq, text };
-  }
-
-  $effect(() => {
-    const item = queuedStart;
-    if (!item) return;
-    const state = s?.state;
-    if (state === 'running' && !tailClosed) {
-      queuedStart = null;
-      untrack(() => {
-        const dispatchTrack: EchoTrack = {
-          open: (e) => {
-            echoes = echoes.some((x) => x.key === e.key)
-              ? echoes.map((x) => (x.key === e.key ? e : x))
-              : [...echoes, e];
-          },
-          sent: track.sent,
-          failed: track.failed,
-        };
-        void send(
-          item.text,
-          'steer',
-          (body) => api.POST('/api/v1/sessions/{ref}/messages', { params: { path: { ref } }, body }),
-          dispatchTrack,
-          item.key,
-          () => item.key,
-        ).then(() => dropFirst(ref), (err) => {
-          // Kept unless it was refused for good: a page that is left in
-          // the middle of this ends up here too.
-          const again = err instanceof Failed && err.replay !== '';
-          if (!again) dropFirst(ref);
-          startSendFailure = err instanceof Failed ? err.cause : err;
-          restored = { seq: ++restoreSeq, text: item.text, ...(again ? { key: item.key } : {}) };
-        });
-      });
-      return;
-    }
-    if (state === 'stopped' || state === 'failed' || tailClosed) {
-      dropFirst(ref);
-      queuedStart = null;
-      untrack(() => {
-        track.failed(item.key);
-        giveBack(item.text);
-      });
-    }
-  });
-
-  // Withdraw a resume-message echo if the resumed boot fails or its first
-  // message could not be delivered. @decision(DL-229)
-  let sawResumeBoot = false;
-  $effect(() => {
-    const state = s?.state;
-    const failedDelivery = activity.some((ev) => ev.name === 'spov.session.resume.message_failed');
-    untrack(() => {
-      const hasResumeEcho = echoes.some((e) => e.resuming && !e.sending);
-      if (!hasResumeEcho) {
-        sawResumeBoot = false;
-        return;
-      }
-      if (state === 'starting') sawResumeBoot = true;
-      if (failedDelivery || (sawResumeBoot && (state === 'failed' || state === 'stopped'))) {
-        echoes = echoes.filter((e) => !e.resuming);
-        sawResumeBoot = false;
-      }
-    });
-  });
-
   // Where a new session is: booting, or live with the composer drawn
   // for the main conversation. @decision(DL-154) @decision(DL-229)
   const phase = $derived(
@@ -538,9 +370,13 @@
   const resumeComposer = $derived(
     Boolean(s && !interactiveComposer && s.resume && resumeOffered(s.state, s.resume) && !job),
   );
-  $effect(() => {
-    if (!interactiveComposer && !resumeComposer) restored = null;
-  });
+  const held = new HeldMessage(ref, echoes, () => ({
+    state: s?.state,
+    closed: tailClosed,
+    job: s?.job != null,
+    known: session.loaded,
+    box: interactiveComposer || resumeComposer,
+  }));
   const hasHistory = $derived(
     conversations.some((c) => (c.messages?.length ?? 0) > 0) || activity.length > 0,
   );
@@ -622,11 +458,11 @@
     () => outline.open,
   );
   const outline = new OutlineView(place, () => blocks, () => {
-    if (infoOpen || sessionsSheet || previewOpen) return true;
+    if (sheet.open || sessionsSheet || previewOpen) return true;
     // Something open in the composer or over the page.
     const on = document.activeElement;
     return Boolean(
-      dock?.querySelector('[aria-expanded="true"], [role="listbox"]') || on?.closest('[popover], [role="dialog"], dialog'),
+      dock.el?.querySelector('[aria-expanded="true"], [role="listbox"]') || on?.closest('[popover], [role="dialog"], dialog'),
     );
   });
   const outlined = $derived(!viewing && asked(activity, children) > 1);
@@ -644,7 +480,7 @@
     outline.open = false;
     if (next === agent) return;
     agent = next;
-    infoOpen = false;
+    sheet.open = false;
     void place.backToEnd();
   }
   function go(ev: MouseEvent, next: string): void {
@@ -658,84 +494,8 @@
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   });
-  // A finger dragging the conversation while the composer's box has
-  // focus takes the focus away, which closes a phone's keyboard, as a
-  // chat app does. Touch only, and never for a drag inside the dock; a
-  // scroll the page makes itself is not a touch.
-  //
-  // @decision(DL-155)
-  $effect(() => {
-    let start: { y: number; inDock: boolean; focused: boolean } | undefined;
-    const box = () => document.getElementById('composer-text');
-    const onStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      start = t && e.touches.length === 1
-        ? { y: t.clientY, inDock: dock?.contains(e.target as Node) ?? false, focused: document.activeElement === box() }
-        : undefined;
-    };
-    const onMove = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (!t || !dragDismisses(start, t.clientY)) return;
-      start = undefined;
-      box()?.blur();
-    };
-    window.addEventListener('touchstart', onStart, { passive: true });
-    window.addEventListener('touchmove', onMove, { passive: true });
-    return () => {
-      window.removeEventListener('touchstart', onStart);
-      window.removeEventListener('touchmove', onMove);
-    };
-  });
-  // Below `lg` the sidebar is a sheet over the page, opened from the
-  // title bar. Escape closes it, focus moves in on open and back to the
-  // button on close, and the page behind does not scroll.
-  //
-  // @decision(DL-106)
-  let infoOpen = $state(false);
-  let infoLeaving = $state(false);
-  // It unfolds out of its button and folds back into it. The sheet is the
-  // same element as the wide page's panel, so this is no transition.
-  // @decision(DL-311)
-  function infoMotion(leaving: boolean): Animation | undefined {
-    const el = document.getElementById('session-details');
-    if (!el || !infoButton || wide || ms(Travel) === 0) return undefined;
-    const at = sheetFrom(el, infoButton.getBoundingClientRect());
-    const frames = [at(0), at(1)];
-    return el.animate(leaving ? frames.reverse() : frames, {
-      duration: leaving ? Grow : Travel,
-      easing: Settle,
-      fill: leaving ? 'forwards' : 'none',
-    });
-  }
-  async function openInfo(): Promise<void> {
-    infoOpen = true;
-    await tick();
-    infoMotion(false);
-  }
-  async function closeInfo(): Promise<void> {
-    if (!infoOpen || infoLeaving) return;
-    const run = infoMotion(true);
-    if (run) {
-      infoLeaving = true;
-      await run.finished.catch(() => {});
-    }
-    infoOpen = infoLeaving = false;
-    await tick();
-    run?.cancel();
-  }
-  let infoButton = $state<HTMLElement | null>(null);
-  let infoClose = $state<HTMLElement | null>(null);
-  let dock = $state<HTMLElement | null>(null);
-  // The dock's height, which the transcript's controls keep clear of when
-  // focus scrolls to them. @decision(DL-298)
-  let dockH = $state(0);
-  $effect(() => {
-    if (!dock || typeof ResizeObserver === 'undefined') return;
-    const el = dock;
-    const watch = new ResizeObserver(() => (dockH = el.offsetHeight));
-    watch.observe(el);
-    return () => watch.disconnect();
-  });
+  const dock = new Dock();
+  const sheet = new DetailsSheet(() => wide);
   // From `lg` the page has a bar of its own and the details are a panel
   // that opens and closes. Whether it is that wide decides which of the
   // two places holds End session; the rest is CSS.
@@ -743,7 +503,7 @@
   // @decision(DL-299)
   const wideWindow = new Media('(min-width: 64rem)', (matches) => {
     // The sheet is a panel there, and its page scrolls.
-    if (matches) infoOpen = sessionsSheet = false;
+    if (matches) sheet.open = sessionsSheet = false;
   });
   const wide = $derived(wideWindow.matches);
   async function dismissEndFailure(): Promise<void> {
@@ -786,21 +546,6 @@
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
-  $effect(() => {
-    if (!infoOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') void closeInfo();
-    };
-    window.addEventListener('keydown', onKey);
-    const release = lockScroll();
-    const frame = requestAnimationFrame(() => infoClose?.focus());
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      release();
-      cancelAnimationFrame(frame);
-      infoButton?.focus();
-    };
   });
 </script>
 
@@ -862,7 +607,7 @@
       <!-- One block, so the transcript's margins collapse as they always
            have, while the column around it is a flex column.
            @decision(DL-154) -->
-      <div class="transcript" style:--dock-h="{dockH}px">
+      <div class="transcript" style:--dock-h="{dock.height}px">
         <!-- Below `lg`: one slim bar that stays on screen, with the way back,
              the title, the state and the button for everything else. The
              page's own header has scrolled away by then.
@@ -873,9 +618,9 @@
           outline={outlined ? outline : undefined}
           sheet={sessionsSheet}
           onsheet={() => (sessionsSheet = true)}
-          details={infoOpen}
-          ondetails={() => (infoOpen ? closeInfo() : openInfo())}
-          bind:detailsButton={infoButton}
+          details={sheet.open}
+          ondetails={sheet.toggle}
+          bind:detailsButton={sheet.opener}
         />
 
         <!-- A subagent's view: the way back, its heading and its siblings.
@@ -933,9 +678,9 @@
             live={!viewing && inFlight}
             open={composerShown(s.state, log.ended)}
             {asks}
-            held={queuedStart ? { key: messageKey(queuedStart.key), cancel: cancelQueuedStart } : undefined}
-            {cancelling}
-            oncancel={cancelQueued}
+            held={held.message ? { key: messageKey(held.message.key), cancel: held.withdraw } : undefined}
+            cancelling={cancelling.ids}
+            oncancel={cancelling.cancel}
             images={keptImages}
             kids={timelines.children}
             {askingIn}
@@ -977,17 +722,17 @@
           <div class="mt-4 max-w-[var(--log-w)]"><Problem error={log.tailError} what="the activity tail" /></div>
         {/if}
 
-        {#if messageCancelFailure}
-          <div class="mt-4"><Problem error={messageCancelFailure} what="cancelling that message" /></div>
+        {#if cancelling.failure}
+          <div class="mt-4"><Problem error={cancelling.failure} what="cancelling that message" /></div>
         {/if}
-        {#if startSendFailure}
-          <div class="mt-4"><Problem error={startSendFailure} what="that message" /></div>
+        {#if held.failure}
+          <div class="mt-4"><Problem error={held.failure} what="that message" /></div>
         {/if}
         <!-- @decision(DL-314) -->
-        {#if neverSent}
+        {#if held.neverSent}
           <div class="mt-4 max-w-[var(--log-w)] text-md" data-testid="never-sent">
             <p class="m-0 text-soft">The session ended before this was sent:</p>
-            <p class="m-0 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{neverSent}</p>
+            <p class="m-0 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{held.neverSent}</p>
           </div>
         {/if}
 
@@ -1021,7 +766,7 @@
         class="sticky bottom-0 z-[15] mt-auto {viewing || interactiveComposer || resumeComposer
           ? `border-t pt-2 max-lg:-mx-[var(--page-pad-x)] max-lg:border-rule max-lg:bg-raised max-lg:px-[var(--page-pad-x)] max-lg:pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:-mx-2 lg:bg-paper lg:px-2 lg:pb-4 ${place.atEnd ? 'lg:border-transparent' : 'lg:border-rule'}`
           : ''}"
-        bind:this={dock}
+        bind:this={dock.el}
         data-testid="dock"
       >
       <!-- Shown whenever the reader is not AT the end, measured fresh, not
@@ -1059,10 +804,10 @@
         <Composer
           {ref}
           starting={interactiveComposer && s.state === 'starting'}
-          queued={queuedStart !== null}
-          onQueueStart={queueStart}
-          {restored}
-          onRestoredConsumed={() => (restored = null)}
+          queued={held.message !== null}
+          onQueueStart={held.hold}
+          restored={held.restored}
+          onRestoredConsumed={() => (held.restored = null)}
           inFlight={interactiveComposer ? inFlight : false}
           working={interactiveComposer ? working : 0}
           workingSubagents={interactiveComposer ? workingList : []}
@@ -1076,7 +821,7 @@
           jobKnown={jobs.loaded}
           jobState={interactiveComposer ? job?.state : undefined}
           jobId={interactiveComposer ? job?.id : undefined}
-          onEcho={track}
+          onEcho={echoes.track}
           onJobChanged={() => void jobs.refresh()}
           resume={resumeComposer ? (s.resume ?? undefined) : undefined}
           onResumed={reread}
@@ -1106,10 +851,10 @@
          so the page holds a single copy of every control in it. Groups are
          set apart by space, not rules.
          @decision(DL-057) @decision(DL-106) @decision(DL-299) -->
-    {#if infoOpen && !infoLeaving}<div class="fixed inset-0 z-[29] bg-black/35 lg:hidden" aria-hidden="true" transition:dim></div>{/if}
+    {#if sheet.open && !sheet.leaving}<div class="fixed inset-0 z-[29] bg-black/35 lg:hidden" aria-hidden="true" transition:dim></div>{/if}
     <aside
       id="session-details"
-      class="{infoOpen
+      class="{sheet.open
         ? 'max-lg:fixed max-lg:inset-0 max-lg:z-30 max-lg:flex max-lg:overflow-y-auto max-lg:bg-paper max-lg:px-4 max-lg:pb-10'
         : 'max-lg:hidden'} flex-col gap-7 text-md lg:fixed lg:top-[var(--stick-top)] lg:right-0 lg:bottom-0 lg:z-[11] lg:flex lg:w-[var(--side-w)] lg:overflow-y-auto lg:border-l lg:border-rule lg:bg-paper lg:p-4 lg:motion-safe:transition-[translate,visibility] lg:motion-safe:duration-[var(--t-grow)] lg:motion-safe:ease-[var(--ease-settle)] {detailsOpen
         ? ''
@@ -1120,7 +865,7 @@
         class="sticky top-0 z-10 -mx-4 -mb-3 flex items-center justify-between gap-3 border-b border-rule bg-raised px-4 py-2 lg:hidden"
       >
         <span class="text-base font-semibold">Session details</span>
-        <button type="button" bind:this={infoClose} class={secondary} onclick={closeInfo}>Close</button>
+        <button type="button" bind:this={sheet.closer} class={secondary} onclick={sheet.close}>Close</button>
       </div>
       {#if bar}<ClockStrip {bar} />{/if}
       <!-- The session by its name, which the bar has only when there is no
