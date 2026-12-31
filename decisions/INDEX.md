@@ -2,6 +2,7 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-315 | The session page connects parts that each hold one concern | accepted | web | session-page, structure |
 | DL-314 | A session can be started by typing its task on the sessions page | accepted | web | coming-back, sessions-list |
 | DL-313 | A long conversation can be folded into its outline | accepted | web | coming-back, session-page |
 | DL-312 | A session says what happened since the reader left it, and where they were | accepted | web | coming-back, session-page |
