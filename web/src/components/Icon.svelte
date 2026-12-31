@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = 'chevron' | 'down' | 'external' | 'cross' | 'sun' | 'moon' | 'info' | 'menu' | 'back' | 'send' | 'sliders' | 'plus' | 'image' | 'file' | 'clock' | 'panel-right' | 'panel-left';
+  export type IconName = 'chevron' | 'down' | 'external' | 'cross' | 'sun' | 'moon' | 'info' | 'menu' | 'back' | 'send' | 'sliders' | 'plus' | 'image' | 'file' | 'clock' | 'panel-right' | 'panel-left' | 'outline';
 </script>
 
 <script lang="ts">
@@ -59,6 +59,8 @@
   {:else if name === 'panel-right'}
     <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
     <path d="M14.5 4.5v15" />
+  {:else if name === 'outline'}
+    <path d="M4.5 6.5h2M10 6.5h9.5M4.5 12h2M10 12h9.5M4.5 17.5h2M10 17.5h9.5" />
   {:else if name === 'panel-left'}
     <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
     <path d="M9.5 4.5v15" />

@@ -7,7 +7,7 @@
   // @decision(DL-307) @decision(DL-302)
   import { sessionsStream } from '../lib/api/live';
   import type { Session } from '../lib/format';
-  import { activated, keepList, keptList } from '../lib/kept';
+  import { activated, keepList, keptList, onOtherUser } from '../lib/kept';
   import { PanelRows, othersWaiting, refreshed } from '../lib/othersessions';
   import { Grow, dim, fromBelow } from '../lib/motion';
   import { lockScroll } from '../lib/scrolllock';
@@ -31,6 +31,13 @@
 
   let sessions = $state.raw<Session[]>(keptList() ?? []);
   let behind = $state(false);
+  // Nothing kept for one user is shown to the next. @decision(DL-302)
+  let heard = false;
+  $effect(() =>
+    onOtherUser(() => {
+      if (!heard) sessions = [];
+    }),
+  );
   $effect(() => {
     waiting = othersWaiting(sessions, here);
   });
@@ -49,6 +56,7 @@
       await activated();
       if (ctl.signal.aborted) return;
       for await (const ev of sessionsStream({ signal: ctl.signal }, PanelRows)) {
+        heard = true;
         sessions = ev.sessions ?? [];
         behind = false;
         // The list's own page keeps more of them.

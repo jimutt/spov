@@ -2901,8 +2901,48 @@ var cases = map[string]func(t *testing.T, s store.Store){
 			}
 		}
 		few, err := s.Conversations().AttentionEvents(ctx, "org", []string{busy.ID}, 2)
-		if err != nil || len(few[busy.ID]) != 2 || few[busy.ID][0].Event.Name != "form.cancelled" || few[busy.ID][1].Root {
-			t.Errorf("the newest two = %+v, %v", few, err)
+		var names []string
+		for _, a := range few[busy.ID] {
+			names = append(names, a.Event.Name)
+			if a.Ended {
+				t.Errorf("%s is said to be over", a.Event.Name)
+			}
+		}
+		if want := []string{"session.execution.interrupted", "form.replied", "form.cancelled", "session.execution.started"}; err != nil || !slices.Equal(names, want) {
+			t.Errorf("the newest two of each kind = %v, %v; want %v", names, err, want)
+		}
+		// Turns of others never push an ask out, and the end of its own
+		// drops it, also when that end is no longer among those read.
+		events = nil
+		put(root.ID, store.SourceOpenCode, "session.execution.failed")
+		for range 5 {
+			put(child.ID, store.SourceOpenCode, "session.execution.started")
+		}
+		put(child.ID, store.SourceEphemeral, "permission.asked")
+		for range 5 {
+			put(root.ID, store.SourceOpenCode, "session.execution.started")
+		}
+		for i := range events {
+			events[i].Seq += 500
+			if events[i].Source == store.SourceEphemeral {
+				events[i].Seq = 0
+			}
+		}
+		if _, err := s.Conversations().PutEvents(ctx, events); err != nil {
+			t.Fatal(err)
+		}
+		later, err := s.Conversations().AttentionEvents(ctx, "org", []string{busy.ID}, 5)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened := map[bool]bool{}
+		for _, a := range later[busy.ID] {
+			if store.AskOpened(a.Event.Name) {
+				opened[a.Root] = a.Ended
+			}
+		}
+		if len(later[busy.ID]) != 10 || len(opened) != 2 || !opened[true] || opened[false] {
+			t.Errorf("asks by root and whether they are over = %v of %d events; want the root's over and the child's not", opened, len(later[busy.ID]))
 		}
 		if other, _ := s.Conversations().AttentionEvents(ctx, "org-2", []string{busy.ID}, 100); len(other) != 0 {
 			t.Error("another org saw the events")

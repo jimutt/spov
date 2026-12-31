@@ -24,6 +24,20 @@ describe("the session page's two panels", () => {
     expect([p.sessions("chat"), p.details("chat")]).toEqual([true, false]);
   });
 
+  it("leave none when the one that shows is closed, and keep the choice for a wider window", () => {
+    let roomy = false;
+    const p = new Panels(() => roomy);
+    p.toggleDetails("job");
+    expect([p.sessions("job"), p.details("job")]).toEqual([false, false]);
+    p.toggleSessions("job");
+    expect([p.sessions("job"), p.details("job")]).toEqual([true, false]);
+    p.toggleSessions("job");
+    expect([p.sessions("job"), p.details("job")]).toEqual([false, false]);
+    p.toggleDetails("job");
+    roomy = true;
+    expect([p.sessions("job"), p.details("job")]).toEqual([false, true]);
+  });
+
   it("answer Ctrl or Cmd with B alone", () => {
     const key = { key: "b", ctrlKey: true, metaKey: false, altKey: false, shiftKey: false };
     expect(isSessionsKey(key)).toBe(true);

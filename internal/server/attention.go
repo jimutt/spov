@@ -23,8 +23,8 @@ const (
 )
 
 const (
-	// attentionFrames is how many of a session's newest turn and ask
-	// frames the listing reads.
+	// attentionFrames is how many of a session's newest turn frames, and
+	// of its newest ask frames, the listing reads.
 	attentionFrames = 60
 	// maxListedAsk is how large an ask the listing carries, as JSON.
 	maxListedAsk = 8 << 10
@@ -82,8 +82,15 @@ func attentionOf(frames []store.AttentionEvent, runStart time.Time) AttentionVie
 	running := map[string]time.Time{}
 	ended := runStart
 	rootSeen := false
+	turns := 0
+	var firstTurn time.Time
 	for _, f := range frames {
 		ev := f.Event
+		if ev.Source == store.SourceOpenCode {
+			if turns++; turns == 1 {
+				firstTurn = ev.CreatedAt
+			}
+		}
 		if ev.CreatedAt.Before(runStart) {
 			continue
 		}
@@ -114,7 +121,10 @@ func attentionOf(frames []store.AttentionEvent, runStart time.Time) AttentionVie
 		if ask == nil {
 			continue
 		}
-		if ev.Name == eventPermissionAsked || ev.Name == eventFormCreated {
+		if store.AskOpened(ev.Name) {
+			if f.Ended {
+				continue
+			}
 			asks = append(asks, pending{ask: ask, conv: ev.ConversationID, root: f.Root, at: at})
 			continue
 		}
@@ -136,8 +146,8 @@ func attentionOf(frames []store.AttentionEvent, runStart time.Time) AttentionVie
 		return AttentionView{State: AttentionWorking, Since: since}
 	}
 	// A turn with more frames than were read began before the first of them.
-	if len(frames) >= attentionFrames && !rootSeen && !frames[0].Event.CreatedAt.Before(runStart) {
-		return AttentionView{State: AttentionWorking, Since: frames[0].Event.CreatedAt}
+	if turns >= attentionFrames && !rootSeen && !firstTurn.Before(runStart) {
+		return AttentionView{State: AttentionWorking, Since: firstTurn}
 	}
 	return AttentionView{State: AttentionTurn, Since: ended}
 }

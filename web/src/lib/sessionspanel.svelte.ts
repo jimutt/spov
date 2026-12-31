@@ -4,6 +4,7 @@ import { DetailsPanel, type DetailsKind } from "./details.svelte";
  * The session page's two panels, from `lg` up: the other sessions on the
  * left and the details on the right. Where the window has room for one
  * only, the one opened last shows, and a job's details win at first.
+ * Closing that one leaves none, and does not bring the other forward.
  *
  * @decision(DL-307) @decision(DL-299)
  */
@@ -20,7 +21,8 @@ function remembered(): boolean {
 export class Panels {
   #details = new DetailsPanel();
   #sessions = $state(remembered());
-  #front = $state<"sessions" | "details" | undefined>(undefined);
+  // The one that shows where there is room for one; undefined until chosen.
+  #front = $state<"sessions" | "details" | "none" | undefined>(undefined);
   #roomy: () => boolean;
 
   /** roomy is whether both fit beside the reading column. */
@@ -28,22 +30,25 @@ export class Panels {
     this.#roomy = roomy;
   }
 
-  #inFront(kind: DetailsKind): "sessions" | "details" {
-    return this.#front ?? (kind === "job" ? "details" : "sessions");
+  #shows(which: "sessions" | "details", kind: DetailsKind): boolean {
+    const [mine, other] = which === "sessions" ? [this.#sessions, this.#details.open(kind)] : [this.#details.open(kind), this.#sessions];
+    if (!mine || this.#roomy()) return mine;
+    if (this.#front === "none") return false;
+    return !other || which === (this.#front ?? (kind === "job" ? "details" : "sessions"));
   }
 
   sessions(kind: DetailsKind): boolean {
-    return this.#sessions && (this.#roomy() || !this.#details.open(kind) || this.#inFront(kind) === "sessions");
+    return this.#shows("sessions", kind);
   }
 
   details(kind: DetailsKind): boolean {
-    return this.#details.open(kind) && (this.#roomy() || !this.#sessions || this.#inFront(kind) === "details");
+    return this.#shows("details", kind);
   }
 
   toggleSessions(kind: DetailsKind): void {
     const next = !this.sessions(kind);
     this.#sessions = next;
-    this.#front = next ? "sessions" : "details";
+    this.#front = next ? "sessions" : "none";
     try {
       localStorage.setItem(SessionsKey, next ? "open" : "closed");
     } catch {
@@ -54,7 +59,7 @@ export class Panels {
   toggleDetails(kind: DetailsKind): void {
     const next = !this.details(kind);
     this.#details.set(kind, next);
-    this.#front = next ? "details" : "sessions";
+    this.#front = next ? "details" : "none";
   }
 }
 

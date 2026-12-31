@@ -1,5 +1,6 @@
 import type { LogEvent } from "./api/live";
 import type { Session } from "./format";
+import { LeftKey, onlyFor } from "./leftoff";
 import type { Conversation } from "./timeline";
 
 /**
@@ -109,8 +110,19 @@ function put(key: string, value: object): void {
   }
 }
 
-/** clearKept drops everything: a 401, a sign-out, another user. */
+/** clearKept drops everything: a 401 or a sign-out. */
 export function clearKept(): void {
+  clearTab();
+  try {
+    // Where the reader left each session. @decision(DL-312)
+    localStorage.removeItem(LeftKey);
+  } catch {
+    /* unavailable */
+  }
+}
+
+/** clearTab drops what this tab holds. */
+function clearTab(): void {
   const store = storage();
   if (!store) return;
   try {
@@ -137,13 +149,31 @@ export const keptMe = (): KeptMe | undefined => get<KeptMe>(MeKey);
  *  anybody else. */
 export function keepMe(me: KeptMe): void {
   if (prerendering()) return;
-  if (parse<KeptMe>(MeKey)?.user_id !== me.user_id) clearKept();
+  // A new tab holds nobody's, which says nothing of the browser's own.
+  const before = parse<KeptMe>(MeKey)?.user_id;
+  if (before !== me.user_id) clearTab();
+  onlyFor(me.user_id);
   mine = me.user_id;
   try {
     storage()?.setItem(MeKey, JSON.stringify({ user_id: me.user_id, email: me.email, quota: me.quota, at: Date.now() }));
   } catch {
     /* full or unavailable: nothing is kept */
   }
+  if (before !== undefined && before !== me.user_id) window.dispatchEvent(new Event(OtherUser));
+}
+
+const OtherUser = "spov:other-user";
+
+/**
+ * onOtherUser calls back when `/me` names another user than the one this
+ * tab's entries were for, whichever part of the page asked. What was drawn
+ * from them has to go. It returns the way to stop listening.
+ *
+ * @decision(DL-302)
+ */
+export function onOtherUser(drop: () => void): () => void {
+  window.addEventListener(OtherUser, drop);
+  return () => window.removeEventListener(OtherUser, drop);
 }
 
 export const keptList = (): Session[] | undefined => get<{ sessions: Session[] }>(ListKey)?.sessions;
@@ -216,6 +246,60 @@ function tooLong(value: KeptSession): boolean {
 export function dropSession(id: string): void {
   remove(SessionPrefix + id);
 }
+
+/** keptBy is whose entries this page may write, once that is known. */
+export const keptBy = (): string | undefined => (ours() ? mine : undefined);
+
+/** A new session's first message, as the page that started it wrote it. */
+export interface FirstMessage {
+  /** The id it is sent under, however often that is tried. */
+  key: string;
+  text: string;
+  at: number;
+}
+const firstKey = (id: string) => `${Prefix}first:${id}`;
+/** Where a message is kept before its session has an id. */
+const Unnamed = "";
+/** How long a first message is sent by itself, in ms: far longer than a
+ *  sandbox takes. After that it is a draft for the reader to look at. */
+export const FirstFor = 10 * 60_000;
+
+/**
+ * stashFirst keeps a first message before its session is asked for, and
+ * reports whether it could: older sessions make room for it. nameFirst
+ * then puts it under the new session's id, and that page has it until
+ * dropFirst.
+ *
+ * @decision(DL-314)
+ */
+export function stashFirst(first: FirstMessage): boolean {
+  const store = storage();
+  if (!store || !ours()) return false;
+  const index = parse<Record<string, number>>(IndexKey) ?? {};
+  const oldest = Object.keys(index).sort((a, b) => index[a] - index[b]);
+  for (;;) {
+    try {
+      store.setItem(firstKey(Unnamed), JSON.stringify(first));
+      return true;
+    } catch {
+      const gone = oldest.shift();
+      if (gone === undefined) return false;
+      remove(SessionPrefix + gone);
+    }
+  }
+}
+export function nameFirst(id: string): void {
+  const raw = storage()?.getItem(firstKey(Unnamed));
+  if (!raw) return;
+  // Taken away first, so that there is room for it.
+  remove(firstKey(Unnamed));
+  storage()!.setItem(firstKey(id), raw);
+}
+export function keptFirst(id: string): FirstMessage | undefined {
+  const v = parse<FirstMessage>(firstKey(id));
+  return typeof v?.key === "string" && typeof v.text === "string" && typeof v.at === "number" ? v : undefined;
+}
+export const dropFirst = (id: string = Unnamed): void => remove(firstKey(id));
 
 /** The row last opened, whose title travels. @decision(DL-303) */
 export const lastOpened = (): string | undefined => get<{ id: string }>(OpenedKey)?.id;

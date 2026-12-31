@@ -8,7 +8,7 @@
   import { Settling, answerable, badge, inPlace, lastExchange, stopsAt, waitWord, waited, waits, wordsBeside } from '../lib/attention';
   import { sessionsStream } from '../lib/api/live';
   import { clock, repoLine, type Session } from '../lib/format';
-  import { activated, keptList } from '../lib/kept';
+  import { activated, keptList, onOtherUser } from '../lib/kept';
   import { readConversations } from '../lib/warm';
   import Icon from './Icon.svelte';
   import Problem from './Problem.svelte';
@@ -48,6 +48,20 @@
     seen = true;
     if (was && !rows.some((s) => s.id === shown)) wentOn(shown);
   }
+  // Kept rows are drawn before anybody knows whose they are, so they go when
+  // `/me` names another user, or the reader's own list lacks them.
+  // @decision(DL-302)
+  let heard = false;
+  function forget(): void {
+    if (heard) return;
+    order = [];
+    last.clear();
+    said.clear();
+    sessions = [];
+    seen = false;
+    drawn = '';
+  }
+  $effect(() => onOtherUser(forget));
   $effect(() => {
     const kept = keptList();
     if (kept) take(kept);
@@ -55,7 +69,10 @@
     void (async () => {
       await activated();
       for await (const ev of sessionsStream({ signal: ctl.signal })) {
-        take(ev.sessions ?? []);
+        const list = ev.sessions ?? [];
+        if (!heard && untrack(() => order).some((id) => !list.some((s) => s.id === id))) forget();
+        heard = true;
+        take(list);
         failure = undefined;
       }
     })().catch((err) => {

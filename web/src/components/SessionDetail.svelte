@@ -139,10 +139,14 @@
   } from '../lib/subagentview';
   import { isDetailsKey, slideFrom } from '../lib/details.svelte';
   import { Panels, isSessionsKey } from '../lib/sessionspanel.svelte';
+  import { Glance, leave, leftOff, type LeftOff } from '../lib/leftoff';
+  import { asked, happened, turnsOf } from '../lib/turns';
+  import CatchUp from './CatchUp.svelte';
   import OtherSessions from './OtherSessions.svelte';
+  import Outline from './Outline.svelte';
   import { Grow, Settle, Travel, type Lift, arrive, dim, land, liftFrom, ms, sheetFrom, unroll } from '../lib/motion';
   import After from './After.svelte';
-  import { activated, dropSession, keepOpened, keepSession, keptSession, prerendering } from '../lib/kept';
+  import { FirstFor, activated, dropFirst, dropSession, keepOpened, keepSession, keptBy, keptFirst, keptSession, onOtherUser, prerendering } from '../lib/kept';
   import { goBack, type NavigationLike } from '../lib/wayback';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
@@ -237,6 +241,8 @@
   const track: EchoTrack = {
     open: (e: Echo) => {
       startSendFailure = undefined;
+      outline = false;
+      caughtUp = true;
       // One held until the sandbox is up stays where it is. @decision(DL-229)
       lift = e.waiting ? undefined : liftFrom(messageKey(e.key));
       flying = lift?.key;
@@ -390,6 +396,21 @@
       pending = [];
     };
   });
+
+  // Nothing kept for one user is shown to the next. The log is opened again
+  // from its start, not from where the kept one ended. @decision(DL-302)
+  $effect(() =>
+    onOtherUser(() => {
+      session.data = undefined;
+      jobs.data = undefined;
+      read = [];
+      activity = [];
+      streamEpoch++;
+      void session.refresh();
+      void jobs.refresh();
+      void loadTranscript(new AbortController().signal);
+    }),
+  );
 
   /**
    * The conversation and the live stream laid on one timeline, with
@@ -763,7 +784,7 @@
   //
   // @decision(DL-229)
   let queuedStart = $state<{ key: string; text: string } | null>(null);
-  let restored = $state<{ seq: number; text: string } | null>(null);
+  let restored = $state<{ seq: number; text: string; key?: string } | null>(null);
   let restoreSeq = 0;
   let startSendFailure = $state<unknown>(undefined);
 
@@ -773,7 +794,35 @@
     track.open({ key, id: key, text: words.trim(), at: Date.now(), sending: false, waiting: true });
   }
 
+  // What the page that started this session was told to say first. Kept
+  // until the sandbox has it, so a reload tries again under one id. It is
+  // sent by itself only into the run it was written for: a session that
+  // ended meanwhile, or one found long after, gives it back as a draft.
+  //
+  // @decision(DL-314)
+  const first = ref ? keptFirst(ref) : undefined;
+  let handedOver = false;
+  let neverSent = $state('');
+  $effect(() => {
+    const state = s?.state;
+    // What the server says now, not what the tab kept.
+    if (!first || handedOver || !session.loaded || !state || s?.job) return;
+    handedOver = true;
+    if ((state === 'starting' || state === 'running') && Date.now() - first.at < FirstFor) {
+      void activated().then(() => queuedStart ?? queueStart(first.text, first.key));
+      return;
+    }
+    dropFirst(ref);
+    untrack(() => giveBack(first.text));
+  });
+  /** Into the box, or onto the page where there is none. */
+  function giveBack(text: string): void {
+    if (interactiveComposer || resumeComposer) restored = { seq: ++restoreSeq, text };
+    else neverSent = text;
+  }
+
   function cancelQueuedStart(): void {
+    dropFirst(ref);
     if (!queuedStart) return;
     const { key, text } = queuedStart;
     queuedStart = null;
@@ -804,18 +853,23 @@
           dispatchTrack,
           item.key,
           () => item.key,
-        ).catch((err) => {
+        ).then(() => dropFirst(ref), (err) => {
+          // Kept unless it was refused for good: a page that is left in
+          // the middle of this ends up here too.
+          const again = err instanceof Failed && err.replay !== '';
+          if (!again) dropFirst(ref);
           startSendFailure = err instanceof Failed ? err.cause : err;
-          restored = { seq: ++restoreSeq, text: item.text };
+          restored = { seq: ++restoreSeq, text: item.text, ...(again ? { key: item.key } : {}) };
         });
       });
       return;
     }
     if (state === 'stopped' || state === 'failed' || tailClosed) {
+      dropFirst(ref);
       queuedStart = null;
       untrack(() => {
         track.failed(item.key);
-        if (interactiveComposer || resumeComposer) restored = { seq: ++restoreSeq, text: item.text };
+        giveBack(item.text);
       });
     }
   });
@@ -1019,7 +1073,8 @@
   // @decision(DL-302)
   const LandedAfter = 300;
   const LandingMax = 1_500;
-  let landing = !(touchFirst() && typeof CSS !== 'undefined' && CSS.supports?.('-moz-appearance', 'none'));
+  const scrollsOnly = touchFirst() && typeof CSS !== 'undefined' && CSS.supports?.('-moz-appearance', 'none');
+  let landing = !scrollsOnly;
   let landed: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const over = () => {
@@ -1053,7 +1108,8 @@
   }
   function onScroll(): void {
     const el = scroller();
-    if (!el) return;
+    // The outline has an end of its own, which is not the conversation's.
+    if (!el || outline) return;
     tail.onScroll(el);
     atEnd = endReached(el);
     // @decision(DL-070)
@@ -1123,11 +1179,172 @@
   //
   // @decision(DL-113) @decision(DL-070) @decision(DL-057)
   function show(next: string): void {
+    outline = false;
     if (next === agent) return;
     agent = next;
     infoOpen = false;
     void followSend();
   }
+  // The conversation as its outline: the main one's, one row for each
+  // message a person wrote.
+  //
+  // @decision(DL-313)
+  let outline = $state(false);
+  const outlined = $derived(!viewing && asked(activity, children) > 1);
+  const turns = $derived(outline ? turnsOf(activity, children, inFlight && !tailClosed && s?.state === 'running') : []);
+  // The turn the reader was at, and the message on its way to or from its
+  // row.
+  let turnHere = $state('');
+  let morph = $state('');
+  let before = { following: false, start: undefined as Start, top: 0 };
+  function turnInView(): string {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-turn]')];
+    const line = window.innerHeight * 0.4;
+    const at = atEnd ? rows.at(-1) : rows.findLast((r) => r.getBoundingClientRect().top <= line);
+    if (at) return at.dataset.turn ?? '';
+    // The reader is in a turn that began before what is drawn.
+    const mine = blocks.slice(0, windowed.hidden).findLast((b) => b.kind === 'message' && b.entry.role === 'user');
+    return mine?.key ?? rows[0]?.dataset.turn ?? '';
+  }
+  // A place is stood at, not travelled to, but for the browser where that
+  // has a fault. @decision(DL-313) @decision(DL-163)
+  function standAt(el: Element | null | undefined, block: ScrollLogicalPosition = 'start'): void {
+    el?.scrollIntoView?.({ block, behavior: scrollsOnly ? 'smooth' : 'instant' });
+  }
+  // The drawn window begins at this block if it was not drawn before.
+  async function drawFrom(key: string): Promise<void> {
+    tail.release();
+    start = held(blocks, start);
+    const index = blocks.findIndex((b) => b.key === key);
+    if (index >= 0 && index < windowed.hidden) start = { key, index };
+    anchoring();
+    await tick();
+  }
+  async function toOutline(): Promise<void> {
+    before = { following: tail.following, start: held(blocks, start), top: scroller()?.scrollTop ?? 0 };
+    turnHere = turnInView();
+    await within(turnHere, async () => {
+      outline = true;
+      tail.release();
+      await tick();
+      standAt(document.querySelector('[data-outline][aria-current]'), 'center');
+      measure();
+    });
+  }
+  /** Back to the conversation, at a turn or where the reader was. */
+  async function toConversation(key = ''): Promise<void> {
+    const el = scroller();
+    if (!outline || !el) return;
+    await within(key || turnHere, async () => {
+      outline = false;
+      if (key) {
+        await drawFrom(key);
+        const row = document.querySelector<HTMLElement>(`[data-turn="${CSS.escape(key)}"]`);
+        standAt(row);
+        row?.focus({ preventScroll: true });
+      } else {
+        // The same blocks above, so the same distance from the top.
+        start = before.following ? undefined : before.start;
+        await tick();
+        if (before.following) el.scrollTo({ top: tail.resume(el), behavior: 'instant' });
+        else el.scrollTo({ top: before.top, behavior: 'instant' });
+        anchoring();
+      }
+      measure();
+    });
+  }
+  // A view transition within the page, where the browser has them. A newer
+  // one takes over from one still running.
+  let changing = 0;
+  async function within(key: string, change: () => Promise<void>): Promise<void> {
+    const doc = document as Document & {
+      startViewTransition?: (f: () => Promise<void>) => { ready: Promise<void>; finished: Promise<void> };
+    };
+    if (!doc.startViewTransition || ms(Grow) === 0) return change();
+    const mine = ++changing;
+    morph = key;
+    document.documentElement.dataset.way = 'within';
+    await tick();
+    const run = doc.startViewTransition(change);
+    run.ready.catch(() => {});
+    await run.finished.catch(() => {});
+    if (mine !== changing) return;
+    morph = '';
+    delete document.documentElement.dataset.way;
+  }
+  $effect(() => {
+    if (!outline) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || infoOpen || sessionsSheet || previewOpen) return;
+      // Something open in the composer or over the page has it first.
+      const on = document.activeElement;
+      if (dock?.querySelector('[aria-expanded="true"], [role="listbox"]') || on?.closest('[popover], [role="dialog"], dialog')) return;
+      void toConversation();
+    };
+    // Heard before those close and are gone.
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  });
+
+  // Where the reader left this session, and what has happened since.
+  //
+  // @decision(DL-312)
+  let left = $state.raw<LeftOff | undefined>(undefined);
+  let caughtUp = $state(true);
+  const sessionId = $derived(session.data?.id);
+  $effect(() => {
+    const id = sessionId;
+    if (!id) return;
+    let away = true;
+    let cameAt = 0;
+    const back = () => {
+      if (!away || document.visibilityState === 'hidden') return;
+      away = false;
+      cameAt = Date.now();
+      const was = leftOff(id);
+      if (!was) return;
+      left = was;
+      caughtUp = false;
+    };
+    const gone = () => {
+      if (away) return;
+      away = true;
+      const last = activity.at(-1);
+      const user = keptBy();
+      if (last && user && Date.now() - cameAt >= Glance) leave(user, id, last.pos, Date.parse(last.at));
+    };
+    const onLook = () => (document.visibilityState === 'hidden' ? gone() : back());
+    void activated().then(() => untrack(back));
+    document.addEventListener('visibilitychange', onLook);
+    window.addEventListener('pagehide', gone);
+    window.addEventListener('pageshow', back);
+    return () => {
+      document.removeEventListener('visibilitychange', onLook);
+      window.removeEventListener('pagehide', gone);
+      window.removeEventListener('pageshow', back);
+    };
+  });
+  const since = $derived(left ? activity.filter((e) => e.pos > left!.pos) : []);
+  const missed = $derived(!viewing && since.some(happened));
+  // The first block that is wholly from after the reader left.
+  const leftKey = $derived(
+    left && missed
+      ? blocks.find((b) => {
+          const at = b.kind === 'events' ? b.events[0]?.at : b.entry.at;
+          return at !== undefined && new Date(at).getTime() > left!.seen;
+        })?.key
+      : undefined,
+  );
+  async function readFromLeft(): Promise<void> {
+    if (!leftKey) return;
+    caughtUp = true;
+    await drawFrom(leftKey);
+    const line = document.querySelector<HTMLElement>('[data-testid="left-here"]');
+    standAt(line);
+    line?.focus({ preventScroll: true });
+    measure();
+  }
+
   function go(ev: MouseEvent, next: string): void {
     if (!isPlainClick(ev)) return;
     ev.preventDefault();
@@ -1512,6 +1729,19 @@
             {/if}
           </div>
         {/if}
+        {#if outlined}
+          <button
+            type="button"
+            class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
+            aria-label="Outline"
+            title={outline ? 'Back to the conversation' : 'Outline of the conversation'}
+            aria-pressed={outline}
+            data-testid="outline-toggle"
+            onclick={() => (outline ? toConversation() : toOutline())}
+          >
+            <Icon name="outline" class="size-[18px]" />
+          </button>
+        {/if}
         <button
           type="button"
           bind:this={panelButton}
@@ -1588,6 +1818,19 @@
                 {:else if lead.kind === 'repo'}<span class="min-w-0 truncate">{s.name || s.id}</span>{/if}
               </span>
             </button>
+            {#if outlined}
+              <button
+                type="button"
+                class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-ink transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
+                aria-label="Outline"
+                title={outline ? 'Back to the conversation' : 'Outline of the conversation'}
+                aria-pressed={outline}
+                data-testid="outline-toggle-phone"
+                onclick={() => (outline ? toConversation() : toOutline())}
+              >
+                <Icon name="outline" class="size-5" />
+              </button>
+            {/if}
             <button
               type="button"
               bind:this={infoButton}
@@ -1641,6 +1884,9 @@
         {/each}
 
         <!-- @decision(DL-070) -->
+        {#if outline}
+          <Outline {turns} {now} here={turnHere} {morph} onopen={(key) => toConversation(key)} />
+        {:else}
         {#if windowed.hidden > 0}
           <div class="{row} mb-6">
             <button type="button" class={secondary} onclick={showEarlier} data-testid="transcript-earlier">
@@ -1650,6 +1896,14 @@
         {/if}
         {#each windowed.shown as block, at (block.key)}
           {@const entry = { key: block.key, last: at >= windowed.shown.length - 2 }}
+          <!-- @decision(DL-312) -->
+          {#if block.key === leftKey && left}
+            <div class="{row} my-6 flex scroll-mt-[calc(var(--stick-top)+1rem)] items-center gap-3 text-sm font-medium text-olive-b outline-none" tabindex="-1" data-testid="left-here">
+              <span class="h-px flex-1 bg-olive" aria-hidden="true"></span>
+              <span>You left here at {clock(new Date(left.at).toISOString())}</span>
+              <span class="h-px flex-1 bg-olive" aria-hidden="true"></span>
+            </div>
+          {/if}
           <!-- A quiet time before the first entry and after a pause.
                @decision(DL-058) -->
           {#if dividers.has(block.key)}
@@ -1689,7 +1943,9 @@
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div
               use:arriving={entry}
-              class="group {row} mb-5 flex flex-col {mine ? 'items-end' : 'items-start'}"
+              data-turn={mine ? block.key : undefined}
+              tabindex={mine ? -1 : undefined}
+              class="group {row} mb-5 flex outline-none scroll-mt-[calc(var(--stick-top)+1rem)] flex-col {mine ? 'items-end' : 'items-start'}"
               data-testid="message"
               onclick={() => toggleDetails(block.key)}
             >
@@ -1698,6 +1954,7 @@
                    one element. @decision(DL-059) -->
               <div
                 use:landingAt={block.key}
+                style:view-transition-name={mine && morph === block.key ? 'turn' : undefined}
                 class="min-w-0 transition-opacity duration-500 ease-out motion-reduce:transition-none {mine
                   ? bare
                     ? 'max-w-[85%]'
@@ -1905,6 +2162,7 @@
             </div>
           {/if}
         {/each}
+        {/if}
 
         <!-- The warnings above already say when nothing was recorded and
              why, so this is only for a session that was recorded and had
@@ -1915,6 +2173,17 @@
               {viewing ? 'Nothing has been recorded from this subagent yet.' : 'Nothing has been said in this session yet.'}
             </p>
           </div>
+        {/if}
+
+        {#if left && missed && !caughtUp && !outline}
+          <CatchUp
+            {since}
+            left={left.at}
+            {now}
+            state={s.state === 'starting' ? 'starts' : s.state !== 'running' || tailClosed ? 'over' : asking ? 'asks' : inFlight ? 'works' : 'waits'}
+            onread={leftKey ? readFromLeft : undefined}
+            onclose={() => (caughtUp = true)}
+          />
         {/if}
 
         {#if !connected}
@@ -1932,6 +2201,13 @@
         {/if}
         {#if startSendFailure}
           <div class="mt-4"><Problem error={startSendFailure} what="that message" /></div>
+        {/if}
+        <!-- @decision(DL-314) -->
+        {#if neverSent}
+          <div class="mt-4 max-w-[var(--log-w)] text-md" data-testid="never-sent">
+            <p class="m-0 text-soft">The session ended before this was sent:</p>
+            <p class="m-0 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{neverSent}</p>
+          </div>
         {/if}
 
       </div>
@@ -1975,7 +2251,7 @@
            no focus from the composer, so a phone's keyboard stays up while
            the page jumps.
            @decision(DL-057) @decision(DL-155) @decision(DL-298) -->
-      {#if !atEnd}
+      {#if !atEnd && !outline}
         <div class="pointer-events-none absolute inset-x-0 bottom-full pb-3 text-center">
           <button
             type="button"
