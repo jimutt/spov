@@ -783,23 +783,22 @@ export function queuedNote(delivery?: string): string {
 export const AnswerWithin = 60_000;
 
 /**
- * workingAt says where the conversation shows that the agent works: "end"
- * for under the last block, "soon" for there once it has gone on for a
- * moment, "run" for on the last block's own line, or "" for nowhere.
+ * showsWorking says whether the end of the conversation shows that the
+ * agent works: "now", "soon" for once it has gone on for a moment, or "".
  *
  * It begins as a message is sent, before the sandbox has said that a turn
  * runs. After words of the agent's it waits, since those may be the last.
  *
  * @decision(DL-317)
  */
-export function workingAt(last: Block | undefined, inFlight: boolean, now: number): "end" | "soon" | "run" | "" {
+export function showsWorking(last: Block | undefined, inFlight: boolean, now: number): "now" | "soon" | "" {
   if (last?.kind === "message" && last.entry.role === "user") {
     const { pending, status, at } = last.entry;
     const unheard = (pending !== undefined || status === "queued") && now - at < AnswerWithin;
-    return inFlight || unheard ? "end" : "";
+    return inFlight || unheard ? "now" : "";
   }
   if (!inFlight) return "";
-  return last?.kind === "events" ? "run" : last ? "soon" : "end";
+  return last && last.kind !== "events" ? "soon" : "now";
 }
 
 /** How long the agent has to go on after its own words before that shows,

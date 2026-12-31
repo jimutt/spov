@@ -21,7 +21,7 @@
   } from '../lib/timeline';
   import { earlierLabel } from '../lib/transcriptwindow';
   import type { TranscriptView } from '../lib/transcriptview';
-  import { WorkingDelay, type workingAt } from '../lib/steer';
+  import { WorkingDelay, type showsWorking } from '../lib/steer';
   import After from './After.svelte';
   import AskCard from './AskCard.svelte';
   import EventRun from './EventRun.svelte';
@@ -71,8 +71,8 @@
     morph: string;
     /** Whether this is a job's session, which spov writes into. @decision(DL-180) */
     jobSession: boolean;
-    /** Where it shows that the agent works. @decision(DL-317) */
-    working: ReturnType<typeof workingAt>;
+    /** Whether it shows that the agent works. @decision(DL-317) */
+    working: ReturnType<typeof showsWorking>;
     /** Whether the session can still be answered and cancelled in. */
     open: boolean;
     asks: ReturnType<typeof askStates>;
@@ -277,7 +277,7 @@
       <EventRun
         events={block.events}
         open={showAll}
-        live={working === 'run' && block === blocks[blocks.length - 1]}
+        live={working === 'now' && block === blocks[blocks.length - 1]}
         ontoggle={() => view.toggleRun(block.key)}
         {oninplace}
       />
@@ -285,9 +285,9 @@
   {/if}
 {/each}
 
-<!-- At once under a person's message; after the agent's own words only if
+<!-- At once under a person's message or a tool call; after the agent's own words only if
      it goes on, so it never flashes as a turn ends. @decision(DL-317) -->
-{#if working === 'end'}
+{#if working === 'now'}
   <div class="{row} mb-5 flex h-6 items-center"><Working /></div>
 {:else if working === 'soon'}
   {#key blocks[blocks.length - 1]?.key}

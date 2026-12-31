@@ -2709,7 +2709,10 @@ describe("that the agent works", () => {
     expect(dots()).not.toBeNull();
     expect(page.control("composer-stop")).not.toBeNull();
     await put(frame("session.tool.input.started", 4, { call: "c", tool: "shell" }), frame("session.tool.input.ended", 5, { call: "c", text: '{"command":"npm test"}' }));
-    expect(page.target.querySelectorAll('[data-testid="working"]'), "one sign, with the call").toHaveLength(1);
+    expect(page.target.querySelectorAll('[data-testid="working"]'), "one sign, after the call").toHaveLength(1);
+    expect(page.target.textContent!.indexOf("npm test")).toBeGreaterThan(0);
+    const call = page.target.querySelector('[data-testid="tool-call"]')!;
+    expect(call.compareDocumentPosition(dots()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await put(frame("session.text.ended", 6, { role: "assistant", text: "Done." }));
     expect(dots(), "these words may be the last").toBeNull();
     await new Promise((r) => setTimeout(r, WorkingDelay + 50));

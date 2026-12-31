@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api/client";
 import {
   AnswerWithin,
-  workingAt,
+  showsWorking,
   type Echo,
   type SteerRequest,
   KNOWN_JOB_STATES,
@@ -846,25 +846,25 @@ describe("/compact", () => {
 });
 
 // @decision(DL-317)
-describe("where the conversation shows that the agent works", () => {
+describe("whether the conversation shows that the agent works", () => {
   const now = Date.parse("2026-12-31T10:00:00Z");
   const said = (role: string, over: object = {}) => ({ kind: "message", key: "k", entry: { kind: "message", key: "k", role, text: "x", at: now, seq: 1, ...over } }) as Block;
   const run = { kind: "events", key: "e", events: [] } as unknown as Block;
   it("is under a message from the moment it is sent", () => {
-    expect(workingAt(said("user", { pending: "Sending…" }), false, now)).toBe("end");
-    expect(workingAt(said("user", { status: "queued" }), false, now)).toBe("end");
-    expect(workingAt(said("user", { status: "processed" }), true, now)).toBe("end");
+    expect(showsWorking(said("user", { pending: "Sending…" }), false, now)).toBe("now");
+    expect(showsWorking(said("user", { status: "queued" }), false, now)).toBe("now");
+    expect(showsWorking(said("user", { status: "processed" }), true, now)).toBe("now");
   });
   it("ends for one that nothing is heard of, that was cancelled, or whose turn ended with no answer", () => {
-    expect(workingAt(said("user", { pending: "Sent", at: now - AnswerWithin }), false, now)).toBe("");
-    for (const status of ["cancelled", "unprocessed", "processed"]) expect(workingAt(said("user", { status }), false, now)).toBe("");
+    expect(showsWorking(said("user", { pending: "Sent", at: now - AnswerWithin }), false, now)).toBe("");
+    for (const status of ["cancelled", "unprocessed", "processed"]) expect(showsWorking(said("user", { status }), false, now)).toBe("");
   });
-  it("is on the line of the run that goes on, and soon after words that may be the last", () => {
-    expect(workingAt(run, true, now)).toBe("run");
-    expect(workingAt(said("assistant"), true, now)).toBe("soon");
-    expect(workingAt(undefined, true, now)).toBe("end");
+  it("is under a run that goes on, and soon after words that may be the last", () => {
+    expect(showsWorking(run, true, now)).toBe("now");
+    expect(showsWorking(said("assistant"), true, now)).toBe("soon");
+    expect(showsWorking(undefined, true, now)).toBe("now");
   });
   it("is nowhere between turns", () => {
-    for (const last of [run, said("assistant"), undefined]) expect(workingAt(last, false, now)).toBe("");
+    for (const last of [run, said("assistant"), undefined]) expect(showsWorking(last, false, now)).toBe("");
   });
 });
