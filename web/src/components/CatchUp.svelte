@@ -29,13 +29,13 @@
   } = $props();
   const did = $derived(tally(since));
   const at = $derived(new Date(left).toISOString());
-  const words = { starts: 'The sandbox is starting', asks: 'It asks you something', works: 'Working', waits: 'Your turn', over: 'The session has ended' };
+  const words = { starts: 'Sandbox starting', asks: 'Waiting for your answer', works: 'Working', waits: 'Your turn', over: 'Session ended' };
 </script>
 
 <section class="mt-6 max-w-[var(--log-w)] rounded-ctl border border-rule-2 bg-raised px-4 py-3" aria-label="Since you left" data-testid="catch-up">
   <div class="flex items-start justify-between gap-3">
     <h2 class="m-0 text-base font-semibold">
-      Since you left at {clock(at)} <span class="ml-1.5 text-md font-normal text-soft tabular-nums">{waited(at, now)} ago</span>
+      Since you left <span class="ml-1.5 text-md font-normal text-soft tabular-nums">({waited(at, now)} ago, at {clock(at)})</span>
     </h2>
     <button
       type="button"
@@ -57,5 +57,5 @@
       {#if state === 'works' && did.doing}<span class="min-w-0 truncate font-mono text-sm leading-[1.6] text-soft">{did.doing}</span>{/if}
     </dd>
   </dl>
-  {#if onread}<button type="button" class="{textButton} mt-2.5" onclick={onread} data-testid="catch-up-read">Read from where you left</button>{/if}
+  {#if onread}<button type="button" class="{textButton} mt-2.5" onclick={onread} data-testid="catch-up-read">Jump to where you left off</button>{/if}
 </section>

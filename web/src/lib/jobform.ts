@@ -504,7 +504,7 @@ export const INHERIT = "";
  * @decision(DL-061)
  */
 export function defaultOptionLabel(accountDefault: string, loaded: boolean): string {
-  if (!loaded) return "Whatever your account resolves to";
+  if (!loaded) return "Account default";
   const model = accountDefault.trim();
   return model ? `Your default (${model})` : "OpenCode's default";
 }

@@ -378,19 +378,19 @@ export function openingAsk(
 ): Opening | null {
   if (phase === "starting" && resuming) {
     return job
-      ? { ask: "Resuming the job's sandbox", hint: "The agent carries on once it is up.", busy: true }
-      : { ask: "Resuming the session", hint: "Write below — it sends once the agent is ready.", busy: true };
+      ? { ask: "Resuming the job's sandbox", hint: "Continues once the sandbox is ready.", busy: true }
+      : { ask: "Resuming the session", hint: "Type below — it'll send once the sandbox is ready.", busy: true };
   }
   if (phase === "starting") {
     return job
-      ? { ask: "Starting the job's sandbox", hint: "The agent starts on the goal once it is up.", busy: true }
-      : { ask: "Starting the sandbox", hint: "Write below — it sends once the agent is ready.", busy: true };
+      ? { ask: "Starting the job's sandbox", hint: "Continues once the sandbox is ready.", busy: true }
+      : { ask: "Starting the sandbox", hint: "Type below — it'll send once the sandbox is ready.", busy: true };
   }
   if (entries > 0) return null;
   if (phase === "live") {
     return job
-      ? { ask: "The agent is starting on the job", hint: "Its work shows here as it goes.", busy: false }
-      : { ask: "What do you want to work on?", hint: "Write it below and the agent starts.", busy: false };
+      ? { ask: "The agent is starting on the job", hint: "Updates will appear here.", busy: false }
+      : { ask: "What do you want to work on?", hint: "", busy: false };
   }
   return null;
 }

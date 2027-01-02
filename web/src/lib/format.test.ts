@@ -405,8 +405,8 @@ describe('wallClock', () => {
 
   test('otherwise it says why the limit is not counting', () => {
     expect(wallClock(job('steered'))?.note).toBe('Paused while you steer');
-    expect(wallClock(job('queued', { clock_started_at: undefined }))?.note).toBe('Once it starts');
-    expect(wallClock(job('delivering'))?.note).toBe('The run is over');
+    expect(wallClock(job('queued', { clock_started_at: undefined }))?.note).toBe('Starts with run');
+    expect(wallClock(job('delivering'))?.note).toBe('Run finished');
   });
 
   test('the length reads as a limit, not as elapsed time', () => {
@@ -605,7 +605,7 @@ describe('clockBar', () => {
 describe('credentialTag names whose credential it is', () => {
   // The owner's own is the usual case and says nothing. @decision(DL-221)
   it("says when it is the organisation's", () => {
-    expect(credentialTag('renewed', 'proxy', 'repos', 'org')).toBe("App token, the organisation's");
+    expect(credentialTag('renewed', 'proxy', 'repos', 'org')).toBe("App token, org");
     expect(credentialTag('stored', 'proxy', 'repos', 'user')).not.toContain('your own');
     expect(credentialTag('renewed', 'proxy', 'repos')).toBe('App token');
   });
@@ -717,7 +717,7 @@ describe("routedCredentialLine", () => {
   });
   it("tags whose it is and its preset", () => {
     expect(routedCredentialTag("user")).toBe("routed");
-    expect(routedCredentialTag("org", "npm")).toBe("npm, routed, the organisation's");
+    expect(routedCredentialTag("org", "npm")).toBe("npm, routed, org");
     expect(routedCredentialTag()).toBe("routed");
   });
 });

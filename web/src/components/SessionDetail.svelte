@@ -553,7 +553,7 @@
 {#if !resolved}
   <p class="m-0 text-soft {margins}">Loading…</p>
 {:else if !ref}
-  <p class="m-0 text-soft {margins}">No session was named. <a class="underline" href="/">Back to the list</a>.</p>
+  <p class="m-0 text-soft {margins}">No session specified. <a class="underline" href="/">Back to sessions</a>.</p>
 {:else if session.error}
   <div class={margins}><Problem error={session.error} what="this session" /></div>
 {:else if s}
@@ -638,7 +638,7 @@
           />
         {:else if unknownAgent}
           <p class="{row} mb-6 text-md text-soft" data-testid="subagent-unknown">
-            This session has no subagent with that id, so this is the main conversation.
+            Subagent not found — showing the main conversation.
           </p>
         {/if}
 
@@ -698,7 +698,7 @@
         {#if log.hasRead && blocks.length === 0 && openWarnings.length === 0 && !ask}
           <div class={row}>
             <p class="m-0 text-soft">
-              {viewing ? 'Nothing has been recorded from this subagent yet.' : 'Nothing has been said in this session yet.'}
+              {viewing ? 'No activity from this subagent yet.' : 'No messages yet.'}
             </p>
           </div>
         {/if}
@@ -733,7 +733,7 @@
         <!-- @decision(DL-314) -->
         {#if held.neverSent}
           <div class="mt-4 max-w-[var(--log-w)] text-md" data-testid="never-sent">
-            <p class="m-0 text-soft">The session ended before this was sent:</p>
+            <p class="m-0 text-soft">Not sent — the session ended first:</p>
             <p class="m-0 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{held.neverSent}</p>
           </div>
         {/if}
@@ -753,7 +753,7 @@
             {/if}
             {ask.ask}
           </p>
-          <p class="m-0 mt-1.5 text-md text-soft">{ask.hint}</p>
+          {#if ask.hint}<p class="m-0 mt-1.5 text-md text-soft">{ask.hint}</p>{/if}
         </div>
       {/if}
 

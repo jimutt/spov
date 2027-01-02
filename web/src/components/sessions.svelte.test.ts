@@ -23,6 +23,18 @@ const stub = vi.hoisted(() => {
     asked.push(path);
     if (path === "/api/v1/repos") await repos;
     if (path === "/api/v1/repos") return json({ repos: [{ platform: "github", owner: "acme", name: "payments-api", via: ["user"] }], platforms: [{ platform: "github", tier: "user" }] });
+    if (path === "/api/v1/models")
+      return json({
+        providers: [
+          {
+            provider: "anthropic",
+            name: "Anthropic",
+            key_env: "ANTHROPIC_API_KEY",
+            have_key: true,
+            models: ["anthropic/claude-sonnet-4", "anthropic/claude-opus-4"],
+          },
+        ],
+      });
     if (path === "/api/v1/sessions" && input instanceof Request && input.method === "POST") {
       posts.push(await input.json());
       return json(created.body, created.status);
@@ -35,7 +47,16 @@ const stub = vi.hoisted(() => {
     return json({}, 404);
   }) as unknown as typeof globalThis.fetch;
   return {
-    signedIn: (user = "u") => me.forEach((r) => r(json({ user_id: user, quota: { max_concurrent_sessions: 3, max_concurrent_jobs: 2 } }))),
+    signedIn: (user = "u", defaultModel?: string) =>
+      me.forEach((r) =>
+        r(
+          json({
+            user_id: user,
+            ...(defaultModel ? { default_model: defaultModel } : {}),
+            quota: { max_concurrent_sessions: 3, max_concurrent_jobs: 2 },
+          }),
+        ),
+      ),
     signedOut: () => me.forEach((r) => r(json({ status: 401, title: "Unauthorized" }, 401))),
     asked,
     posts,
@@ -256,7 +277,7 @@ describe("the start box", () => {
     await page.write("Fix the login test in payments-api");
     await page.key({ ctrlKey: true });
     expect(stub.posts).toEqual([]);
-    expect(page.q("start-go")!.textContent).toContain("Reading repositories");
+    expect(page.q("start-go")!.textContent).toContain("Loading repositories");
     letGo();
     await settle();
     await page.key({ ctrlKey: true });
@@ -285,6 +306,52 @@ describe("the start box", () => {
     await page.key({ ctrlKey: true });
     expect(stub.posts).toEqual([]);
     expect(page.text()).toContain("More options");
+    page.done();
+  });
+
+  it("asks what the user wants to work on", async () => {
+    const page = await ready();
+    const box = page.q("start-text") as HTMLTextAreaElement;
+    expect(box.placeholder).toBe("What do you want to work on?");
+    expect(box.getAttribute("aria-label")).toBe("What do you want to work on?");
+    page.done();
+  });
+
+  it("loads models lazily, shows the account default, and sends the selected model", async () => {
+    const page = await open();
+    stub.signedIn("u", "anthropic/claude-sonnet-4");
+    await settle();
+    stub.list([recent]);
+    await settle();
+    const box = page.q("start-text") as HTMLTextAreaElement;
+    box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    box.value = "Fix the login test";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle();
+
+    expect(stub.asked).not.toContain("/api/v1/models");
+    const trigger = page.q("model-picker-value") as HTMLButtonElement;
+    expect(trigger.textContent).toContain("Your default (anthropic/claude-sonnet-4)");
+
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    trigger.click();
+    await settle();
+    expect(stub.asked).toContain("/api/v1/models");
+    expect(page.q("start-model")!.closest(".overflow-visible")).not.toBeNull();
+
+    const options = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="model-picker-option"]')];
+    const opus = options.find((o) => o.textContent?.includes("claude-opus-4"))!;
+    opus.click();
+    await settle();
+
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+    await settle();
+    expect(stub.posts).toEqual([
+      {
+        repos: [{ platform: "github", owner: "acme", name: "web" }],
+        model: "anthropic/claude-opus-4",
+      },
+    ]);
     page.done();
   });
 });

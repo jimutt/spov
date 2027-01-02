@@ -17,7 +17,7 @@ export function waits(s: Session): boolean {
 /** waitWord is what a waiting session waits for, in the list's words. */
 export function waitWord(a: Attention): string {
   if (a.state !== "asking") return "Your turn";
-  return a.ask?.kind === "permission" ? "Asks permission" : "Asks you";
+  return a.ask?.kind === "permission" ? "Needs permission" : "Needs input";
 }
 
 /** byWait puts asks first, since they hold up a call, then the longest wait. */

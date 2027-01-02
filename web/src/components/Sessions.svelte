@@ -28,7 +28,11 @@
 
   import { activated, clearKept, keepList, keepMe, keptList, keptMe, lastOpened } from '../lib/kept';
 
-  type Me = { user_id?: string; quota?: { max_concurrent_sessions?: number; max_concurrent_jobs?: number } };
+  type Me = {
+    user_id?: string;
+    default_model?: string;
+    quota?: { max_concurrent_sessions?: number; max_concurrent_jobs?: number };
+  };
 
   // What this tab already read, drawn until it is read again.
   // @decision(DL-302)
@@ -282,12 +286,12 @@
   </div>
 
   <!-- @decision(DL-314) -->
-  <StartBox sessions={shown} ready={confirmed} />
+  <StartBox sessions={shown} ready={confirmed} defaultModel={me?.default_model ?? ''} />
 
   {#if streamError}
     <div class="mb-5"><Problem error={streamError} what="your sessions" /></div>
   {:else if !connected}
-    <p class="mb-5"><StateMark class="text-md" mark="wait" word="Reconnecting, so this list may be behind" /></p>
+    <p class="mb-5"><StateMark class="text-md" mark="wait" word="Reconnecting — list may be out of date" /></p>
   {/if}
 
   {#if !seen}

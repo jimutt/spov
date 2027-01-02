@@ -93,8 +93,8 @@
         type="button"
         class="cursor-pointer rounded-ctl border border-gold bg-raised px-2 py-0.5 text-sm text-gold-t focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
         data-testid="subagent-waiting"
-        aria-label="{waiting.length === 1 ? '1 question' : `${waiting.length} questions`} from this subagent are waiting on you. Go to the first."
-        onclick={() => onjump(waiting[0])}>{waiting.length} waiting on you</button
+        aria-label="{waiting.length === 1 ? '1 question' : `${waiting.length} questions`} from this subagent waiting for you. Go to the first."
+        onclick={() => onjump(waiting[0])}>{waiting.length} waiting for you</button
       >
     {/if}
   </div>

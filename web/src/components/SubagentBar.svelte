@@ -68,7 +68,7 @@
         class="rounded-ctl border border-gold bg-raised px-2 py-0.5 text-sm text-gold-t no-underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:outline-offset-2"
         href={href('')}
         data-testid="subagent-waiting"
-        onclick={(ev) => onview(ev, '')}>{waiting} waiting on you, in the main conversation</a
+        onclick={(ev) => onview(ev, '')}>{waiting} waiting for you in the main conversation</a
       >
     {/if}
   </div>

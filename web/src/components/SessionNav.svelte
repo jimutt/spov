@@ -23,7 +23,7 @@
 
 <div class="flex min-h-full flex-col">
   <a class="{secondary} w-full" href="/sessions/new/"><Icon name="plus" class="mr-1.5 size-4" />New session</a>
-  {#if behind}<p class="m-0 mt-3 px-2 text-sm text-faint">This list may be behind.</p>{/if}
+  {#if behind}<p class="m-0 mt-3 px-2 text-sm text-faint">List may be out of date.</p>{/if}
   {#each rows.groups as group (group.title)}
     <h2 class="m-0 mt-5 mb-1 px-2 text-sm font-normal text-faint">{group.title}</h2>
     <ul class="m-0 list-none p-0">

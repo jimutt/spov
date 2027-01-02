@@ -584,8 +584,8 @@ export function wallClock(
     const left = Math.max(0, mins - used);
     return { length, note: used > 0 ? `Paused while you steer, ${limitLength(left)} left` : "Paused while you steer" };
   }
-  if (j.state === "delivering") return { length, note: "The run is over" };
-  return { length, note: "Once it starts" };
+  if (j.state === "delivering") return { length, note: "Run finished" };
+  return { length, note: "Starts with run" };
 }
 
 /**
@@ -738,7 +738,7 @@ export function credentialTag(kind: string, holder?: string, access?: string, ti
   let tag = CREDENTIAL_LINES[known].label;
   // The organisation's, when the launch recorded it; the owner's own is
   // the usual case and says nothing. @decision(DL-042) @decision(DL-221)
-  if (tier === "org") tag += ", the organisation's";
+  if (tier === "org") tag += ", org";
   if (access === "all") tag += ", every repository";
   if (holder === "sandbox") tag += ", inside the sandbox";
   return tag;
@@ -815,7 +815,7 @@ export function routedCredentialLine(r: RoutedRoute): string {
 export function routedCredentialTag(tier?: string, preset?: string): string {
   let tag = preset ? `${preset}, routed` : "routed";
   // As credentialTag: only the organisation's says whose. @decision(DL-221)
-  if (tier === "org") tag += ", the organisation's";
+  if (tier === "org") tag += ", org";
   return tag;
 }
 

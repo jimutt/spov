@@ -50,7 +50,7 @@
 </script>
 
 {#if sent}
-  <p class="m-0 text-md text-soft" role="status" data-testid="reply-sent">Sent. Waiting for the session to go on.</p>
+  <p class="m-0 text-md text-soft" role="status" data-testid="reply-sent">Sent. Waiting for the agent to continue.</p>
 {:else}
   <form
     class="flex items-end gap-2"

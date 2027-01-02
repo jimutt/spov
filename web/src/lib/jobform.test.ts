@@ -494,7 +494,7 @@ describe("the model select's first option", () => {
   // rendered before /me has answered: the form would flash a statement
   // that may be false on every load.
   it("claims nothing about the account before /me answers", () => {
-    const waiting = "Whatever your account resolves to";
+    const waiting = "Account default";
     // True on BOTH branches: it must not say the reader has a default
     // (they may not) nor name one (it is not known yet).
     expect(defaultOptionLabel("", false)).toBe(waiting);

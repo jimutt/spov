@@ -30,7 +30,7 @@ export interface Command {
 
 /** The composer's own commands. @decision(DL-261) */
 export const Commands: readonly Command[] = [
-  { id: "compact", name: "compact", description: "Summarize older conversation to free context" },
+  { id: "compact", name: "compact", description: "Summarise older conversation to free context" },
 ];
 
 /**

@@ -623,12 +623,12 @@ describe("what a stop says afterwards", () => {
   // @decision(DL-059) @decision(DL-053)
   it("never claims the session was idle", () => {
     const said = stopOutcome(false).toLowerCase();
-    expect(said).toContain("either");
+    expect(said).toContain("no turn was running");
     expect(said).toContain("started one");
     for (const claim of ["was idle", "nothing happened"]) {
       expect(said, claim).not.toContain(claim);
     }
-    expect(stopOutcome(true)).toContain("Anything you sent is read now.");
+    expect(stopOutcome(true)).toContain("Queued messages are being processed.");
   });
 });
 
@@ -677,7 +677,7 @@ describe("resuming", () => {
   it("says which half the button is", () => {
     const blocked = resumeNote("blocked").toLowerCase();
     expect(blocked).toContain("answer it in the transcript");
-    expect(blocked).toContain("carries on by itself");
+    expect(blocked).toContain("continue automatically");
     expect(blocked).toContain("without answering");
     expect(blocked).not.toContain("spov attach");
     expect(resumeNote("steered")).not.toBe(resumeNote("blocked"));

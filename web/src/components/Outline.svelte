@@ -23,7 +23,7 @@
   } = $props();
 </script>
 
-<ol class="m-0 max-w-[var(--log-w)] list-none border-t border-rule p-0" aria-label="Outline of the conversation" data-testid="outline">
+<ol class="m-0 max-w-[var(--log-w)] list-none border-t border-rule p-0" aria-label="Conversation outline" data-testid="outline">
   {#each turns as t (t.key)}
     <li>
       <button
@@ -37,7 +37,7 @@
         <span class="min-w-0">
           <span
             class="line-clamp-3 w-fit max-w-full text-base font-semibold text-ink [overflow-wrap:anywhere]"
-            style:view-transition-name={morph === t.key ? 'turn' : undefined}>{t.ask || 'A message without words'}</span
+            style:view-transition-name={morph === t.key ? 'turn' : undefined}>{t.ask || 'Image-only message'}</span
           >
           {#if t.answer}<span class="mt-1 line-clamp-2 text-md text-soft [overflow-wrap:anywhere]">{gist(t.answer)}</span>{/if}
           <span class="mt-1 flex flex-wrap gap-x-3 text-sm text-faint tabular-nums">

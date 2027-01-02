@@ -597,7 +597,7 @@ describe("stopping a turn", () => {
     await settle();
     expect(stub.urls()).toEqual(["/api/v1/sessions/ses_1/interrupt"]);
     expect(stub.bodies()[0]).toEqual({});
-    expect(c.stopped()).toContain("The turn was interrupted");
+    expect(c.stopped()).toContain("Interrupted.");
     // Does not re-read the job; see DL-059.
     expect(c.changed).not.toHaveBeenCalled();
     c.done();
@@ -622,12 +622,12 @@ describe("stopping a turn", () => {
     const said = () => target.querySelector('[data-testid="composer-stopped"]')?.textContent ?? "";
     (target.querySelector('[data-testid="composer-stop"]') as HTMLButtonElement).click();
     await settle();
-    expect(said()).toContain("The turn was interrupted");
+    expect(said()).toContain("Interrupted.");
     // The interrupted turn ends, and the turn reading what was sent has
     // already begun: still the outcome of the last turn to end.
     props.turnsEnded = 4;
     flushSync();
-    expect(said()).toContain("The turn was interrupted");
+    expect(said()).toContain("Interrupted.");
     props.turnsEnded = 5;
     props.inFlight = false;
     flushSync();
@@ -648,7 +648,7 @@ describe("stopping a turn", () => {
     expect(c.target.querySelector('[role="alert"]')).toBeNull();
     const said = c.stopped().toLowerCase();
     expect(said).toContain("accepted");
-    expect(said).toContain("either");
+    expect(said).toContain("no turn was running");
     c.done();
   });
 
@@ -680,7 +680,7 @@ describe("the status bar", () => {
     //
     // @decision(DL-221)
     expect(c.target.querySelector('[data-testid="composer-resume-note"]')).toBeNull();
-    expect(c.resumeNote()).toContain("The job carries on");
+    expect(c.resumeNote()).toContain("Resumes the job");
     expect(c.resumeNote()).not.toContain("Interrupt");
     c.done();
   });
@@ -1611,7 +1611,7 @@ describe("/compact", () => {
     stub.offerSkills([{ id: "compactor", name: "compactor" }]);
     const c = draw(undefined, { sandbox: "sb-1" });
     await typeIn(c, "/comp");
-    expect(commands(c)).toEqual(["/compact Summarize older conversation to free context"]);
+    expect(commands(c)).toEqual(["/compact Summarise older conversation to free context"]);
     expect(c.target.querySelector('[data-testid="composer-skills-note"]')?.textContent).toBe("Skills could not be read");
     c.done();
   });

@@ -389,7 +389,10 @@ describe("the composer on the session page", () => {
   it("asks what to work on in place of the not-recorded warning while the session is live", async () => {
     stub.withWarnings(["nothing has been recorded for this session"]);
     const page = await open();
-    expect(page.control("opening-ask")?.textContent).toContain("What do you want to work on?");
+    const ask = page.control("opening-ask")!;
+    expect(ask.textContent).toContain("What do you want to work on?");
+    expect(ask.textContent).not.toContain("Write it below");
+    expect(ask.querySelectorAll("p")).toHaveLength(1);
     expect(page.said()).not.toContain("nothing has been recorded");
     page.done();
   });
@@ -595,7 +598,7 @@ describe("the composer on the session page", () => {
     page.stop()!.click();
     await settle();
     expect(stub.posted()).toEqual(["/api/v1/sessions/ses_1/interrupt"]);
-    expect(page.said()).toContain("The turn was interrupted");
+    expect(page.said()).toContain("Interrupted.");
 
     // The next turn starting clears the outcome line.
     stub.say({
@@ -606,7 +609,7 @@ describe("the composer on the session page", () => {
     });
     await settle();
     expect(page.said(), "the outcome went as soon as the turn ended").toContain(
-      "The turn was interrupted",
+      "Interrupted.",
     );
     stub.say({
       name: "session.execution.started",
@@ -615,7 +618,7 @@ describe("the composer on the session page", () => {
       pos: 3,
     });
     await settle();
-    expect(page.said()).not.toContain("The turn was interrupted");
+    expect(page.said()).not.toContain("Interrupted.");
     page.done();
   });
 
@@ -920,7 +923,7 @@ describe("a subagent's card on the session page", () => {
     expect(page.control("composer-status")?.textContent).toContain("Waiting on your answer");
     // The card counts it and goes to it.
     const badge = card(page).querySelector('[data-testid="subagent-waiting"]') as HTMLButtonElement;
-    expect(badge.textContent).toContain("1 waiting on you");
+    expect(badge.textContent).toContain("1 waiting for you");
     badge.click();
     expect(scrolled).toEqual([ask]);
 
@@ -1079,7 +1082,7 @@ describe("a subagent's own view", () => {
     const page = await open("&agent=ses_nope");
     for (const ev of subagentLog) stub.say(ev);
     await settle();
-    expect(find(page, "subagent-unknown")?.textContent).toContain("no subagent with that id");
+    expect(find(page, "subagent-unknown")?.textContent).toContain("Subagent not found");
     expect(find(page, "subagent-bar")).toBeNull();
     expect(page.box(), "the composer is not on the main conversation").not.toBeNull();
     expect(page.said()).toContain("Can you check that the retry change");
@@ -1267,7 +1270,7 @@ describe("a subagent's own view", () => {
     });
     await settle();
     const waiting = find(page, "subagent-waiting") as HTMLAnchorElement;
-    expect(waiting.textContent).toContain("1 waiting on you, in the main conversation");
+    expect(waiting.textContent).toContain("1 waiting for you in the main conversation");
     expect(waiting.getAttribute("href")).toBe("/session/?id=ses_1");
     page.done();
   });

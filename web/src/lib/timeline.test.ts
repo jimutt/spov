@@ -591,7 +591,7 @@ describe("an empty live session", () => {
 
   // @decision(DL-154)
   test("asks a person what to work on, and a job's says it is starting", () => {
-    expect(openingAsk(0, "live", false)?.ask).toBe("What do you want to work on?");
+    expect(openingAsk(0, "live", false)).toEqual({ ask: "What do you want to work on?", hint: "", busy: false });
     expect(openingAsk(0, "live", true)?.ask).toMatch(/starting on the job/);
   });
 
@@ -616,7 +616,7 @@ describe("an empty live session", () => {
     // A brand-new starting session with a browser-queued echo is not a resume.
     expect(openingAsk(1, "starting", false, false)).toMatchObject({
       ask: "Starting the sandbox",
-      hint: "Write below — it sends once the agent is ready.",
+      hint: "Type below — it'll send once the sandbox is ready.",
       busy: true,
     });
   });

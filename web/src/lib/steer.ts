@@ -150,7 +150,7 @@ export function draftProblem(text: string, images = 0, commands = false): string
     if (command === "compact" && images > 0) return "Remove images before compacting";
   }
   // A message may be images alone. @decision(DL-204)
-  return text.trim() || images > 0 ? "" : "a message needs some text";
+  return text.trim() || images > 0 ? "" : "enter a message";
 }
 
 /**
@@ -644,11 +644,8 @@ export function canStop(state: string | undefined): boolean {
  * @decision(DL-059) @decision(DL-053)
  */
 export function stopOutcome(interrupted: boolean): string {
-  if (interrupted) return "The turn was interrupted. Anything you sent is read now.";
-  return (
-    "Interrupt was accepted. Either there was no turn running," +
-    " or a message that was waiting has just started one."
-  );
+  if (interrupted) return "Interrupted. Queued messages are being processed.";
+  return "Interrupt accepted — no turn was running, or a queued message just started one.";
 }
 
 /**
@@ -672,12 +669,11 @@ export function resumable(state: string | undefined): boolean {
 export function resumeNote(state: string | undefined): string {
   if (state === "blocked") {
     return (
-      "Its agent is waiting on a permission request. Answer it in the" +
-      " transcript and the job carries on by itself. Resuming hands the" +
-      " job back to its loop without answering."
+      "Waiting on a permission request. Answer it in the transcript to continue" +
+      " automatically, or resume to hand the job back without answering."
     );
   }
-  return "The job carries on towards its original goal, and spov continues it again.";
+  return "Resumes the job towards its original goal.";
 }
 
 /** What `stop` needs of the API client, so a test can supply it. */
