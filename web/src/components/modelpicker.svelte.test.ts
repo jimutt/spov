@@ -83,7 +83,7 @@ describe("the model picker", () => {
   it("takes a model not listed only through its own entry, and says so", () => {
     const p = draw();
     p.open();
-    const offer = Array.from(p.target.querySelectorAll("button")).find((b) => b.textContent?.includes("not listed"))!;
+    const offer = Array.from(p.target.querySelectorAll("button")).find((b) => b.textContent?.includes("custom model"))!;
     offer.click();
     flushSync();
     const field = p.q('[data-testid="model-picker-custom-entry"] input') as HTMLInputElement;

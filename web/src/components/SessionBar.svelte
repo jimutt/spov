@@ -61,7 +61,7 @@
     bind:this={sessionsButton}
     class="-mr-1 inline-flex h-8 min-w-8 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-ctl border-0 bg-transparent px-1.5 text-md text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
     aria-label="Other sessions{othersWait ? `, ${othersWait} waiting for you` : ''}"
-    title="{sessionsOpen ? 'Hide' : 'Show'} the other sessions (Ctrl or ⌘ and B)"
+    title="{sessionsOpen ? 'Hide' : 'Show'} other sessions (Ctrl or ⌘ and B)"
     aria-expanded={sessionsOpen}
     aria-controls="other-sessions"
     data-testid="sessions-toggle"
@@ -103,7 +103,7 @@
       type="button"
       class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
       aria-label="Outline"
-      title={outline.open ? 'Back to the conversation' : 'Outline of the conversation'}
+      title={outline.open ? 'Back to conversation' : 'Conversation outline'}
       aria-pressed={outline.open}
       data-testid="outline-toggle"
       onclick={outline.toggle}
@@ -116,7 +116,7 @@
     bind:this={detailsButton}
     class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-soft transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-expanded:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
     aria-label="Session details"
-    title="{detailsOpen ? 'Hide' : 'Show'} the details (Ctrl or ⌘ and .)"
+    title="{detailsOpen ? 'Hide' : 'Show'} details (Ctrl or ⌘ and .)"
     aria-expanded={detailsOpen}
     aria-controls="session-details"
     data-testid="details-toggle"

@@ -23,6 +23,7 @@
     showDefault = true,
     placement = 'down',
     loading = false,
+    compact = false,
   }: {
     value?: string;
     groups: ModelGroup[];
@@ -41,6 +42,8 @@
     placement?: 'down' | 'up';
     /** Whether the model list is still being fetched. @decision(DL-231) */
     loading?: boolean;
+    /** Match a compact inline toolbar row instead of a full form field. */
+    compact?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -143,7 +146,9 @@
     type="button"
     {id}
     bind:this={trigger}
-    class="{fieldBase} flex items-center justify-between gap-2 px-2.5 py-2 text-left text-base"
+    class="{fieldBase} flex items-center justify-between gap-2 text-left {compact
+      ? 'h-8 px-2 py-0 text-md font-medium'
+      : 'px-2.5 py-2 text-base'}"
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-describedby={describedby}
@@ -213,7 +218,7 @@
           {#if g.available && allowCustom}
             {#if customFor === g.provider}
               <div class="px-2.5 py-1.5" data-testid="model-picker-custom-entry">
-                <label class="block text-sm text-soft" for="{id}-custom-{g.provider}">A {g.name} model not in the list</label>
+                <label class="block text-sm text-soft" for="{id}-custom-{g.provider}">Custom {g.name} model ID</label>
                 <div class="mt-1 flex gap-2">
                   <input
                     id="{id}-custom-{g.provider}"
@@ -243,7 +248,7 @@
                     customID = '';
                     await tick();
                     document.getElementById(`${id}-custom-${g.provider}`)?.focus();
-                  }}>Use a model not listed…</button
+                  }}>Use a custom model…</button
                 >
               </div>
             {/if}

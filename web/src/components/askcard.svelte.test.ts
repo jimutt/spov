@@ -95,7 +95,7 @@ describe("a question card", () => {
       { method: "POST", path: "/api/v1/sessions/ses_1/forms/frm_1", body: { answer: { q0: "Blue", q1: ["No", "later"] } } },
     ]);
     // Taken, not yet settled: the log says when it is.
-    expect(c.target.querySelector('[data-testid="ask-sent"]')?.textContent).toContain("Waiting for the session");
+    expect(c.target.querySelector('[data-testid="ask-sent"]')?.textContent).toContain("Waiting for confirmation");
     c.done();
   });
 

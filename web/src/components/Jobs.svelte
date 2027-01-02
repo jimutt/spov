@@ -130,7 +130,7 @@
   const empty: Record<Show, string> = {
     all: 'No jobs yet.',
     active: 'Nothing is running.',
-    'needs-you': 'Nothing is waiting on you.',
+    'needs-you': 'Nothing waiting for you.',
     finished: 'No job has finished yet.',
   };
 

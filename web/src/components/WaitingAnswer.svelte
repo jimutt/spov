@@ -22,7 +22,7 @@
   {:else}
     <a class={secondary} {href} data-testid="waiting-open">Too long to show here: open the session to answer</a>
   {/if}
-  {#if (a.asks ?? 1) > 1}<p class="m-0 mt-2 text-sm text-faint">{(a.asks ?? 1) - 1} more after this one.</p>{/if}
+  {#if (a.asks ?? 1) > 1}<p class="m-0 mt-2 text-sm text-faint">{(a.asks ?? 1) - 1} more waiting.</p>{/if}
 {:else if a}
   <ReplyBox ref={session.id} name={session.title || session.name} since={a.since} />
 {/if}

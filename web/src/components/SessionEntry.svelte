@@ -107,7 +107,7 @@
       </p>
     {:else}
       <p class="m-0 mt-1.5 max-w-[64ch] text-md text-soft max-md:col-span-2 max-md:row-start-4 max-md:mt-0.5">
-        {session.state === 'starting' ? 'Waiting for the sandbox to become ready.' : 'Nothing recorded yet.'}
+        {session.state === 'starting' ? 'Starting sandbox…' : 'Nothing recorded yet.'}
       </p>
     {/if}
   </div>

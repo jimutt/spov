@@ -2,6 +2,8 @@
 
 | ID | Title | Status | Namespace | Tags |
 |----|-------|--------|-----------|------|
+| DL-320 | Webapp copy style guide, domain vocabulary, and tone-of-voice alignment | accepted | web | copy, tone-of-voice, sessions-list, session-page |
+| DL-319 | Select the model in the sessions-page start box | accepted | web | coming-back, sessions-list |
 | DL-318 | What the agent does comes in as smoothly as what the reader sends | accepted | web | session-page, motion |
 | DL-317 | The conversation shows that the agent works, from the moment a message is sent | accepted | web | session-page, motion |
 | DL-316 | The panel of other sessions shows five stopped ones until asked for more | accepted | web | session-page, attention |

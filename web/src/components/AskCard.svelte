@@ -107,7 +107,7 @@
   </p>
 {:else if ask.kind === 'permission'}
   <div class="rounded-ctl border border-gold bg-raised px-3.5 py-3" data-testid="ask-permission">
-    <p class="m-0 text-sm font-medium text-gold-t">The agent asks permission</p>
+    <p class="m-0 text-sm font-medium text-gold-t">Permission requested</p>
     {#if fromLine}<p class="m-0 mt-0.5 text-sm text-faint" data-testid="ask-from">{fromLine}</p>{/if}
     <p class="m-0 mt-1 font-mono text-md break-all whitespace-pre-wrap text-ink">{permissionSummary(ask)}</p>
     {#if !open}
@@ -140,12 +140,12 @@
     {#if failure}
       <div class="mt-3"><Problem error={failure} what="that answer" /></div>
     {:else if sent}
-      <p class="m-0 mt-2 text-sm text-faint" data-testid="ask-sent">Sent. Waiting for the session to confirm.</p>
+      <p class="m-0 mt-2 text-sm text-faint" data-testid="ask-sent">Sent. Waiting for confirmation…</p>
     {/if}
   </div>
 {:else}
   <form class="rounded-ctl border border-gold bg-raised px-3.5 py-3" data-testid="ask-form" onsubmit={submit} novalidate>
-    <p class="m-0 text-sm font-medium text-gold-t">{ask.title || 'The agent asks'}</p>
+    <p class="m-0 text-sm font-medium text-gold-t">{ask.title || 'Question'}</p>
     {#if fromLine}<p class="m-0 mt-0.5 text-sm text-faint" data-testid="ask-from">{fromLine}</p>{/if}
     {#each fields as f, i (i)}
       {@const d = draft[f.key]}
@@ -238,7 +238,7 @@
     {#if failure}
       <div class="mt-3"><Problem error={failure} what="that answer" /></div>
     {:else if sent}
-      <p class="m-0 mt-2 text-sm text-faint" data-testid="ask-sent">Sent. Waiting for the session to confirm.</p>
+      <p class="m-0 mt-2 text-sm text-faint" data-testid="ask-sent">Sent. Waiting for confirmation…</p>
     {/if}
   </form>
 {/if}

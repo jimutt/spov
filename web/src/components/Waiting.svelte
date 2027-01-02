@@ -148,7 +148,7 @@
 <div class="flex items-center gap-2 border-b border-rule bg-raised px-1.5 py-1.5 lg:px-[var(--page-pad-x)]">
   <a
     href="/"
-    aria-label="Back to the sessions"
+    aria-label="Back to sessions"
     class="grid size-10 shrink-0 place-items-center rounded-ctl text-ink no-underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
     ><Icon name="back" class="size-5" /></a
   >
@@ -193,7 +193,7 @@
             {#if w.said}
               <p class="m-0 mt-5 text-read whitespace-pre-line [overflow-wrap:anywhere]">{w.said}</p>
             {/if}
-            <p class="m-0 mt-5"><a class="{link} text-md" href={`/session/?id=${encodeURIComponent(id)}`}>Open the conversation</a></p>
+            <p class="m-0 mt-5"><a class="{link} text-md" href={`/session/?id=${encodeURIComponent(id)}`}>Open conversation</a></p>
           </div>
         </div>
         <div class="max-h-[60dvh] overflow-y-auto border-t border-rule bg-paper px-[var(--page-pad-x)] pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -201,20 +201,20 @@
             {#if waiting(id)}
               <WaitingAnswer session={s} />
               <div class="mt-3 flex items-center justify-between gap-4 text-sm text-soft">
-                <span>{#if stops}Its sandbox stops at {clock(stops)}{/if}</span>
+                <span>{#if stops}Sandbox stops at {clock(stops)}{/if}</span>
                 <button type="button" class={textButton} onclick={() => to(nextOf(i))} data-testid="waiting-later">Later</button>
               </div>
             {:else}
-              <p class="m-0 py-2 text-md text-soft" role="status" data-testid="waiting-went-on">It has gone on.</p>
+              <p class="m-0 py-2 text-md text-soft" role="status" data-testid="waiting-went-on">Session moved on.</p>
             {/if}
           </div>
         </div>
       </article>
     {/each}
     <div class="grid w-full shrink-0 snap-start place-content-center gap-4 px-6 text-center" inert={at !== order.length} data-testid="waiting-none">
-      <p class="m-0 text-base text-soft">{left === 0 ? 'Nobody waits for you.' : left === 1 ? 'One still waits for you.' : `${left} still wait for you.`}</p>
+      <p class="m-0 text-base text-soft">{left === 0 ? 'Nothing waiting for you.' : left === 1 ? '1 session still waiting.' : `${left} sessions still waiting.`}</p>
       <div class="flex justify-center gap-2">
-        {#if left > 0}<button type="button" class={secondary} onclick={() => to(nextOf(order.length))}>Go back to {left === 1 ? 'it' : 'them'}</button>{/if}
+        {#if left > 0}<button type="button" class={secondary} onclick={() => to(nextOf(order.length))}>Review remaining</button>{/if}
         <a class={secondary} href="/">All sessions</a>
       </div>
     </div>

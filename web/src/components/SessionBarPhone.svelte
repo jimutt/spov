@@ -50,7 +50,7 @@
   <a
     href="/"
     onclick={back}
-    aria-label="Back to the sessions"
+    aria-label="Back to sessions"
     class="grid size-10 shrink-0 place-items-center rounded-ctl text-ink no-underline focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
   >
     <Icon name="back" class="size-5" />
@@ -88,7 +88,7 @@
       type="button"
       class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-ctl border-0 bg-transparent text-ink transition-[scale] duration-[var(--t-press)] hover:bg-sunk hover:text-ink active:scale-[0.97] aria-pressed:bg-sunk aria-pressed:text-ink focus-visible:outline-2 focus-visible:outline-olive focus-visible:-outline-offset-2"
       aria-label="Outline"
-      title={outline.open ? 'Back to the conversation' : 'Outline of the conversation'}
+      title={outline.open ? 'Back to conversation' : 'Conversation outline'}
       aria-pressed={outline.open}
       data-testid="outline-toggle-phone"
       onclick={outline.toggle}

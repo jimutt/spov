@@ -39,7 +39,7 @@
       Waiting for you <span class="ml-1 font-normal text-gold-t tabular-nums">{waiting.length}</span>
     </h2>
     <!-- @decision(DL-308) -->
-    {#if waiting.length > 1}<a class="{link} text-md" href="/waiting/" data-testid="waiting-through">Go through them</a>{/if}
+    {#if waiting.length > 1}<a class="{link} text-md" href="/waiting/" data-testid="waiting-through">Review all</a>{/if}
   </div>
   <ul bind:this={rows} class="m-0 list-none border-t border-rule p-0">
     {#each waiting as session (session.id)}

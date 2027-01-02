@@ -18,8 +18,8 @@ describe("who waits for the reader", () => {
   });
 
   it("says it in the same words on every list, a job's included", () => {
-    expect(waitWord(ask(1) as never)).toBe("Asks permission");
-    expect(listState(s("a", ask(1, "frm_1", "form")))).toEqual({ mark: "wait", word: "Asks you", why: "" });
+    expect(waitWord(ask(1) as never)).toBe("Needs permission");
+    expect(listState(s("a", ask(1, "frm_1", "form")))).toEqual({ mark: "wait", word: "Needs input", why: "" });
     expect(listState(s("a", turn(1), { job: { id: "j", kind: "pr", state: "steered" } })).word).toBe("Your turn");
     expect(listState(s("a", { state: "working", since: at(1) })).word).toBe("Running");
   });
